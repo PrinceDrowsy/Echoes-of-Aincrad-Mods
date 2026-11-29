@@ -33,17 +33,40 @@ public sealed partial class Snapshot
     /// <summary>Language, then namespace, then key, then the line.</summary>
     public Dictionary<string, Dictionary<string, Dictionary<string, string>>> Text { get; init; } = [];
 
-    public static Snapshot Take(Game game, Settings settings, Action<string>? progress = null)
+    /// <summary>Where the window keeps a snapshot of each game version it opens, named after the version.</summary>
+    public static string Folder { get; } = Path.Combine(Settings.Folder, "snapshots");
+
+    /// <summary>The snapshots in Folder, newest first.</summary>
+    public static IReadOnlyList<string> Saved() =>
+        Directory.Exists(Folder)
+            ? new DirectoryInfo(Folder).GetFiles("*.json.gz").OrderByDescending(f => f.LastWriteTimeUtc).Select(f => f.FullName).ToList()
+            : [];
+
+    /// <summary>
+    /// Saves a snapshot of the game in Folder unless its version has one already, so an update can be compared with the
+    /// version before it without anyone remembering to take one. Returns whether it saved one; a copy of the game that
+    /// doesn't say its version gets none, since a new version couldn't be told from it.
+    /// </summary>
+    public static bool SaveOnce(Game game, Settings settings)
+    {
+        var version = GameVersion(settings);
+        var path = Path.Combine(Folder, version + ".json.gz");
+        if (version == "unknown" || File.Exists(path))
+            return false;
+        Directory.CreateDirectory(Folder);
+        Take(game, settings).Save(path);
+        return true;
+    }
+
+    public static Snapshot Take(Game game, Settings settings)
     {
         var snapshot = new Snapshot { Version = GameVersion(settings), Taken = DateTime.Now };
         foreach (var source in TableCatalog.Discover(game))
         {
-            progress?.Invoke(source.Id);
             snapshot.Tables[source.Id] = source.Load(game).Rows.ToDictionary(r => r.Key, r => Flatten(r.Fields));
         }
         foreach (var culture in GameText.Cultures(game))
         {
-            progress?.Invoke(culture);
             snapshot.Text[culture] = GameText.Load(game, culture).Lines
                 .GroupBy(l => l.Namespace)
                 .ToDictionary(g => g.Key, g => g.ToDictionary(l => l.Key, l => l.Text));

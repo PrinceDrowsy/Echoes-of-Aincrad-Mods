@@ -113,6 +113,11 @@ public static class Export
 
     static string Num(double? value) => value?.ToString("0.###", CultureInfo.InvariantCulture) ?? "";
 
+    /// <summary>A game update report as CSV: in, place, row, field, old and new, with an empty old for something added.</summary>
+    public static void Changes(IReadOnlyList<GameChange> changes, string path) =>
+        WriteCsv(path, ["in", "place", "row", "field", "old", "new"],
+            changes.Select(c => new[] { c.In, c.Place, c.Row, c.Field, c.Old ?? "", c.New ?? "" }).ToList());
+
     internal static void WriteCsv(string path, IReadOnlyList<string> columns, IReadOnlyList<string[]> rows)
     {
         var csv = new StringBuilder();
