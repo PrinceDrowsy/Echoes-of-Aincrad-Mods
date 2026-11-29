@@ -63,6 +63,9 @@ public partial class MainWindow : Window
     (TableSource Table, string Row)? jumpToRow;
     (ScriptSource Script, string Step)? jumpToStep;
 
+    // The last comparison on the Game updates tab; null until one is made.
+    IReadOnlyList<GameChange>? changes;
+
     ModProject project = new();
     string? projectPath;
     bool dirty;
@@ -197,10 +200,87 @@ public partial class MainWindow : Window
         LanguageBox.ItemsSource = cultures;
         LanguageBox.SelectedIndex = CultureBox.SelectedIndex;
         choosingLanguage = false;
-        TablesTab.IsEnabled = ScriptsTab.IsEnabled = TextTab.IsEnabled = MapTab.IsEnabled = ModTab.IsEnabled = MergeTab.IsEnabled = InstalledTab.IsEnabled = true;
+        TablesTab.IsEnabled = ScriptsTab.IsEnabled = TextTab.IsEnabled = MapTab.IsEnabled = ModTab.IsEnabled = MergeTab.IsEnabled = InstalledTab.IsEnabled = UpdatesTab.IsEnabled = true;
         ShowMergeList();
         Status.Text = $"Opened. {opened.Tables.Count} tables, {opened.Scripts.Count} scripts and {opened.Floors.Count} floors found.";
         Tabs.SelectedItem = TablesTab;
+
+        var current = game;
+        var saved = await Run("Saving a snapshot of this version of the game for Game updates, the first time only...",
+            () => Snapshot.SaveOnce(current, settings));
+        if (current != game)
+            return;
+        ShowSnapshots();
+        if (saved && FromBox.Items.Count > 1)
+            Status.Text = UpdatesInfo.Text = $"The game has changed since {((SnapshotItem)FromBox.SelectedItem).Name}. Compare them in Game updates to see what changed.";
+        else if (saved)
+            Status.Text = "Saved a snapshot of this version of the game, so Game updates can show what the next update changes.";
+    }
+
+    void ShowSnapshots()
+    {
+        var saved = Snapshot.Saved()
+            .Select(path => new SnapshotItem($"{Path.GetFileName(path)[..^".json.gz".Length]} (saved {File.GetLastWriteTime(path):yyyy-MM-dd})", path))
+            .ToList();
+        FromBox.ItemsSource = ToBox.ItemsSource = saved;
+        ToBox.SelectedIndex = saved.Count > 0 ? 0 : -1;
+        FromBox.SelectedIndex = Math.Min(1, saved.Count - 1);
+        UpdatesInfo.Text = saved.Count switch
+        {
+            0 => "No snapshots yet. This copy of the game doesn't say which version it is, so Cardinal can't tell its updates apart. "
+                 + "The command line's snapshot and changes still work.",
+            1 => "One version saved so far. After the game's next update, open the game files in Cardinal again to see what it changed.",
+            _ => "Pick two versions and press Compare.",
+        };
+    }
+
+    async void CompareVersions(object sender, RoutedEventArgs e)
+    {
+        if (FromBox.SelectedItem is not SnapshotItem from || ToBox.SelectedItem is not SnapshotItem to)
+        {
+            Status.Text = "Pick two versions to compare.";
+            return;
+        }
+        if (await Run($"Comparing {from.Name} with {to.Name}...", () => Snapshot.Load(from.Path).Compare(Snapshot.Load(to.Path))) is not { } found)
+            return;
+        changes = found;
+        ShowChanges();
+        Status.Text = UpdatesInfo.Text;
+    }
+
+    void ChangeSearchChanged(object sender, TextChangedEventArgs e) => ShowChanges();
+
+    List<GameChange> ShownChanges()
+    {
+        var search = ChangeSearchBox.Text.Trim();
+        return (changes ?? []).Where(c => search.Length == 0
+            || new[] { c.Place, c.Row, c.Field, c.Old, c.New }.Any(v => v?.Contains(search, StringComparison.OrdinalIgnoreCase) == true)).ToList();
+    }
+
+    void ShowChanges()
+    {
+        if (changes is null)
+            return;
+        var shown = ShownChanges();
+        ChangeGrid.ItemsSource = shown.Select(c => new UpdateRow(c.In, c.Place, c.Row, c.Field, c.Old ?? "(new)", c.New ?? "(removed)")).ToList();
+        UpdatesInfo.Text = changes.Count == 0
+            ? "Nothing changed between these two versions."
+            : $"{shown.Count} of {changes.Count} changes: {changes.Count(c => c.In == "Table")} in tables and {changes.Count(c => c.In == "Text")} in text.";
+    }
+
+    void ExportChanges(object sender, RoutedEventArgs e)
+    {
+        if (changes is null)
+        {
+            Status.Text = "Compare two versions first.";
+            return;
+        }
+        var dialog = new SaveFileDialog { Filter = "CSV|*.csv", FileName = "game update.csv" };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        var shown = ShownChanges();
+        Export.Changes(shown, dialog.FileName);
+        Status.Text = $"Saved {shown.Count} changes to {dialog.FileName}";
     }
 
     async void TableSelected(object sender, SelectionChangedEventArgs e)

@@ -460,6 +460,40 @@
                     </Grid>
                 </DockPanel>
             </TabItem>
+
+            <TabItem Header="Game updates" x:Name="UpdatesTab" IsEnabled="False">
+                <DockPanel Margin="12">
+                    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,8">
+                        What a game update changed: every table value and line of text that differs between two versions, so you can
+                        see what an update touched before your mods break. Cardinal saves a snapshot of each version of the game the
+                        first time it opens it, so the next update can be compared with the one before.
+                    </TextBlock>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock Text="From" VerticalAlignment="Center" Margin="0,0,6,4" />
+                        <ComboBox x:Name="FromBox" Width="260" Margin="0,0,12,4" DisplayMemberPath="Name" />
+                        <TextBlock Text="to" VerticalAlignment="Center" Margin="0,0,6,4" />
+                        <ComboBox x:Name="ToBox" Width="260" Margin="0,0,12,4" DisplayMemberPath="Name" />
+                        <Button Content="Compare" Padding="8,2" Margin="0,0,4,4" Click="CompareVersions" />
+                        <Button Content="Export to CSV..." Padding="8,2" Margin="0,0,4,4" Click="ExportChanges" />
+                    </WrapPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <TextBlock DockPanel.Dock="Left" Text="Search" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox x:Name="ChangeSearchBox" TextChanged="ChangeSearchChanged" />
+                    </DockPanel>
+                    <TextBlock x:Name="UpdatesInfo" DockPanel.Dock="Top" Foreground="Gray" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <DataGrid x:Name="ChangeGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                              CanUserAddRows="False" CanUserDeleteRows="False" EnableRowVirtualization="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="In" Binding="{Binding In}" Width="50" />
+                            <DataGridTextColumn Header="Table or language" Binding="{Binding Place}" Width="260" />
+                            <DataGridTextColumn Header="Row or namespace" Binding="{Binding Row}" Width="200" />
+                            <DataGridTextColumn Header="Field or key" Binding="{Binding Field}" Width="260" />
+                            <DataGridTextColumn Header="Before" Binding="{Binding Old}" Width="*" MaxWidth="500" />
+                            <DataGridTextColumn Header="After" Binding="{Binding New}" Width="*" MaxWidth="500" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

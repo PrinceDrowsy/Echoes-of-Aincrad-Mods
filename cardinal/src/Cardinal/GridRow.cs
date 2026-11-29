@@ -73,6 +73,12 @@ sealed record ConflictRow(string Asset, string Outcome);
 
 sealed record CultureItem(string Code, string Name);
 
+/// <summary>A saved snapshot in the Game updates tab's version pickers.</summary>
+sealed record SnapshotItem(string Name, string Path);
+
+/// <summary>One change on the Game updates tab, with (new) or (removed) where a side has nothing.</summary>
+sealed record UpdateRow(string In, string Place, string Row, string Field, string Old, string New);
+
 /// <summary>One place in the Used by list. Source is the TableSource or ScriptSource a double-click opens.</summary>
 sealed record UseRow(string In, string Place, string Row, string Field, string Note, object Source);
 
