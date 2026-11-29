@@ -12,7 +12,7 @@ public static partial class AssetCopier
     public static string File(string package) => Game.ContentRoot + package["/Game/".Length..] + ".uasset";
 
     /// <summary>Why the copy can't be made, or null when it can.</summary>
-    public static string? Check(Game game, AssetRegistry registry, AssetCopy copy)
+    public static string? Check(Game game, Settings settings, AssetRegistry registry, AssetCopy copy)
     {
         if (!copy.From.StartsWith("/Game/") || !copy.Package.StartsWith("/Game/"))
             return "both paths must start with /Game/, as in /Game/ROD/DataAssets/Town/Town_004.";
@@ -25,7 +25,9 @@ public static partial class AssetCopier
         // Only assets the registry lists can be copied, since the registry patch copies the source's entry too.
         if (!registry.Contains(copy.From))
             return $"{copy.From} isn't in the game's asset registry, so a copy of it couldn't be found by the game.";
-        return null;
+        return copy.Fields.Count > 0
+            ? EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), File(copy.From)).Check(copy)
+            : null;
     }
 
     public static void Write(Settings settings, Usmap mappings, AssetCopy copy, string assetsFolder)
@@ -53,6 +55,8 @@ public static partial class AssetCopier
             foreach (var export in asset.Exports.Where(e => e.ObjectName.Value.Value == oldPlain && e.ObjectName.Number == (int)oldNumber))
                 export.ObjectName = new FName(asset, newPlain, (int)newNumber);
             asset.FolderName = new FString(copy.Package);
+            if (copy.Fields.Count > 0)
+                new EditableAsset(File(copy.Package), asset, null).Apply(copy);
 
             var target = Path.Combine(assetsFolder, File(copy.Package));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);

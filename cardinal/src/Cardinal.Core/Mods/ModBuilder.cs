@@ -137,7 +137,7 @@ public static class ModBuilder
         {
             var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
             foreach (var copy in project.AddedAssets)
-                if (AssetCopier.Check(game, registry, copy) is { } problem)
+                if (AssetCopier.Check(game, settings, registry, copy) is { } problem)
                     problems.Add(new EditProblem(copy, problem));
         }
         if (project.AssetChanges == 0)

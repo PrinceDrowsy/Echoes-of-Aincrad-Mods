@@ -56,7 +56,7 @@ public static class ModMerge
             }
             foreach (var copy in project.AddedAssets)
             {
-                Add(rows, "new asset " + copy.Label, project.Name, $"copy of {copy.From}");
+                Add(rows, "new asset " + copy.Label, project.Name, $"copy of {copy.From}" + string.Concat(copy.Fields.Select(f => $", {f.Key} {f.Value}")));
                 merged.SetAsset(copy);
             }
             // Like a new row, a step changed by two mods is the one each expects, so that's always a clash.

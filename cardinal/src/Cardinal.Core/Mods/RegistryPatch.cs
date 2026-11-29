@@ -23,7 +23,7 @@ public static class RegistryPatch
     public static string ListPath(ModProject project) => ListFolder + project.BaseName() + ".json";
 
     public static byte[] List(IEnumerable<AssetCopy> copies) =>
-        JsonSerializer.SerializeToUtf8Bytes(copies, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
+        JsonSerializer.SerializeToUtf8Bytes(copies.Select(c => new { c.From, c.Package }), new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
 
     /// <summary>
     /// Rebuilds the patch in ~mods from the mods installed now, after removing the old one. With no copies installed it

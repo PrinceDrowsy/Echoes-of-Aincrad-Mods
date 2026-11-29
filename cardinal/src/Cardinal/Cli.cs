@@ -114,7 +114,7 @@ static class Cli
                 3 when Word(0) == "new" && Word(1) == "item" => WithUnmoddedGame(options, (game, settings) => NewItem(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "town" => WithUnmoddedGame(options, (game, settings) => NewTown(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
-                5 when Word(0) == "new" && Word(1) == "asset" => WithUnmoddedGame(options, (game, _) => NewAsset(game, w[2], w[3], w[4])),
+                5 when Word(0) == "new" && Word(1) == "asset" => WithUnmoddedGame(options, (game, settings) => NewAsset(game, settings, w[2], w[3], w[4])),
                 1 when Word(0) == "patch" => Guarded(() => Patch(options.Apply(Settings.Load()))),
                 6 when Word(0) == "set" => WithUnmoddedGame(options, (game, settings) => SetValue(game, settings, w[1], w[2], w[3], w[4], w[5])),
                 2 when Word(0) == "check" => WithUnmoddedGame(options, (game, settings) => Check(game, settings, w[1])),
@@ -405,11 +405,11 @@ static class Cli
         return Lines(notes);
     }
 
-    static int NewAsset(Game game, string projectPath, string from, string package)
+    static int NewAsset(Game game, Settings settings, string projectPath, string from, string package)
     {
         var project = OpenOrNew(projectPath);
         var copy = new AssetCopy(from, package);
-        if (AssetCopier.Check(game, AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File)), copy) is { } problem)
+        if (AssetCopier.Check(game, settings, AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File)), copy) is { } problem)
             throw new EditException($"{package}: {problem}");
         project.SetAsset(copy);
         project.Save(projectPath);

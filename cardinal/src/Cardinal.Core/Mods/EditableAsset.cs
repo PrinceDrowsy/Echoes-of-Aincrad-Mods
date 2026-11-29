@@ -22,7 +22,7 @@ public sealed class EditableAsset
 
     public string File { get; }
 
-    EditableAsset(string file, UAsset asset, string? problem)
+    internal EditableAsset(string file, UAsset asset, string? problem)
     {
         File = file;
         this.asset = asset;
@@ -111,7 +111,7 @@ public sealed class EditableAsset
         {
             property = fields.FirstOrDefault(p => p.Name.ToString() == part);
             if (property is null)
-                throw new EditException($"{field} isn't stored in this row. Fields left at their default value can't be edited yet.");
+                throw new EditException($"{field} isn't stored here. Fields left at their default value can't be edited yet.");
             if (part != parts[^1])
                 fields = property is StructPropertyData nested
                     ? nested.Value
@@ -171,6 +171,33 @@ public sealed class EditableAsset
             SetField(value.Value, field, text, true);
         if (commit)
             map.Value.Add(key, value);
+    }
+
+    /// <summary>Checks that a copy's fields can be set, on the asset it copies, without changing anything. Returns why not, or null.</summary>
+    public string? Check(AssetCopy copy)
+    {
+        try
+        {
+            Set(copy, false);
+            return null;
+        }
+        catch (EditException e)
+        {
+            return e.Message;
+        }
+    }
+
+    public void Apply(AssetCopy copy) => Set(copy, true);
+
+    // An asset's own fields are those of its one top-level export.
+    void Set(AssetCopy copy, bool commit)
+    {
+        if (Problem is not null)
+            throw new EditException(Problem);
+        var main = asset.Exports.OfType<NormalExport>().FirstOrDefault(e => e.OuterIndex.IsNull())
+                   ?? throw new EditException($"{Path.GetFileName(File)} has no fields Cardinal can set.");
+        foreach (var (field, value) in copy.Fields)
+            SetField(main.Data, field, value, commit);
     }
 
     /// <summary>Checks that an item can be added to a list without changing anything. Returns why not, or null.</summary>

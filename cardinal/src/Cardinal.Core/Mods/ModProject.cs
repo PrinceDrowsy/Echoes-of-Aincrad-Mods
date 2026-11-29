@@ -62,11 +62,14 @@ public sealed record AddedText(string Namespace, string Key, Dictionary<string, 
 
 /// <summary>
 /// A new game asset the mod adds as a copy of an existing one, such as a town: From and Package are /Game paths, and
-/// Package's last segment becomes the copy's name. The game only finds primary assets through its asset registry, so
-/// the registry patch lists every installed copy (see RegistryPatch).
+/// Package's last segment becomes the copy's name. Fields then sets values of the copy, by field name or dotted path,
+/// as an added row's Fields do. The game only finds primary assets through its asset registry, so the registry patch
+/// lists every installed copy (see RegistryPatch).
 /// </summary>
 public sealed record AssetCopy(string From, string Package)
 {
+    public Dictionary<string, string> Fields { get; init; } = [];
+
     [JsonIgnore]
     public string Label => Package;
 
@@ -125,12 +128,13 @@ public sealed record ListItem(string Asset, string Field, string Value)
 /// <summary>
 /// A mod stored as its changes rather than whole game files, so it can be rebuilt on top of a newer game.
 /// The format is documented in the README; keep it stable and bump FormatVersion if it ever has to change.
-/// Format 2 added text edits, format 3 added rows and text, format 4 copied assets, format 5 changed Flow steps, and
-/// format 6 added Flow steps, links and step rules, and format 7 list items; older files load unchanged.
+/// Format 2 added text edits, format 3 added rows and text, format 4 copied assets, format 5 changed Flow steps,
+/// format 6 added Flow steps, links and step rules, format 7 list items, and format 8 fields on copied assets; older
+/// files load unchanged.
 /// </summary>
 public sealed partial class ModProject
 {
-    public const int CurrentFormat = 7;
+    public const int CurrentFormat = 8;
 
     // The patch number in the built file name, which Unreal uses to rank mods: higher wins when two replace the same file.
     // The merged patch takes the top number, so it wins over every mod it was merged from.

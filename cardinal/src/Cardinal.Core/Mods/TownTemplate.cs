@@ -59,7 +59,7 @@ public static class TownTemplate
         if (asset.Check(source.Target, row) is { } problem)
             throw new EditException(problem);
         var copy = new AssetCopy(Folder + "Town_" + from.Fields["ID"], Folder + "Town_" + id);
-        if (AssetCopier.Check(game, AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File)), copy) is { } copyProblem)
+        if (AssetCopier.Check(game, settings, AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File)), copy) is { } copyProblem)
             throw new EditException(copyProblem);
 
         project.SetRow(row);

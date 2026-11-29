@@ -96,7 +96,7 @@ public static class PartTemplate
         if (!part.OwnMesh)
         {
             copy = new AssetCopy(kind.Mesh(part.From), mesh);
-            if (AssetCopier.Check(game, AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File)), copy) is { } problem)
+            if (AssetCopier.Check(game, settings, AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File)), copy) is { } problem)
                 throw new EditException(problem);
         }
 
