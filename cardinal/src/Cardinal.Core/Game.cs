@@ -13,7 +13,7 @@ namespace Cardinal;
 public class SetupException(string message) : Exception(message);
 
 /// <summary>The player's own game files, opened read-only through CUE4Parse.</summary>
-public sealed class Game : IDisposable
+public sealed partial class Game : IDisposable
 {
     public const string SteamAppId = "2244210";
     public const string ContentRoot = "EchoesofAincrad/Content/";
@@ -88,12 +88,16 @@ public sealed class Game : IDisposable
 
     /// <summary>
     /// The text for one of the game's text keys, such as ItemName_Material_1, in Language. A line that language lacks
-    /// shows in English, as it does in game.
+    /// shows in English, as it does in game, and names like {Rep_ItemName_WMA_2} are filled in as the game fills them.
     /// </summary>
     public string? Text(string? key) =>
         key is not null && sourceText.TryGetValue(key, out var source)
-            ? language.Get(TextNamespace, key) ?? english.Get(TextNamespace, key) ?? source
+            ? Replacement().Replace(language.Get(TextNamespace, key) ?? english.Get(TextNamespace, key) ?? source,
+                m => Text(m.Groups[1].Value) ?? m.Value)
             : null;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\{Rep_([A-Za-z0-9_]+)\}")]
+    private static partial System.Text.RegularExpressions.Regex Replacement();
 
     public bool HasText(string key) => sourceText.ContainsKey(key);
 
