@@ -28,6 +28,11 @@ static class Cli
                 Steps of the game's scripts where every word appears, in what the step does, its kind, settings or
                 id, or a line of its cutscene's dialogue: script, step number, kind, what happens. Names the story
                 view would hide until the subtitles say them aren't found unless --real-names is given.
+          used-by TABLE ROW
+          used-by VALUE
+                Every table row and script step that refers to a row, or to a value such as a text key, a character's
+                ID or an asset path: place, row or step number, field, and the row's name or the step's kind. Items
+                are found by their category and ID, the way shops, drops, recipes and quests store them.
           export tables --out DIR [--only ID[,ID...]]
                 JSON and CSV per table in DIR/Group/, plus DIR/tables.json.
           export map FLOOR|all --out DIR
@@ -110,6 +115,8 @@ static class Cli
                 7 when Word(0) == "text" && Word(1) == "set" => WithUnmoddedGame(options, (game, _) => SetText(game, w[2], w[3], w[4], w[5], w[6])),
                 3 when Word(0) == "text" && Word(1) == "export" => WithGame(options, (game, _) => ExportText(game, w[2], options)),
                 5 when Word(0) == "text" && Word(1) == "import" => WithUnmoddedGame(options, (game, _) => ImportText(game, w[2], w[3], w[4])),
+                2 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, null, w[1])),
+                3 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, w[1], w[2])),
                 2 when Word(0) == "export" && Word(1) == "tables" => WithGame(options, (game, _) => ExportTables(game, options)),
                 3 when Word(0) == "export" && Word(1) == "map" => WithGame(options, (game, _) => ExportMap(game, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "item" => WithUnmoddedGame(options, (game, settings) => NewItem(game, settings, w[2], options)),
@@ -231,6 +238,26 @@ static class Cli
         return Lines(index.Find(query, names).Select(s => s.Id.Length > 0
             ? $"{s.Source.Folder}/{s.Source.Name}	{s.Number}	{s.Kind}	{s.Text(names)}"
             : $"{s.Source.Folder}/{s.Source.Name}	line	{s.TextKey}	{s.Text(names)}"));
+    }
+
+    static int FindUses(Game game, string? table, string what)
+    {
+        var sources = TableCatalog.Discover(game);
+        var index = UsedBy.Build(game, sources, Script.List(game));
+        IReadOnlyList<Use> uses;
+        if (table is null)
+            uses = index.Value(what);
+        else
+        {
+            var source = sources.FirstOrDefault(s => s.Id.Equals(table, StringComparison.OrdinalIgnoreCase))
+                         ?? throw new ArgumentException($"No table named {table}. Run Cardinal list tables.");
+            var row = source.Load(game).Rows.FirstOrDefault(r => r.Key == what)
+                      ?? throw new ArgumentException($"{source.Id} has no row {what}.");
+            uses = index.Row(game, source, row);
+        }
+        return uses.Count == 0
+            ? Print("Nothing in the game's tables or scripts refers to it.")
+            : Lines(uses.Select(u => $"{u.Place}	{u.Row}	{u.Field}	{u.Note}"));
     }
 
     static string Culture(Game game, string culture) =>
