@@ -2,6 +2,8 @@ using Cardinal.Mods;
 using Cardinal.Scripts;
 using Cardinal.Tables;
 using Cardinal.Text;
+using CUE4Parse.UE4.Assets.Exports;
+using CUE4Parse.UE4.Objects.UObject;
 using Newtonsoft.Json.Linq;
 using static Cardinal.Tests.GameTests;
 
@@ -48,6 +50,30 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         var nameKey = Value(modded, UseItems, key, "ItemKey")!;
         Assert.Equal("Test Item", modded.Text(nameKey));
         Assert.Equal("テスト", GameText.Load(modded, "ja-JP").Get(Game.TextNamespace, nameKey));
+    }
+
+    [Fact]
+    public void ANewWeaponCanShowAMeshOfItsOwn()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string Maces = "Items/MaceWeaponItem", Parts = "/Game/ROD/DataAssets/AvatarParts/Equipment/Mace/AvatarParts_Mace_";
+        var sources = TableCatalog.Discover(game);
+        var project = new ModProject { Name = "Mace" };
+        ItemTemplate.Add(game, fixture.Settings, project, sources, new NewItem(Maces, "2", 38, "Test Mace", "A test.") { OwnMesh = true });
+        Assert.Throws<EditException>(() => ItemTemplate.Add(game, fixture.Settings, new ModProject(), sources,
+            new NewItem(Maces, "2", 1000, "Test Mace", "A test.") { OwnMesh = true }));
+        Assert.Throws<EditException>(() => ItemTemplate.Add(game, fixture.Settings, new ModProject(), sources,
+            new NewItem("Items/UpperItem", "1001", 9999, "Test Top", "A test.") { OwnMesh = true }));
+
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        Assert.Empty(RegistryPatch.Build(fixture.Settings).Problems);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        var copy = modded.Load<UObject>(AssetCopier.File(Parts + "00038"));
+        Assert.Equal("/Game/ROD/ITM/Weapons/Hero/004_Maces/WH004038/SK_ITM_WH004038.SK_ITM_WH004038",
+            copy.GetOrDefault<FSoftObjectPath>("MainWeaponMesh").AssetPathName.Text);
+        Assert.Equal(game.Load<UObject>(AssetCopier.File(Parts + "00002")).Properties.Select(p => p.Name.Text), copy.Properties.Select(p => p.Name.Text));
     }
 
     [Fact]

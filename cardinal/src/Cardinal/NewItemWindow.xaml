@@ -15,6 +15,12 @@
         <TextBlock FontWeight="Bold" Text="Description (English)" />
         <TextBox x:Name="DescriptionBox" Margin="0,4,0,12" Height="70" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
 
+        <StackPanel x:Name="MeshPanel" Visibility="Collapsed" Margin="0,0,0,12">
+            <CheckBox x:Name="OwnMeshBox" FontWeight="Bold" Content="A model of its own" />
+            <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="20,2,0,0"
+                       Text="Off, it shows the copied item's model. On, it shows a mesh named for its ID, which your mod ships; Cardinal tells you the name once it's added. Meshes are numbered with three digits, so the ID can't go above 999." />
+        </StackPanel>
+
         <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,12">
             Every other language shows the English until you translate it: the new lines appear on the Text tab, where you can
             write them like any other line. Its icon stays the copied item's, since a new icon needs The Seed, Cardinal's Unreal kit.

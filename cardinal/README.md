@@ -43,7 +43,8 @@ Select an item in one of the Items tables that end in `Item`, such as **UseItem*
 
 - is a copy of the selected one, so it has the same icon, rarity, prices and effects until you change them. Its row shows up highlighted at the bottom of the table, and you can change its values there like any other. A new icon needs The Seed, Cardinal's Unreal kit, which isn't out yet.
 - gets new text keys for its name and description in the game's main string table, named like the game's own (`ItemName_Usable_<ID>`). Every language shows the English until you give it its own: new lines are listed first on the Text tab.
-- for weapons, shields and gear, also gets copies of the source's rows in the tables that hold menu pictures by ID (such as `DT_OneHandedSwordThumbnail`). Whether the game finds a 3D model for a new ID hasn't been tested.
+- for weapons, shields and gear, also gets copies of the source's rows in the tables that hold menu pictures by ID (such as `DT_OneHandedSwordThumbnail`).
+- for weapons and shields, also gets its own copy of the asset the game finds its model through, named by item ID: `AvatarParts_Mace_00002` holds mace 2's mesh in `MainWeaponMesh`, and a shield's holds `ShieldMesh`. The copy shows the source's model, so the new item never takes over an existing one. With `new item --own-mesh` on the command line, it points at a mesh named for the new ID instead, as the game names its own: mace 38's is `/Game/ROD/ITM/Weapons/Hero/004_Maces/WH004038/SK_ITM_WH004038`, for your mod to ship. Meshes are numbered with three digits, so such an item's ID can't go above 999. Outfits find their models differently and aren't covered yet. Players need the registry patch for the game to find the copy (see below).
 
 Cardinal can't put it in a shop, chest or drop list yet: the shop list can't be written back with current mappings, and drop and chest lists are lists, which Cardinal can't edit yet. To get it in game, point an existing recipe's result at it (`ItemData.ItemId` in a recipe table) or give it to yourself with a dev mod. It also isn't added to the in-game database (`DT_ItemDatabase`).
 
@@ -110,7 +111,7 @@ Cardinal.exe text set PROJECT.json CULTURE NAMESPACE KEY TEXT
 Cardinal.exe text export CULTURE --out FILE.csv [--project PROJECT.json]
 Cardinal.exe text import CULTURE FILE.csv PROJECT.json
 Cardinal.exe set PROJECT.json TABLE ROW FIELD VALUE
-Cardinal.exe new item PROJECT.json --from ROW --name TEXT --description TEXT [--id ID] [--category TABLE]
+Cardinal.exe new item PROJECT.json --from ROW --name TEXT --description TEXT [--id ID] [--category TABLE] [--own-mesh]
 Cardinal.exe build PROJECT.json --out DIR
 Cardinal.exe build PROJECT.json --install [--force]
 Cardinal.exe check PROJECT.json
@@ -139,7 +140,7 @@ Cardinal.exe help
 - `new town` adds a town that starts as a copy of `DT_TownList` row `ROW`; see [New assets and the registry patch](#new-assets-and-the-registry-patch). Without `--id` it takes the next free town ID. `set` changes fields of rows the project adds as well, such as a new town's `StoryProgress`.
 - `new asset` adds a copy of the game asset `FROM` as `PACKAGE`, both `/Game` paths; see [New assets and the registry patch](#new-assets-and-the-registry-patch). `patch` rebuilds the registry patch from every installed mod and lists each new asset; problems exit with 5.
 - `new part` adds a creator option of `KIND` (`pupil`, `eyebrow`, `eyeline`, `nose` or `jaw`) that starts as a copy of part `ID`; see [Adding creator parts](#adding-creator-parts). Without `--id` it takes the next free ID.
-- `new item` adds an item to the project; see [Adding items](#adding-items). `--category` is the item table, such as `Items/UseItem`, and is needed when `ROW` is an ID in more than one. Without `--id` it takes the next free ID. For text the project adds, `text set` sets one language's line, and empty text makes that language show the English again.
+- `new item` adds an item to the project; see [Adding items](#adding-items). `--category` is the item table, such as `Items/UseItem`, and is needed when `ROW` is an ID in more than one. Without `--id` it takes the next free ID. `--own-mesh` gives a weapon or shield a mesh named for its ID. For text the project adds, `text set` sets one language's line, and empty text makes that language show the English again.
 - `set`, `text set`, `text import`, `new item`, `new part`, `check`, `build` and `merge` always work from the unmodded game and refuse `--with-mods`.
 
 Output goes to stdout, errors to stderr. Exit codes:

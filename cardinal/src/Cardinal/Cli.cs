@@ -40,10 +40,11 @@ static class Cli
           text set PROJECT CULTURE NAMESPACE KEY TEXT
                 Changes one line of text in the mod project (made if missing). The game's own text removes the change.
                 For a key the project adds, sets that language's line; empty text makes the language show the English.
-          new item PROJECT --from ROW --name TEXT --description TEXT [--id ID] [--category TABLE]
+          new item PROJECT --from ROW --name TEXT --description TEXT [--id ID] [--category TABLE] [--own-mesh]
                 Adds an item that starts as a copy of item ROW, with its own ID (the next free one if left out)
                 and its own English name and description. --category is the item table, such as Items/UseItem,
-                needed when ROW is an ID in more than one of them.
+                needed when ROW is an ID in more than one of them. A weapon or shield shows ROW's model unless
+                --own-mesh points it at a mesh named for the new ID, such as SK_ITM_WH004038, for the mod to ship.
           new town PROJECT --from ROW --name TEXT [--id ID]
                 Adds a town that starts as a copy of DT_TownList row ROW, with its own town ID (the next free one
                 if left out) and English name, and a copy of that town's Town_ asset.
@@ -358,7 +359,7 @@ static class Cli
         var id = options.Value("id") is { } text
             ? int.TryParse(text, out var parsed) ? parsed : throw new ArgumentException("--id needs a whole number.")
             : ItemTemplate.NextId(kind.Load(game), project, kind.Id);
-        var item = new NewItem(kind.Id, from, id, options.Required("name"), options.Required("description"));
+        var item = new NewItem(kind.Id, from, id, options.Required("name"), options.Required("description")) { OwnMesh = options.Has("own-mesh") };
         var notes = ItemTemplate.Add(game, settings, project, sources, item);
         project.Save(projectPath);
         Console.WriteLine($"Added item {id} to {kind.Id} in {projectPath}. Its text keys are in the project; set other languages with text set.");

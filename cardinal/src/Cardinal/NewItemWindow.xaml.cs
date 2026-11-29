@@ -8,10 +8,12 @@ public partial class NewItemWindow : Window
     public int Id { get; private set; }
     public string ItemName => NameBox.Text.Trim();
     public string Description => DescriptionBox.Text.Trim();
+    public bool OwnMesh => OwnMeshBox.IsChecked == true;
 
-    public NewItemWindow(string kind, string copying, int nextId)
+    public NewItemWindow(string kind, string copying, int nextId, bool hasModel)
     {
         InitializeComponent();
+        MeshPanel.Visibility = hasModel ? Visibility.Visible : Visibility.Collapsed;
         Intro.Text = $"A new {kind} that starts as a copy of {copying}: same icon, rarity, prices and effects, with its own " +
                      "ID, name and description. Change anything else in the Tables tab once it's added.";
         IdBox.Text = nextId.ToString();

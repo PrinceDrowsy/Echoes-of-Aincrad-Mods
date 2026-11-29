@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Cardinal.Tables;
 using Cardinal.Text;
+using CUE4Parse.UE4.Objects.UObject;
 using Newtonsoft.Json.Linq;
 using UAssetAPI.Unversioned;
 
@@ -12,6 +13,9 @@ public sealed record NewItem(string Kind, string From, int Id, string Name, stri
 {
     /// <summary>Names and descriptions in other languages, by language code. Languages left out show the English.</summary>
     public Dictionary<string, (string Name, string Description)> Translations { get; init; } = [];
+
+    /// <summary>For a weapon or shield: show a mesh named for the new ID, which the modder ships, instead of the copied item's.</summary>
+    public bool OwnMesh { get; init; }
 }
 
 /// <summary>
@@ -74,9 +78,16 @@ public static partial class ItemTemplate
 
         var rows = new List<RowAddition> { row };
         rows.AddRange(Pictures(game, sources, project, kind, from, key));
+        var parts = Parts(game, kind, from, item);
+        if (parts is null && item.OwnMesh)
+            throw new EditException($"A mesh of its own only works for weapons and shields so far, not {kind.Id}.");
+        if (parts is not null && AssetCopier.Check(game, settings, AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File)), parts) is { } partsProblem)
+            throw new EditException(partsProblem);
 
         foreach (var added in rows)
             project.SetRow(added);
+        if (parts is not null)
+            project.SetAsset(parts);
         project.SetAddedText(Text(nameKey, item.Name, item.Translations.ToDictionary(t => t.Key, t => t.Value.Name)));
         project.SetAddedText(Text(descriptionKey, item.Description, item.Translations.ToDictionary(t => t.Key, t => t.Value.Description)));
 
@@ -86,7 +97,13 @@ public static partial class ItemTemplate
             $"It starts as a copy of {source}, so it has that item's icon, rarity, prices and effects until you change them. A new icon needs The Seed, Cardinal's Unreal kit, which isn't out yet.",
         };
         if (rows.Count > 1)
-            notes.Add($"It also copies {source}'s pictures in {string.Join(", ", rows.Skip(1).Select(r => r.Table).Distinct())}, which are looked up by ID. Whether the game finds a 3D model for a new ID hasn't been tested.");
+            notes.Add($"It also copies {source}'s pictures in {string.Join(", ", rows.Skip(1).Select(r => r.Table).Distinct())}, which are looked up by ID.");
+        if (parts is not null)
+            notes.Add(item.OwnMesh
+                ? $"Its model is {parts.Fields.Single().Value}, for your mod to ship. Without it the item has no model to show."
+                : $"It shows {source}'s model through its own copy of {parts.From}, so a mesh of its own can be set there later.");
+        if (parts is not null)
+            notes.Add("Players need the registry patch for the game to find its model. Installing from Cardinal updates it; otherwise press Patch new assets.");
         notes.Add("The game can't hand it out yet: Cardinal can't add it to a shop, chest or drop list. Point an existing recipe's result at it (its ItemData.ItemId), or give it to yourself with a dev mod to test it.");
         return notes;
     }
@@ -112,10 +129,52 @@ public static partial class ItemTemplate
         return new AddedText(Game.TextNamespace, key, lines);
     }
 
+    // MaceWeaponItem is Mace and ShieldItem is Shield, as the tables and assets named after each kind spell it.
+    static string Stem(TableSource kind) =>
+        kind.Name.EndsWith("WeaponItem") ? kind.Name[..^"WeaponItem".Length] : kind.Name[..^"Item".Length];
+
+    const string PartsFolder = "/Game/ROD/DataAssets/AvatarParts/Equipment/";
+
+    static string PartsPackage(TableSource kind, int id) => $"{PartsFolder}{Stem(kind)}/AvatarParts_{Stem(kind)}_{id:00000}";
+
+    /// <summary>Whether the item finds its model through an asset of its own, as weapons and shields do, so a copy can have its own mesh.</summary>
+    public static bool HasModel(Game game, TableSource kind, TableRow from) =>
+        game.Provider.Files.ContainsKey(AssetCopier.File(PartsPackage(kind, Id(from.Fields["ID"]?.ToString() ?? ""))));
+
+    // Weapons and shields find their model through an asset named by item ID, such as AvatarParts_Mace_00002 for mace 2,
+    // so the new item needs its own copy. Meshes are numbered by ID too, as in SK_ITM_WH004002, so a mesh of its own takes
+    // the same name with the new ID.
+    static AssetCopy? Parts(Game game, TableSource kind, TableRow from, NewItem item)
+    {
+        if (!HasModel(game, kind, from))
+            return null;
+        var fromId = Id(from.Fields["ID"]!.ToString());
+        var source = PartsPackage(kind, fromId);
+        var copy = new AssetCopy(source, PartsPackage(kind, item.Id));
+        if (!item.OwnMesh)
+            return copy;
+
+        if (item.Id > 999)
+            throw new EditException("Meshes are numbered with three digits, so an item with a mesh of its own needs an ID up to 999.");
+        var export = game.Package(AssetCopier.File(source)).GetExports().First(e => source.EndsWith("/" + e.Name));
+        var field = export.Properties.Select(p => p.Name.Text).FirstOrDefault(n => n.EndsWith("Mesh"))
+                    ?? throw new EditException($"{source} names no mesh to replace.");
+        var mesh = export.GetOrDefault<FSoftObjectPath>(field).AssetPathName.Text;
+        var own = MeshNumber(fromId).Replace(mesh, item.Id.ToString("000", CultureInfo.InvariantCulture));
+        if (own == mesh)
+            throw new EditException($"{source}'s mesh, {mesh}, isn't numbered by item ID, so Cardinal can't name one for the new item.");
+        if (game.Provider.Files.ContainsKey(AssetCopier.File(own[..own.LastIndexOf('.')])))
+            throw new EditException($"The game already has a mesh {own}. Try another ID.");
+        return copy with { Fields = new() { [field] = own } };
+    }
+
+    // The last three digits of a mesh's number, as in the 002 of WH004002, in both its folder and its name.
+    static Regex MeshNumber(int id) => new($@"(?<=[A-Z]{{2}}\d{{3}}){id:000}(?=[/.]|$)");
+
     // Weapons and gear find their menu pictures by ID in tables like DT_OneHandedSwordThumbnail, so the copy gets rows there too.
     static IEnumerable<RowAddition> Pictures(Game game, IReadOnlyList<TableSource> sources, ModProject project, TableSource kind, TableRow from, string id)
     {
-        var stem = kind.Name.EndsWith("WeaponItem") ? kind.Name[..^"WeaponItem".Length] : kind.Name[..^"Item".Length];
+        var stem = Stem(kind);
         var names = new[] { $"DT_{stem}Thumbnail", $"DT_Gendered{stem}Thumbnail", $"DT_{stem}Impostor" };
         var fromId = from.Fields["ID"]?.ToString();
         foreach (var source in sources.Where(s => s.Target is not null && names.Contains(s.Name)))

@@ -563,12 +563,12 @@ public partial class MainWindow : Window
         }
         var from = table.Rows[selected.Index];
         var copying = from.Text.GetValueOrDefault("ItemKey", $"item {from.Key}");
-        var dialog = new NewItemWindow(source.Name, copying, ItemTemplate.NextId(table, project, source.Id)) { Owner = this };
+        var dialog = new NewItemWindow(source.Name, copying, ItemTemplate.NextId(table, project, source.Id), ItemTemplate.HasModel(game, source, from)) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
 
         var (current, adding, kind) = (game, project, source.Id);
-        var item = new NewItem(kind, from.Key, dialog.Id, dialog.ItemName, dialog.Description);
+        var item = new NewItem(kind, from.Key, dialog.Id, dialog.ItemName, dialog.Description) { OwnMesh = dialog.OwnMesh };
         if (await Run("Adding the item...", () => ItemTemplate.Add(current, settings, adding, sources, item)) is not { } notes)
             return;
         MarkDirty();
