@@ -4,6 +4,7 @@ A modding tool for Echoes of Aincrad, in the spirit of Skyrim's Creation Kit. Ve
 
 - **Tables:** browse the game's items, recipes, enemies, skills, quests and every other data table, with English text next to each text key. Search, and export to CSV or JSON.
 - **Used by:** right-click a row or value to see everything in the game that refers to it: the shops, drops, recipes, quests and scripts that hand out or ask for an item, or every row and script step with a text key, a character's ID or an asset path. Double-click one to go there.
+- **Game updates:** after the game updates, see every table value and line of text it changed, in every language, before your mods break. Cardinal saves a snapshot of each version of the game the first time it opens it, so there's always one to compare with.
 - **Text:** read and change the game's text in all of its languages, next to the English, and export a language to CSV for translating and import it back.
 - **Editing and mod building:** change values right in the tables and lines in the Text tab, keep the changes as a small mod project, and build them into a mod with one button, or straight into the game's `~mods` folder.
 - **New items:** add an item that starts as a copy of an existing one, with its own ID, name and description in any language.
@@ -109,6 +110,8 @@ Cardinal.exe list cultures
 Cardinal.exe find steps WORDS... [--real-names]
 Cardinal.exe used-by TABLE ROW
 Cardinal.exe used-by VALUE
+Cardinal.exe snapshot --out FILE.json.gz
+Cardinal.exe changes OLD.json.gz [NEW.json.gz]
 Cardinal.exe text get CULTURE KEY
 Cardinal.exe text set PROJECT.json CULTURE NAMESPACE KEY TEXT
 Cardinal.exe text export CULTURE --out FILE.csv [--project PROJECT.json]
@@ -134,6 +137,7 @@ Cardinal.exe help
 - `list cultures` prints each language the game has text for: its code (`en`, `ja-JP`, ...), name and number of lines. `CULTURE` takes the code, in any case.
 - `find steps` searches every script for steps where all the words appear: in what the step does, its kind, settings or id, or a line of its cutscene's dialogue. It prints the script, step number (`line` and the text key for dialogue), kind and what happens, as the Scripts tab tells it. Names the story view hides until the subtitles say them stay hidden and can't be found, unless you add `--real-names`. In the window, tick **Inside scripts** next to Find in the Scripts tab: the list keeps only scripts with a match, and matching rows are marked. Both search the game's own text, not a project's text edits.
 - `used-by` prints every table row and script step that refers to a row or a value: table or script, row key or step number, field, and the row's name or the step's kind, tab-separated. Items are found by their category and ID, the way shops, drops, recipes and quests store them, so `used-by Items/MaceWeaponItem 2` lists the Bronze Rod's blueprint, the partners who carry it and the drop lists it's in. Any other row is found by its key, and `used-by VALUE` by an exact value such as a text key, a character's ID like `LSB` or an asset path, with or without the `.Name` after it. Fields are written as project edits write them, as in `ItemLotParams[3].Item.ItemId`. It reads every table and script first, which takes about half a minute; in the window, the first search does that once and later ones are instant. In the window, right-click a cell in the Tables tab and choose **Find what uses this row** or **Find what uses this value**; double-click a result or press Enter to open that row, or that step in the Scripts tab's technical view. Both search the unmodded game. From Git Bash, set `MSYS_NO_PATHCONV=1` so a `/Game/...` path isn't turned into a Windows path.
+- `snapshot` saves every table value and line of text of the unmodded game, with its Steam build, in about ten seconds. `changes` compares two snapshots, or one with the game as it is now, and prints each difference: `Table` or `Text`, the table or language, the row or namespace, the field or key, and the old and new value, or `added` or `removed`, tab-separated, with line breaks in text written as `\n`. It exits with 5 when anything changed. The window keeps its own snapshots in `%APPDATA%\Cardinal\snapshots`, one per Steam build, saved the first time it opens each version; the **Game updates** tab compares any two of them, with a search and an export to CSV, and those files work with `changes` too. A copy of the game that doesn't come from Steam can't tell its versions apart, so it only gets snapshots taken by hand.
 - `text get` prints every line with that key in that language: namespace, key and text, tab-separated. `text set` changes one line in the project, like `set` does for values. Output is UTF-8.
 - `text export` and `text import` are the translating round trip described in [Changing text](#changing-text). `text import` exits with 5 when it skipped or flagged any line.
 - `build` checks every change first and builds nothing if any is wrong. `--install` builds straight into `Paks\~mods` and refuses to replace an earlier build of the same mod unless you add `--force`.
@@ -243,6 +247,10 @@ Table ids (`list tables`) are `<group>/<name>`. Groups: `Items`, `Enemies`, `Ski
 - `text`: English text for any field holding a game text key, keyed by the field's dotted path (`QuestData.NameKey`).
 
 `<name>.csv` is the same rows flattened: one column per field, nested fields as dotted paths up to three levels, anything deeper or any list of objects as compact JSON, asset references as their path, and a `<field> (text)` column after each text key. UTF-8 with BOM.
+
+### Game update reports
+
+The **Game updates** tab's Export to CSV writes one row per change, UTF-8 with BOM, with the columns `in` (`Table` or `Text`), `place` (table id or language), `row` (row key or text namespace), `field` (field path such as `RecipeItems[1].ItemId`, or text key), `old` and `new`. A row or table added or removed as a whole has an empty `field`, or an empty `row` too; something new has an empty `old` and something removed an empty `new`.
 
 ### Maps
 
