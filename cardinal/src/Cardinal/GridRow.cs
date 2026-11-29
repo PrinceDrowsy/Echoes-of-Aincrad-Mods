@@ -73,5 +73,8 @@ sealed record ConflictRow(string Asset, string Outcome);
 
 sealed record CultureItem(string Code, string Name);
 
+/// <summary>One place in the Used by list. Source is the TableSource or ScriptSource a double-click opens.</summary>
+sealed record UseRow(string In, string Place, string Row, string Field, string Note, object Source);
+
 sealed record StepRow(string Number, string Text, string Then, string Kind, string Settings, string Leads, string Id,
     string? TextKey = null, bool Edited = false, bool Match = false);

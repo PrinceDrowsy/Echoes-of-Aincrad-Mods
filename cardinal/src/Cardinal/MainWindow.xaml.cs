@@ -57,6 +57,12 @@ public partial class MainWindow : Window
     ScriptIndex? scriptIndex;
     bool indexing;
 
+    // Read once, the first time Used by is asked for; null again when the game is reopened.
+    Task<UsedBy?>? usedBy;
+    // Where a double-click in the Used by list goes once the table or script it opens has loaded.
+    (TableSource Table, string Row)? jumpToRow;
+    (ScriptSource Script, string Step)? jumpToStep;
+
     ModProject project = new();
     string? projectPath;
     bool dirty;
@@ -179,6 +185,9 @@ public partial class MainWindow : Window
         script = null;
         stepText = null;
         scriptIndex = null;
+        usedBy = null;
+        UsesGrid.ItemsSource = null;
+        UsesPanel.Visibility = Visibility.Collapsed;
         FloorBox.ItemsSource = opened.Floors;
         FloorBox.SelectedIndex = 0;
         var cultures = opened.Cultures.Select(c => new CultureItem(c, GameText.NativeName(c))).ToList();
@@ -206,6 +215,9 @@ public partial class MainWindow : Window
         for (var i = 0; i < loaded.Columns.Count; i++)
             Grid.Columns.Add(Column(loaded.Columns[i], i));
         ShowTable();
+        if (jumpToRow is { } jump && jump.Table == selected)
+            SelectRow(jump.Row);
+        jumpToRow = null;
         NewItemButton.Visibility = ItemTemplate.Kinds([selected]).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         NewTownButton.Visibility = selected.Id == TownTemplate.Table ? Visibility.Visible : Visibility.Collapsed;
         Status.Text = $"{selected.Group} / {selected.Name}";
@@ -239,6 +251,9 @@ public partial class MainWindow : Window
         script = loaded.Script;
         stepText = loaded.Text;
         ShowSteps();
+        if (jumpToStep is { } jump && jump.Script == selected)
+            SelectStep(jump.Step);
+        jumpToStep = null;
         Status.Text = $"{selected.Folder} / {selected.Name}";
     }
 
@@ -617,6 +632,129 @@ public partial class MainWindow : Window
             : rows.Where(r => r.Cells.Any(c => c.Contains(search, StringComparison.OrdinalIgnoreCase))).ToList();
         Grid.ItemsSource = shown;
         TableInfo.Text = $"{table.Source}  |  {shown.Count} of {table.Rows.Count} rows, {table.Columns.Count} columns";
+    }
+
+    void FindRowUses(object sender, RoutedEventArgs e)
+    {
+        if (game is null || table is null || source is null || Grid.CurrentCell.Item is not GridRow row)
+        {
+            Status.Text = "Pick a row first.";
+            return;
+        }
+        if (row.Added is not null)
+        {
+            Status.Text = "This row is one your mod adds, so nothing in the game uses it yet.";
+            return;
+        }
+        var (current, kind, found) = (game, source, table.Rows[row.Index]);
+        var name = found.Text.Values.FirstOrDefault() is { } text ? $"{kind.Name} {found.Key} ({text})" : $"{kind.Name} {found.Key}";
+        FindUses(name, index => index.Row(current, kind, found));
+    }
+
+    void FindValueUses(object sender, RoutedEventArgs e)
+    {
+        if (Grid.CurrentCell is not { Item: GridRow row, Column: { } column } || row.Cells[Grid.Columns.IndexOf(column)] is not { Length: > 0 } value)
+        {
+            Status.Text = "Pick a cell with a value first.";
+            return;
+        }
+        FindUses(value, index => index.Value(value));
+    }
+
+    // The first search reads every table and script, which takes half a minute or so; later ones are instant.
+    async void FindUses(string what, Func<UsedBy, IReadOnlyList<Use>> find)
+    {
+        if (game is null || ScriptList.ItemsSource is not ListCollectionView view)
+            return;
+        var current = game;
+        var tables = sources;
+        var scripts = view.SourceCollection.Cast<ScriptSource>().ToList();
+        usedBy ??= Run("Reading every table and script for Used by, the first time only...", () => UsedBy.Build(current, tables, scripts));
+        var index = await usedBy;
+        if (current != game)
+            return;
+        if (index is null)
+        {
+            usedBy = null;
+            return;
+        }
+        var uses = find(index);
+        UsesGrid.ItemsSource = uses.Select(u => tables.FirstOrDefault(t => t.Id == u.Place) is { } t
+            ? new UseRow("Table", u.Place, u.Row, u.Field, u.Note, t)
+            : new UseRow("Script", u.Place, u.Row, u.Field, u.Note, scripts.First(s => $"{s.Folder}/{s.Name}" == u.Place))).ToList();
+        UsesInfo.Text = uses.Count == 0
+            ? $"Nothing in the game's tables or scripts refers to {what}."
+            : $"{what} is used in {(uses.Count == 1 ? "1 place" : $"{uses.Count} places")} in the unmodded game. Double-click one, or press Enter, to go there.";
+        UsesPanel.Visibility = Visibility.Visible;
+        Status.Text = UsesInfo.Text;
+    }
+
+    void CloseUses(object sender, RoutedEventArgs e) => UsesPanel.Visibility = Visibility.Collapsed;
+
+    void OpenUse(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenUse();
+
+    void UsesKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Enter)
+            return;
+        e.Handled = true;
+        OpenUse();
+    }
+
+    // Steps open in the technical view, where their numbers and settings are the ones the list names.
+    void OpenUse()
+    {
+        switch (UsesGrid.SelectedItem)
+        {
+            case UseRow { Source: TableSource target } use:
+                SearchBox.Text = "";
+                if (target == source)
+                    SelectRow(use.Row);
+                else
+                {
+                    jumpToRow = (target, use.Row);
+                    TableList.SelectedItem = target;
+                    TableList.ScrollIntoView(target);
+                }
+                break;
+            case UseRow { Source: ScriptSource target } use:
+                TechnicalBox.IsChecked = true;
+                ScriptSearchBox.Text = "";
+                Tabs.SelectedItem = ScriptsTab;
+                if (target == script?.Source)
+                {
+                    ShowSteps();
+                    SelectStep(use.Row);
+                }
+                else
+                {
+                    jumpToStep = (target, use.Row);
+                    ScriptList.SelectedItem = target;
+                    ScriptList.ScrollIntoView(target);
+                }
+                break;
+        }
+    }
+
+    void SelectRow(string key)
+    {
+        if (rows.FirstOrDefault(r => r.Added is null && r.Cells[0] == key) is not { } row)
+            return;
+        // Rows were just replaced; without a layout pass the scroll stops short of rows of uneven height.
+        Grid.UpdateLayout();
+        Grid.ScrollIntoView(row);
+        Grid.SelectedCells.Clear();
+        Grid.CurrentCell = new DataGridCellInfo(row, Grid.Columns[0]);
+        Grid.SelectedCells.Add(Grid.CurrentCell);
+    }
+
+    void SelectStep(string number)
+    {
+        if (StepGrid.ItemsSource is not List<StepRow> steps || steps.FirstOrDefault(r => r.Number == number) is not { } row)
+            return;
+        StepGrid.SelectedItem = row;
+        StepGrid.UpdateLayout();
+        StepGrid.ScrollIntoView(row);
     }
 
     async void CultureSelected(object sender, SelectionChangedEventArgs e)
