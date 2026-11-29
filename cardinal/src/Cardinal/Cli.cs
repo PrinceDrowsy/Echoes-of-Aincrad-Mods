@@ -33,6 +33,13 @@ static class Cli
                 Every table row and script step that refers to a row, or to a value such as a text key, a character's
                 ID or an asset path: place, row or step number, field, and the row's name or the step's kind. Items
                 are found by their category and ID, the way shops, drops, recipes and quests store them.
+          snapshot --out FILE
+                Saves every table value and line of text in the unmodded game, with its Steam build, so changes can
+                compare it with the game after an update. Take one before the game updates.
+          changes OLD [NEW]
+                Everything that differs between snapshot OLD and snapshot NEW, or the unmodded game as it is now:
+                in (Table or Text), table or language, row or namespace, field or key, and the old and new value,
+                or "added" or "removed". Line breaks in text show as \n.
           export tables --out DIR [--only ID[,ID...]]
                 JSON and CSV per table in DIR/Group/, plus DIR/tables.json.
           export map FLOOR|all --out DIR
@@ -117,6 +124,9 @@ static class Cli
                 5 when Word(0) == "text" && Word(1) == "import" => WithUnmoddedGame(options, (game, _) => ImportText(game, w[2], w[3], w[4])),
                 2 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, null, w[1])),
                 3 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, w[1], w[2])),
+                1 when Word(0) == "snapshot" => WithUnmoddedGame(options, (game, settings) => TakeSnapshot(game, settings, options.Required("out"))),
+                2 when Word(0) == "changes" => WithUnmoddedGame(options, (game, settings) => ListChanges(Snapshot.Load(w[1]), Snapshot.Take(game, settings))),
+                3 when Word(0) == "changes" => ListChanges(Snapshot.Load(w[1]), Snapshot.Load(w[2])),
                 2 when Word(0) == "export" && Word(1) == "tables" => WithGame(options, (game, _) => ExportTables(game, options)),
                 3 when Word(0) == "export" && Word(1) == "map" => WithGame(options, (game, _) => ExportMap(game, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "item" => WithUnmoddedGame(options, (game, settings) => NewItem(game, settings, w[2], options)),
@@ -257,7 +267,23 @@ static class Cli
         }
         return uses.Count == 0
             ? Print("Nothing in the game's tables or scripts refers to it.")
-            : Lines(uses.Select(u => $"{u.Place}	{u.Row}	{u.Field}	{u.Note}"));
+            : Lines(uses.Select(u => $"{u.Place}\t{u.Row}\t{u.Field}\t{u.Note}"));
+    }
+
+    static int TakeSnapshot(Game game, Settings settings, string path)
+    {
+        var snapshot = Snapshot.Take(game, settings);
+        snapshot.Save(path);
+        return Print($"Saved {snapshot.Tables.Count} tables and {snapshot.Text.Count} languages from {snapshot.Version} to {path}");
+    }
+
+    static int ListChanges(Snapshot old, Snapshot now)
+    {
+        var changes = old.Compare(now);
+        static string Show(string? value) => value?.Replace("\r\n", "\\n").Replace("\n", "\\n") ?? "";
+        Lines(changes.Select(c => $"{c.In}\t{c.Place}\t{c.Row}\t{c.Field}\t" + (c.Old is null ? "added" : c.New is null ? "removed" : $"{Show(c.Old)}\t{Show(c.New)}")));
+        Console.Error.WriteLine($"{changes.Count} changes from {old.Version} ({old.Taken:yyyy-MM-dd}) to {now.Version} ({now.Taken:yyyy-MM-dd}).");
+        return changes.Count > 0 ? Found : Ok;
     }
 
     static string Culture(Game game, string culture) =>
