@@ -22,7 +22,7 @@ public class SnapshotTests(GameFixture fixture)
         Assert.Equal(old.Version, now.Version);
         Assert.Empty(old.Compare(now));
 
-        // What an update could do: change a value, drop a row and a table, add a line of text.
+        // Playing game update for a moment: change a value, drop a row and a table, add a line of text.
         var coolTime = old.Tables[GameTests.ActiveSkills]["0"]["CoolTime"];
         now.Tables[GameTests.ActiveSkills]["0"]["CoolTime"] = "99";
         now.Tables[GameTests.HealItems].Remove("1");

@@ -10,7 +10,7 @@ static partial class Program
     {
         if (args.Length > 0)
         {
-            // The game's text is in a dozen scripts, and the console's own code page would turn most of it into ?.
+            // The game's text spans a dozen scripts, and the console's own code page would turn most of it into a sad row of ?.
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
             return Cli.Run(args);
         }
@@ -20,7 +20,7 @@ static partial class Program
         return app.Run(new MainWindow());
     }
 
-    // Double-clicking the exe opens a console just for it; hide that, but never a terminal it was started from.
+    // Double-clicking the exe opens a console just for it. That one I hide; a terminal it was started from, never.
     static void HideOwnConsole()
     {
         var processes = new uint[2];

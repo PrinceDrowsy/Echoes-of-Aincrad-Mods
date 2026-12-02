@@ -4,7 +4,7 @@ namespace Cardinal;
 
 /// <summary>
 /// One row of the table grid: its cells as shown, and which of them the open mod project changes. Added is set for a row
-/// the project adds, whose Index is then the game row it copies.
+/// the project adds, and then Index points at the game row it's a copy of.
 /// </summary>
 sealed class GridRow(int index, string[] cells) : INotifyPropertyChanged
 {
@@ -19,7 +19,7 @@ sealed class GridRow(int index, string[] cells) : INotifyPropertyChanged
     {
         Cells[column] = text;
         Changed[column] = changed;
-        // Cell bindings use paths like Cells[3], which refresh when the whole array is reported changed.
+        // Cell bindings use paths like Cells[3], and those only wake up when the whole array is reported changed.
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Cells)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Changed)));
     }
@@ -35,7 +35,7 @@ sealed class TextRow(string ns, string key, string english, string text, bool ch
     /// <summary>Whether the open project adds this line rather than changing one of the game's.</summary>
     public bool Added { get; } = added;
 
-    // Settable only because the grid's text column is two-way; TextEdited decides what the project keeps.
+    // Settable only because the grid's text column is two-way. TextEdited is the one who decides what the project keeps.
     public string Text
     {
         get => text;

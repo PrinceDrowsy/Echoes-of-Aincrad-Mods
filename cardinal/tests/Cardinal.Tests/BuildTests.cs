@@ -9,7 +9,7 @@ using static Cardinal.Tests.GameTests;
 
 namespace Cardinal.Tests;
 
-// Builds real mods into the fixture's linked Paks folder and reads them back the way the game would load them.
+// No pretend mods here: real builds go into the fixture's linked Paks folder and get read back the way the game loads them.
 [Collection("Game")]
 public sealed class BuildTests(GameFixture fixture) : IDisposable
 {
@@ -87,7 +87,8 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         const string Maces = "Items/MaceWeaponItem", Parts = "/Game/ROD/DataAssets/AvatarParts/Equipment/Mace/AvatarParts_Mace_";
         var sources = TableCatalog.Discover(game);
         var project = new ModProject { Name = "Mace" };
-        // Mace 38 is a DLC mace: its model asset is in the registry even without the DLC, and the game would load that one.
+        // Mace 38 belongs to the DLC: its model asset sits in the registry even without the DLC, and the game would grab that
+        // one instead (・_・;)
         Assert.Throws<EditException>(() => ItemTemplate.Add(game, fixture.Settings, new ModProject(), sources, new NewItem(Maces, "2", 38, "Test Mace", "A test.")));
         var id = ItemTemplate.NextId(game, sources.Single(s => s.Id == Maces), project);
         Assert.True(id > 38);
@@ -105,7 +106,7 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.Equal($"/Game/ROD/ITM/Weapons/Hero/004_Maces/WH004{id:000}/SK_ITM_WH004{id:000}.SK_ITM_WH004{id:000}",
             copy.GetOrDefault<FSoftObjectPath>("MainWeaponMesh").AssetPathName.Text);
         Assert.Equal(game.Load<UObject>(AssetCopier.File(Parts + "00002")).Properties.Select(p => p.Name.Text), copy.Properties.Select(p => p.Name.Text));
-        // Equipping a weapon with no upgrade row crashes the game.
+        // Equip a weapon with no upgrade row and the game crashes on the spot.
         string Attack(Game from, string row) => Table.Cell(TableCatalog.Discover(from).Single(t => t.Id == "Items/MaceWeaponEnhancement")
             .Load(from).Rows.Single(r => r.Key == row).Fields["BaseWeaponATK"]!);
         Assert.Contains(", ", Attack(game, "2"));
@@ -367,7 +368,7 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.Equal(14, changes.Count(c => c.Rule == listed));
         Assert.All(changes.Where(c => c.Rule == listed), c => Assert.StartsWith("ETutorialCategory::", c.Change.Fields["TutorialCategory"]));
 
-        // A step the project changes by hand is left to that change.
+        // A step the project changes by hand is left alone: hand edits win.
         const string guard = "2DB3554C-4DB8679E-01354D89-95299F90";
         var own = changes.Single(c => c.Change.Node == guard).Change;
         project.SetNode(own with { Fields = new(quiet) { ["bShow"] = "false" } });

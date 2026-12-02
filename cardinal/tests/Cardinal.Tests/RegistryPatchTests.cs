@@ -4,7 +4,7 @@ using Newtonsoft.Json.Linq;
 
 namespace Cardinal.Tests;
 
-// Two mods each adding an asset must both be found: a whole registry per mod would let one hide the other.
+// Two mods each adding an asset must both be found: a whole registry per mod would let one quietly bury the other.
 [Collection("Game")]
 public sealed class RegistryPatchTests(GameFixture fixture) : IDisposable
 {

@@ -9,7 +9,7 @@ public sealed class GameCollection : ICollectionFixture<GameFixture>;
 /// <summary>
 /// The tester's own game, opened once for every test that needs it, from CARDINAL_TEST_SETTINGS (a settings.json) or
 /// Cardinal's saved settings. Its Paks folder is a folder of hard links to the real containers, so mods the tests
-/// install never reach the game's own ~mods. Without a set-up game, those tests are skipped.
+/// install never touch the game's own ~mods. No set-up game, no game tests: they skip.
 /// </summary>
 public sealed class GameFixture : IDisposable
 {

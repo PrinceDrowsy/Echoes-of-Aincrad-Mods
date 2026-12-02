@@ -44,7 +44,7 @@ public partial class MainWindow : Window
     readonly Dictionary<string, EditableAsset> assets = [];
     Usmap? mappings;
 
-    // The last scan of Paks\~mods, shared by the Installed mods tab and the map. Null until something asks for it.
+    // The last scan of Paks\~mods, shared by the Installed mods tab and the map. Null until somebody asks.
     ModConflicts? installed;
 
     // The unmodded game's text by culture, read when a language is first shown.
@@ -89,7 +89,7 @@ public partial class MainWindow : Window
         ShowProject();
     }
 
-    // Game reads run one at a time off the UI thread; clicks made meanwhile wait their turn.
+    // Game reads run one at a time off the UI thread; clicks made meanwhile politely wait their turn.
     async Task<T?> Run<T>(string message, Func<T> work)
     {
         await gate.WaitAsync();
@@ -339,12 +339,12 @@ public partial class MainWindow : Window
 
     void ScriptViewChanged(object sender, RoutedEventArgs e) => FilterScripts();
 
-    // The names switch only counts where the story view uses it, so Find never turns up a name the view would hide.
+    // The names switch only counts where the story view uses it, so Find never spoils a name the view is still hiding.
     bool RealNames => NamesBox.IsChecked == true && NamesBox.IsEnabled;
 
     bool FindingInside => InsideBox.IsChecked == true && ScriptSearchBox.Text.Trim().Length > 0;
 
-    // The story view tells each step in a sentence and leaves staging out unless asked; the technical view shows every step raw.
+    // The story view tells each step in a sentence and keeps the staging backstage unless asked; the technical view shows every step raw.
     void ShowSteps()
     {
         if (script is null || stepText is null)
@@ -371,7 +371,7 @@ public partial class MainWindow : Window
             var sentence = sentences[s.Id];
             rows.Add(new StepRow(Number(s).ToString(), OneLine(sentence.Text), script.Then(s, Shown, Number), Script.KindName(s.Kind),
                 Script.Settings(s), script.Leads(s), s.Id, sentence.TextKey, Edited(sentence.TextKey), Match(s)));
-            // With one cutscene the event's lines are its dialogue; with several there's no telling which says what.
+            // With one cutscene the event's lines are its dialogue; with several, there's no telling who says what (´・ω・`)
             if (cutscenes is [var only] && only == s)
                 rows.AddRange(eventLines.Select(line =>
                     new StepRow("", "      " + OneLine(line.Text), "", "", "", "", "", line.Key, Edited(line.Key),
@@ -396,7 +396,8 @@ public partial class MainWindow : Window
 
     bool Edited(string? key) => key is not null && project.TextEdits.Any(t => t.Culture == game!.Language && t.Key == key);
 
-    // Dialogue is edited where all text is, so a line changed here and in the Text tab is one change, in every language.
+    // Dialogue is edited where all the text lives, so a line changed here and in the Text tab is one change, not two
+    // fighting ones, in every language.
     void EditLine(object sender, RoutedEventArgs e)
     {
         if (StepGrid.SelectedItem is not StepRow { TextKey: { } key })
@@ -470,7 +471,7 @@ public partial class MainWindow : Window
         return new DataGridTextColumn
         {
             Header = header.Replace("_", "__"),
-            // Two-way only because a one-way column can't be edited at all. CellEdited decides what gets written back.
+            // Two-way only because WPF won't let anyone edit a one-way column. CellEdited has the final say on what gets written back.
             Binding = new Binding($"Cells[{index}]"),
             CellStyle = style,
             MaxWidth = 420,
@@ -491,7 +492,8 @@ public partial class MainWindow : Window
         ShowRows();
     }
 
-    // A row the project adds, shown as the game row it copies with the key and the project's values on top, all highlighted.
+    // A row the project adds, shown as the game row it copies with the key and the project's values on top, all highlighted
+    // so it can't hide in the crowd.
     GridRow? AddedRow(RowAddition added)
     {
         var from = table!.Rows.ToList().FindIndex(r => r.Key == added.From);
@@ -775,7 +777,7 @@ public partial class MainWindow : Window
         FindUses(value, index => index.Value(value));
     }
 
-    // The first search reads every table and script, which takes half a minute or so; later ones are instant.
+    // The first search reads every table and script, about half a minute of patience; later ones are instant (｡•̀ᴗ-)✧
     async void FindUses(string what, Func<UsedBy, IReadOnlyList<Use>> find)
     {
         if (game is null || ScriptList.ItemsSource is not ListCollectionView view)
@@ -854,7 +856,7 @@ public partial class MainWindow : Window
     {
         if (rows.FirstOrDefault(r => r.Added is null && r.Cells[0] == key) is not { } row)
             return;
-        // Rows were just replaced; without a layout pass the scroll stops short of rows of uneven height.
+        // Rows were just replaced, and without a layout pass first the scroll stops short whenever rows have uneven heights.
         Grid.UpdateLayout();
         Grid.ScrollIntoView(row);
         Grid.SelectedCells.Clear();
@@ -959,7 +961,7 @@ public partial class MainWindow : Window
         var original = TextEditing.Set(project, texts[culture], culture, row.Namespace, row.Key, text);
         row.Changed = text != original;
         MarkDirty();
-        // Re-filtering here would replace the rows mid-edit and drop the typed text, so only the counts update.
+        // Re-filtering here would swap the rows out mid-edit and eat the typed text, so only the counts update.
         ShowTextInfo();
         Status.Text = row.Changed ? $"{row.Key}: changed." : $"{row.Key}: back to the game's own text.";
     }
@@ -1330,7 +1332,7 @@ public partial class MainWindow : Window
             ShowModCells();
     }
 
-    // Colours each cell a mod replaces by the mod the game would load there; red where that's left to chance.
+    // Colours each cell a mod replaces by the mod the game would load there; red where it's a coin toss.
     void ShowModCells()
     {
         if (floor is null || installed is null || ModCellsBox.IsChecked != true)
@@ -1570,7 +1572,7 @@ public partial class MainWindow : Window
             if (list is null)
                 return;
             markerCache[key] = list;
-            // Another floor may have been chosen while this one's markers were read.
+            // Someone may have picked another floor while this one's markers were still loading.
             if (floor != map)
                 return;
         }

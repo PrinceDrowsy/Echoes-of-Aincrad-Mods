@@ -6,7 +6,7 @@ using Newtonsoft.Json.Linq;
 
 namespace Cardinal.Tests;
 
-// Values checked here are from game version 1.0.6; an update that changes them fails these on purpose.
+// Values checked here are from game version 1.0.6; an update that changes them trips these on purpose.
 [Collection("Game")]
 public class GameTests(GameFixture fixture)
 {
@@ -131,7 +131,7 @@ public class GameTests(GameFixture fixture)
             Assert.NotEqual(english, japanese.Text("PartnerName_ARG"));
             Assert.Equal(GameText.Load(game, "ja-JP").Get(Game.TextNamespace, "PartnerName_ARG"), japanese.Text("PartnerName_ARG"));
         }
-        // Pickers name each language in itself, since someone looking for theirs may not know its English name.
+        // Pickers name each language in itself: someone hunting for 日本語 may not know it as Japanese.
         Assert.Equal("日本語 (日本) (ja-JP)", GameText.NativeName("ja-JP"));
         Assert.Equal("Français (fr)", GameText.NativeName("fr"));
         // The languages offered before the files are open have to be the ones the game actually has.

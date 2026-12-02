@@ -34,7 +34,7 @@ public class AssetRegistryTests(GameFixture fixture)
         Assert.True(again.HashesMatch());
         Assert.True(written.AsSpan().SequenceEqual(again.Write()));
 
-        // CUE4Parse reads the file independently, the way the engine's own reader would.
+        // A second opinion: CUE4Parse reads the file on its own, the way the engine's reader would.
         var state = new FAssetRegistryState(new FByteArchive("registry", written, fixture.Require().Provider.Versions));
         var entry = Assert.Single(state.PreallocatedAssetDataBuffers, a => a.PackageName.Text == NewTown);
         var original = Assert.Single(state.PreallocatedAssetDataBuffers, a => a.PackageName.Text == Town);
@@ -78,7 +78,7 @@ public class AssetRegistryTests(GameFixture fixture)
         var registry = AssetRegistry.Read(GameFile());
         Assert.Throws<EditException>(() => registry.AddCopy("/Game/Nowhere/Nothing", NewTown));
         Assert.Throws<EditException>(() => registry.AddCopy(Town, "/Game/ROD/DataAssets/Town/Town_001"));
-        // The game looks a primary asset up by name, so one in another folder takes the name too.
+        // The game looks primary assets up by name alone, so a different folder doesn't make the name free.
         Assert.Throws<EditException>(() => registry.AddCopy(Town, "/Game/ROD/Elsewhere/Town_001"));
     }
 

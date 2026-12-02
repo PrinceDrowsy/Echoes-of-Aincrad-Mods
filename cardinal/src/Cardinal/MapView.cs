@@ -31,7 +31,7 @@ public sealed class MapView : FrameworkElement
 
     public event Action<string>? Hover;
 
-    /// <summary>The floor's grids, MainGrid first. The others hold HLOD cells, the simplified scenery drawn in the distance.</summary>
+    /// <summary>The floor's grids, MainGrid first. The others hold HLOD cells, the low-detail scenery the game paints on the horizon.</summary>
     public static IEnumerable<string> Grids(FloorMap map) =>
         map.Cells.Select(c => c.Grid).Distinct().OrderBy(g => g != MainGrid).ThenBy(g => g);
 
@@ -93,7 +93,7 @@ public sealed class MapView : FrameworkElement
 
     void Fit()
     {
-        // Coarser levels hold a few huge cells, so fitting to every level would shrink the view.
+        // Coarser levels hold a few huge cells, so fitting to every level would shrink the view to a speck.
         var cells = floor?.Cells.Where(c => c.Grid == grid && c.Level == level).ToList() ?? [];
         if (cells.Count == 0 || ActualWidth == 0)
         {

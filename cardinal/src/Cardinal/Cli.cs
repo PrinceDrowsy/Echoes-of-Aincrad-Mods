@@ -9,7 +9,7 @@ using UAssetAPI.Unversioned;
 
 namespace Cardinal;
 
-/// <summary>The command-line mode. Same readers, exporters and builder as the window.</summary>
+/// <summary>The command-line mode: the same readers, exporters and builder as the window, minus the pretty buttons.</summary>
 static class Cli
 {
     const int Ok = 0, Usage = 1, Setup = 2, ReadFailed = 3, WriteFailed = 4, Found = 5;
@@ -445,7 +445,7 @@ static class Cli
         return Ok;
     }
 
-    // A value of a row the project adds goes into the addition itself, as in the window.
+    // A value in a row the project adds lives in the addition itself, exactly like the window does it.
     static int SetAdded(Settings settings, string projectPath, TableSource source, EditTarget target, string row, string field, string value)
     {
         var project = OpenOrNew(projectPath);
@@ -539,7 +539,7 @@ static class Cli
         return Print($"Added {package} as a copy of {from}. {project.Changes} changes in {projectPath}");
     }
 
-    // Prints what the registry patch did. Problems exit with Found, since the assets they name won't be found in game.
+    // Prints what the registry patch did. Problems exit with Found, because the assets they name will be no-shows in game.
     static int Patch(Settings settings)
     {
         var result = RegistryPatch.Build(settings);
@@ -652,7 +652,7 @@ static class Cli
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
         static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where"];
 
-        // Kept as typed: row keys, values and paths are case-sensitive. Command words are compared case-insensitively.
+        // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];
         readonly Dictionary<string, string?> values = [];
 
@@ -686,7 +686,7 @@ static class Cli
 
         public Settings Apply(Settings settings)
         {
-            // Full paths, since retoc and repak run from Cardinal's own folder.
+            // Full paths, since retoc and repak run from Cardinal's own folder and would get lost otherwise.
             settings.PaksFolder = Full("paks") ?? settings.PaksFolder;
             settings.AesKey = Value("key") ?? settings.AesKey;
             settings.MappingsFile = Full("usmap") ?? settings.MappingsFile;
