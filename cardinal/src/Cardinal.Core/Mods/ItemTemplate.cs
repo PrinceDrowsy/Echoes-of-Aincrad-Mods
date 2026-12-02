@@ -109,7 +109,7 @@ public static partial class ItemTemplate
         var source = from.Text.GetValueOrDefault("ItemKey", item.From);
         var notes = new List<string>
         {
-            $"It starts as a copy of {source}, so it has that item's icon, rarity, prices and effects until you change them. A new icon needs The Seed, Cardinal's Unreal kit, which isn't out yet.",
+            $"It starts as a copy of {source}, so it has that item's icon, rarity, prices and effects until you change them. An icon of its own needs a new texture, which The Seed can't add yet.",
         };
         if (rows.Count > 1)
             notes.Add($"It also copies {source}'s rows in {string.Join(", ", rows.Skip(1).Select(r => r.Table).Distinct())}, which the game looks up by ID.");
