@@ -165,8 +165,8 @@ public sealed class EditableAsset
             var rows = DataTable().Table.Data;
             if (rows.Any(r => r.Name.ToString() == row.Key))
                 throw new EditException($"The game already has a row {row.Key}.");
-            var copy = (StructPropertyData)(rows.FirstOrDefault(r => r.Name.ToString() == row.From)
-                                            ?? throw new EditException($"There's no row {row.From} to copy.")).Clone();
+            var copy = Copy(rows.FirstOrDefault(r => r.Name.ToString() == row.From)
+                            ?? throw new EditException($"There's no row {row.From} to copy."));
             copy.Name = Name(row.Key);
             foreach (var (field, text) in row.Fields)
                 SetField(copy.Value, field, text, true);
@@ -185,7 +185,7 @@ public sealed class EditableAsset
             throw new EditException($"Row {row.From} isn't a group of fields.");
         var key = (PropertyData)fromKey.Clone();
         SetValue(key, row.Key, true);
-        var value = (StructPropertyData)entry.Clone();
+        var value = Copy(entry);
         foreach (var (field, text) in row.Fields)
             SetField(value.Value, field, text, true);
         if (commit)
@@ -219,7 +219,7 @@ public sealed class EditableAsset
             throw new EditException(list.Value.Length == 0
                 ? $"{entry.List} is empty in this row, so there's no entry to copy."
                 : $"{entry.List} has {list.Value.Length} entries, so there's no [{entry.From}] to copy.");
-        var copy = (PropertyData)list.Value[entry.From].Clone();
+        var copy = Copy(list.Value[entry.From]);
         foreach (var (field, text) in entry.Fields)
         {
             if (copy is not StructPropertyData fields)
@@ -228,6 +228,23 @@ public sealed class EditableAsset
         }
         if (commit)
             list.Value = [.. list.Value, copy];
+    }
+
+    // UAssetAPI's Clone copies a list but shares its entries, so editing a copied row's entry would quietly edit the game's
+    // row too. This copies lists and groups all the way down. Maps stay shared, since no path reaches into one.
+    static T Copy<T>(T property) where T : PropertyData
+    {
+        var copy = (T)property.Clone();
+        switch (copy)
+        {
+            case ArrayPropertyData list:
+                list.Value = list.Value.Select(Copy).ToArray();
+                break;
+            case StructPropertyData group:
+                group.Value = group.Value.Select(Copy).ToList();
+                break;
+        }
+        return copy;
     }
 
     /// <summary>Checks that a copy's fields can be set, on the asset it copies, without changing anything. Returns why not, or null.</summary>
@@ -283,7 +300,7 @@ public sealed class EditableAsset
                    ?? throw new EditException($"{Path.GetFileName(File)} has no list {item.Field}.");
         if (list.Value.Length == 0)
             throw new EditException($"{item.Field} is empty, so there's no item to copy the layout of.");
-        var copy = (PropertyData)list.Value[^1].Clone();
+        var copy = Copy(list.Value[^1]);
         SetValue(copy, item.Value, true);
         if (list.Value.Any(v => v.ToString() == copy.ToString()))
             throw new EditException($"{item.Field} already has {item.Value}.");

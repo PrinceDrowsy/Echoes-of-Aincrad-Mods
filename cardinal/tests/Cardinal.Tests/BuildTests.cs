@@ -247,6 +247,8 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
             new() { ["Item.Category"] = "ItemCategory_Mace", ["Item.ItemId"] = "44" }));
         project.SetListEntry(new ListEntry(rewards, "E012001_01", drops, 0, new() { ["Weight"] = "5" }));
         project.SetListEntry(new ListEntry(rewards, "E012001_01", drops, 0, new() { ["Weight"] = "5" }));
+        // A copied row's list entries are its own: changing them must leave the row it copies alone.
+        project.SetRow(new RowAddition(chests, "CardinalTestLot", "E012001_2", new() { ["ItemLotParams[0].Item.ItemId"] = "44" }));
         Assert.Equal(2, project.AddedListEntries.Count);
         Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
 
@@ -270,6 +272,11 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.Equal(chestCount + 1, Count(modded, chests, "TB_Forest1_1_04_2", "ItemLotParams"));
         Assert.Equal("44", GameTests.Value(modded, chests, "TB_Forest1_1_04_2", $"ItemLotParams[{chestCount}].Item.ItemId"));
         Assert.Equal("EItemCategory::ItemCategory_Mace", GameTests.Value(modded, chests, "TB_Forest1_1_04_2", $"ItemLotParams[{chestCount}].Item.Category"));
+        Assert.Equal("44", GameTests.Value(modded, chests, "CardinalTestLot", "ItemLotParams[0].Item.ItemId"));
+        foreach (var (table, row, field) in new[] { (chests, "E012001_2", "ItemLotParams[0].Item.ItemId"),
+                     (chests, "TB_Forest1_1_04_2", "ItemLotParams[0].Item.ItemId"), (chests, "TB_Forest1_1_04_2", "ItemLotParams[0].Item.Category"),
+                     (rewards, "E012001_01", $"{drops}[0].Weight") })
+            Assert.Equal(GameTests.Value(game, table, row, field), GameTests.Value(modded, table, row, field));
         var dropCount = Count(game, rewards, "E012001_01", drops);
         Assert.Equal(dropCount + 1, Count(modded, rewards, "E012001_01", drops));
         Assert.Equal("5", GameTests.Value(modded, rewards, "E012001_01", $"{drops}[{dropCount}].Weight"));
