@@ -7,6 +7,7 @@ A modding tool for Echoes of Aincrad, in the spirit of Skyrim's Creation Kit. Ve
 - **Game updates:** after the game updates, see every table value and line of text it changed, in every language, before your mods break. Cardinal saves a snapshot of each version of the game the first time it opens it, so there's always one to compare with.
 - **Text:** read and change the game's text in all of its languages, next to the English, and export a language to CSV for translating and import it back.
 - **Editing and mod building:** change values right in the tables and lines in the Text tab, keep the changes as a small mod project, and build them into a mod with one button, or straight into the game's `~mods` folder.
+- **Value rules:** one rule instead of hundreds of single changes, such as every blunt weapon's attack x1.2 or every price -20%. It's worked out again at each build, so it also reaches rows a game update adds, and values you change by hand keep your value.
 - **New items:** add an item that starts as a copy of an existing one, with its own ID, name and description in any language.
 - **New towns and assets:** add a town with its own name in the warp list, or a copy of any game asset under its own name, and keep every installed mod's new assets findable by the game with one registry patch.
 - **Merging and conflicts:** combine several mods into one merged patch so they all work, and see which installed mods, made with Cardinal or not, replace the same game files and which copy the game loads.
@@ -118,6 +119,7 @@ Cardinal.exe text export CULTURE --out FILE.csv [--project PROJECT.json]
 Cardinal.exe text import CULTURE FILE.csv PROJECT.json
 Cardinal.exe import table TABLE FILE.csv PROJECT.json
 Cardinal.exe set PROJECT.json TABLE ROW FIELD VALUE
+Cardinal.exe rule PROJECT.json TABLE FIELD CHANGE [--where FIELD=VALUE[,FIELD=VALUE...]]
 Cardinal.exe new item PROJECT.json --from ROW --name TEXT --description TEXT [--id ID] [--category TABLE] [--own-mesh]
 Cardinal.exe build PROJECT.json --out DIR
 Cardinal.exe build PROJECT.json --install [--force]
@@ -135,6 +137,7 @@ Cardinal.exe help
 
 - `list tables` prints each table's id, source and `editable` or `read-only`.
 - `set` checks one change against the game file and saves it in the project, creating the project if it doesn't exist. `FIELD` is the column name as the table shows it, such as `CoolTime` or `QuestData.Floor`. Setting a field back to its original value removes the change. Example: `Cardinal.exe set MyMod.json Skills/DT_ActiveSkillList 0 CoolTime 2.5`.
+- `rule` keeps one value rule in the project: it changes `FIELD` in every row of `TABLE`, or only the rows where each `--where` field has that value (enums with or without their type, as `Blunt` or `EStrikeType::Blunt`). `CHANGE` is `x1.2` to multiply, `+5` or `-5` to add, `-20%` for a percentage, or `=3` to set a value; `off` removes the rule. A value the game stores as a whole number stays whole, rounded. Rules are worked out against the game at each build, so they reach rows an update adds; a value the project changes by hand keeps that change, and where two rules reach the same value the first one listed wins. A rule is checked when it's made and refused if it matches no row or reaches a value that isn't a number; rows that don't store the field, because it's at its default, are passed over, as edits can't reach them yet. Example: `Cardinal.exe rule MyMod.json Items/MaceWeaponItem WeaponAttack x1.2 --where WeaponStrikeType=Blunt`. In the window, right-click a cell and choose **Change every value in this column...**; rules are listed in the Mod tab with the other changes, and their values are highlighted in the table.
 - `list cultures` prints each language the game has text for: its code (`en`, `ja-JP`, ...), name and number of lines. `CULTURE` takes the code, in any case.
 - `find steps` searches every script for steps where all the words appear: in what the step does, its kind, settings or id, or a line of its cutscene's dialogue. It prints the script, step number (`line` and the text key for dialogue), kind and what happens, as the Scripts tab tells it. Names the story view hides until the subtitles say them stay hidden and can't be found, unless you add `--real-names`. In the window, tick **Inside scripts** next to Find in the Scripts tab: the list keeps only scripts with a match, and matching rows are marked. Both search the game's own text, not a project's text edits.
 - `used-by` prints every table row and script step that refers to a row or a value: table or script, row key or step number, field, and the row's name or the step's kind, tab-separated. Items are found by their category and ID, the way shops, drops, recipes and quests store them, so `used-by Items/MaceWeaponItem 2` lists the Bronze Rod's blueprint, the partners who carry it and the drop lists it's in. Any other row is found by its key, and `used-by VALUE` by an exact value such as a text key, a character's ID like `LSB` or an asset path, with or without the `.Name` after it. Fields are written as project edits write them, as in `ItemLotParams[3].Item.ItemId`. It reads every table and script first, which takes about half a minute; in the window, the first search does that once and later ones are instant. In the window, right-click a cell in the Tables tab and choose **Find what uses this row** or **Find what uses this value**; double-click a result or press Enter to open that row, or that step in the Scripts tab's technical view. Both search the unmodded game. From Git Bash, set `MSYS_NO_PATHCONV=1` so a `/Game/...` path isn't turned into a Windows path.
@@ -177,10 +180,10 @@ The export shows the table's rows and columns as CSV and JSON, so the row key an
 
 ## Mod projects
 
-A project is a small JSON file holding only the changes. Field names are stable within a `formatVersion`; this is version 8. Version 2 added `textEdits`, version 3 `addedRows` and `addedText`, version 4 `addedAssets`, version 5 `nodeChanges`, version 6 `addedNodes`, links and `nodeRules`, version 7 `addedListItems`, and version 8 `fields` on `addedAssets`. Older files open unchanged, and are saved as version 8.
+A project is a small JSON file holding only the changes. Field names are stable within a `formatVersion`; this is version 9. Version 2 added `textEdits`, version 3 `addedRows` and `addedText`, version 4 `addedAssets`, version 5 `nodeChanges`, version 6 `addedNodes`, links and `nodeRules`, version 7 `addedListItems`, version 8 `fields` on `addedAssets`, and version 9 `valueRules`. Older files open unchanged, and are saved as version 8.
 
 ```json
-{ "formatVersion": 8, "name": "FasterRecovery", "version": "1.0.0", "author": "", "description": "", "priority": 1000,
+{ "formatVersion": 9, "name": "FasterRecovery", "version": "1.0.0", "author": "", "description": "", "priority": 1000,
   "edits": [ { "table": "Skills/DT_ActiveSkillList", "row": "0", "field": "CoolTime", "value": "2.5", "original": "5" } ],
   "textEdits": [ { "culture": "en", "namespace": "ST_DatabaseLocalizeList", "key": "...", "value": "New text", "original": "Old text" } ],
   "addedRows": [ { "table": "Items/UseItem", "key": "75", "from": "1",
@@ -214,6 +217,11 @@ A project is a small JSON file holding only the changes. Field names are stable 
   ```json
   "nodeRules": [ { "match": "FlowNode_ShowTutorialWindow", "where": { "bUseArray": "" }, "kind": "FlowNode_TutorialGuide",
                    "fields": { "bShow": "true", "bShowInfoMessage": "true" }, "outputs": { "Completed": "Out" } } ]
+  ```
+- `valueRules`: one rule per table, field and `where`, as made by `rule`: `multiply` and `add` work on the game's value, and `set` replaces it.
+
+  ```json
+  "valueRules": [ { "table": "Items/MaceWeaponItem", "field": "WeaponAttack", "where": { "WeaponStrikeType": "Blunt" }, "multiply": 1.2 } ]
   ```
 - `priority`: 1 to 9998, default 1000 when missing. The built files are named after `name` (letters, digits, dashes and underscores) plus `_<priority>_P`, so `FasterRecovery_1000_P`. Any priority makes the mod outrank the game's own patch; see [Mods that change the same files](#mods-that-change-the-same-files).
 
