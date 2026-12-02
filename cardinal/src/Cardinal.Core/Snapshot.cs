@@ -58,9 +58,10 @@ public sealed partial class Snapshot
         return true;
     }
 
-    public static Snapshot Take(Game game, Settings settings)
+    /// <summary>A snapshot of the game as opened. With installed mods, its version says so, since it isn't the game's alone.</summary>
+    public static Snapshot Take(Game game, Settings settings, bool withMods = false)
     {
-        var snapshot = new Snapshot { Version = GameVersion(settings), Taken = DateTime.Now };
+        var snapshot = new Snapshot { Version = GameVersion(settings) + (withMods ? " with installed mods" : ""), Taken = DateTime.Now };
         foreach (var source in TableCatalog.Discover(game))
         {
             snapshot.Tables[source.Id] = source.Load(game).Rows.ToDictionary(r => r.Key, r => Flatten(r.Fields));

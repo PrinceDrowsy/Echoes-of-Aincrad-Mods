@@ -36,9 +36,12 @@ static class Cli
                 are found by their category and ID, the way shops, drops, recipes and quests store them.
           snapshot --out FILE
                 Saves every table value and line of text in the unmodded game, with its Steam build, so changes can
-                compare it with the game after an update. Take one before the game updates.
+                compare it with the game after an update. Take one before the game updates. With --with-mods it
+                saves the game as installed mods change it.
           changes OLD [NEW]
-                Everything that differs between snapshot OLD and snapshot NEW, or the unmodded game as it is now:
+                Everything that differs between snapshot OLD and snapshot NEW, or the game as it is now. With
+                --with-mods that's the game as installed mods change it, so OLD taken without them shows what the
+                mods change. Each line:
                 in (Table or Text), table or language, row or namespace, field or key, and the old and new value,
                 or "added" or "removed". Line breaks in text show as \n.
           export tables --out DIR [--only ID[,ID...]]
@@ -152,9 +155,9 @@ static class Cli
                 5 when Word(0) == "import" && Word(1) == "table" => WithUnmoddedGame(options, (game, settings) => ImportTable(game, settings, w[2], w[3], w[4])),
                 2 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, null, w[1])),
                 3 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, w[1], w[2])),
-                1 when Word(0) == "snapshot" => WithUnmoddedGame(options, (game, settings) => TakeSnapshot(game, settings, options.Required("out"))),
-                2 when Word(0) == "changes" => WithUnmoddedGame(options, (game, settings) => ListChanges(Snapshot.Load(w[1]), Snapshot.Take(game, settings))),
-                3 when Word(0) == "changes" => ListChanges(Snapshot.Load(w[1]), Snapshot.Load(w[2])),
+                1 when Word(0) == "snapshot" => WithGame(options, (game, settings) => TakeSnapshot(game, settings, options.Required("out"), options.Has("with-mods"))),
+                2 when Word(0) == "changes" => WithGame(options, (game, settings) => ListChanges(Snapshot.Load(w[1]), Snapshot.Take(game, settings, options.Has("with-mods")))),
+                3 when Word(0) == "changes" => Guarded(() => ListChanges(Snapshot.Load(w[1]), Snapshot.Load(w[2]))),
                 2 when Word(0) == "export" && Word(1) == "tables" => WithGame(options, (game, _) => ExportTables(game, options)),
                 3 when Word(0) == "export" && Word(1) == "map" => WithGame(options, (game, _) => ExportMap(game, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "item" => WithUnmoddedGame(options, (game, settings) => NewItem(game, settings, w[2], options)),
@@ -303,9 +306,9 @@ static class Cli
             : Lines(uses.Select(u => $"{u.Place}\t{u.Row}\t{u.Field}\t{u.Note}"));
     }
 
-    static int TakeSnapshot(Game game, Settings settings, string path)
+    static int TakeSnapshot(Game game, Settings settings, string path, bool withMods)
     {
-        var snapshot = Snapshot.Take(game, settings);
+        var snapshot = Snapshot.Take(game, settings, withMods);
         snapshot.Save(path);
         return Print($"Saved {snapshot.Tables.Count} tables and {snapshot.Text.Count} languages from {snapshot.Version} to {path}");
     }
