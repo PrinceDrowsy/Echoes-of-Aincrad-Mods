@@ -5,7 +5,7 @@
 #   release   publish, then the Nexus zips (Cardinal and Cardinal Mappings) and their SHA-256 in cardinal\release
 #   run       build, then run Cardinal with the remaining arguments
 # The SDK and every cache live under CARDINAL_TOOLS (default D:\dev-tools) and temp files under CARDINAL_SCRATCH
-# (default obj\scratch here), so nothing lands in the user profile.
+# (default obj\scratch here), so nothing sneaks into the user profile.
 param(
     [ValidateSet('build', 'test', 'publish', 'release', 'run')]
     [string]$Command = 'build',
@@ -40,13 +40,13 @@ $app = "$PSScriptRoot\src\Cardinal\Cardinal.csproj"
 $out = "$PSScriptRoot\publish"
 
 function Publish {
-    # Publishing over an earlier single-file publish drops WPF's native DLLs, so always start empty.
+    # Publishing over an old single-file publish quietly loses WPF's native DLLs. Clean slate, every time.
     if (Test-Path $out) { Remove-Item $out -Recurse -Force }
     & $dotnet publish $app -c Release -o $out -v q -nologo
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if (-not (Test-Path "$out\retoc.exe")) { Write-Warning 'retoc.exe was not found (tools\retoc, or set RetocExe), so this build cannot make mods.' }
     if (-not (Test-Path "$out\repak.exe")) { Write-Warning 'repak.exe was not found (tools\repak, or set RepakExe), so this build cannot make text mods.' }
-    # retoc downloads Oodle beside itself when run; a copy left from testing must never ship.
+    # retoc drops Oodle right beside itself whenever it runs. A copy left over from testing must never, ever ship.
     Get-ChildItem $out -Filter 'oo2core*.dll' | Remove-Item
     New-Item -ItemType Directory -Force "$out\licenses" | Out-Null
     Copy-Item "$PSScriptRoot\README.md", "$PSScriptRoot\Read me.txt", "$PSScriptRoot\THIRD_PARTY_NOTICES.md" $out
@@ -57,7 +57,7 @@ function Publish {
     else { Write-Warning 'No LICENSE at the repo root yet; add it before releasing.' }
 }
 
-# Each zip holds one folder, so players extract Cardinal anywhere and drop CardinalMappings into ue4ss\Mods as it is.
+# One folder per zip: players unzip Cardinal wherever they like and drop CardinalMappings straight into ue4ss\Mods.
 function Release {
     Publish
     foreach ($required in 'retoc.exe', 'repak.exe', 'LICENSE') {
@@ -77,11 +77,11 @@ function Release {
     Copy-Item $out "$stage\Cardinal" -Recurse
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    # Windows PowerShell's zip writer uses backslashes in entry names by default, which other extractors reject.
+    # Windows PowerShell's zip writer loves backslashes in entry names, and every other extractor hates them.
     [AppContext]::SetSwitch('Switch.System.IO.Compression.ZipFile.UseBackslash', $false)
     $zip = "$release\Cardinal-$version.zip"
     [IO.Compression.ZipFile]::CreateFromDirectory("$stage\Cardinal", $zip, 'Optimal', $true)
-    # Packed like every other Lua mod, so it carries the shared scripts it needs.
+    # Packed like every other Lua mod, so it brings its shared scripts along for the ride.
     $mappings = & "$PSScriptRoot\..\dev.ps1" pack CardinalMappings $version $release
     $files = @("$out\Cardinal.exe", $zip, $mappings)
     $hashes = $files | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash)  $(Split-Path $_ -Leaf)" }

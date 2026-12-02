@@ -5,7 +5,7 @@ local mod = Foundation.new("CardinalMappings")
 local folder = debug.getinfo(1, "S").source:gsub("^@", ""):gsub("[^/\\]+$", "")
 local STAMP = folder .. "dumped.txt"
 local EXE = folder .. "../../../../EchoesofAincrad-Win64-Shipping.exe"
--- Classes keep loading for a while after start-up, and a dump taken too early would miss them.
+-- Classes keep loading for a while after start-up, and a dump taken too early would miss the stragglers.
 local DELAY_MS = 15000
 
 local function readFile(path)
@@ -18,8 +18,8 @@ local function readFile(path)
     return text
 end
 
--- The exe's size stands in for the game version. It's far cheaper than hashing, but an update
--- that kept the exact size would be missed.
+-- The exe's size stands in for the game version. Way cheaper than hashing, though an update
+-- that kept the exact same size would slip right past.
 local function gameStamp()
     local file = io.open(EXE, "rb")
     if not file then

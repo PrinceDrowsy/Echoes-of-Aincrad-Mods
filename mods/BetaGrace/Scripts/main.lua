@@ -1,4 +1,5 @@
--- Adds the beta quests to the game's own list of quests exempt from Death Game.
+-- Adds the beta quests to the game's own list of quests exempt from Death Game. Nobody should lose a save for
+-- being an early tester.
 local Foundation = require("AincradFoundation")
 local mod = Foundation.new("BetaGrace")
 
@@ -46,7 +47,7 @@ local function setProtected(wanted)
     mod.debug("exempt quests: " .. table.concat(ids, ","))
 end
 
--- The config object can appear after this script starts, and a stale reference needs finding again.
+-- The config object can show up fashionably late, after this script starts, and a stale reference has to be found again.
 local function findConfig()
     config = FindFirstOf("RODGameConfig")
     if not (config and config:IsValid()) then

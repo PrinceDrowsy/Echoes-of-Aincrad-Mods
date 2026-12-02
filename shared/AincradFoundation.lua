@@ -11,7 +11,7 @@ local function readFile(path)
     return text
 end
 
--- Settings files are data, so they load with an empty environment and can't reach anything.
+-- Settings files are data, not code: they load in an empty environment and can't touch a thing.
 local function readTable(path)
     local text = readFile(path)
     if not text then

@@ -20,13 +20,13 @@ param(
     [string]$Out
 )
 $ErrorActionPreference = 'Stop'
-# Windows PowerShell leaves $PSScriptRoot empty in parameter defaults, so this one is set here.
+# Windows PowerShell leaves $PSScriptRoot empty in parameter defaults (why, though?), so I set this one here.
 if (-not $Out) { $Out = "$PSScriptRoot\release" }
 
 $GameExe = 'EchoesofAincrad-Win64-Shipping'
 $AppId = 2244210
 
-# The game can be in any Steam library, and libraryfolders.vdf says which one holds it.
+# The game could live in any Steam library; libraryfolders.vdf knows which one.
 function Find-GameFolder {
     $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam').SteamPath
     $vdf = Get-Content "$steam\steamapps\libraryfolders.vdf" -Raw
@@ -38,7 +38,7 @@ function Find-GameFolder {
     throw 'Echoes of Aincrad was not found in any Steam library.'
 }
 
-# Packing works without the game installed, so Cardinal's release can call it anywhere.
+# Packing doesn't need the game installed, so Cardinal's release can call it from anywhere.
 if ($Command -ne 'pack') {
     $Win64 = "$(Find-GameFolder)\EchoesofAincrad\Binaries\Win64"
     $UeLog = "$Win64\ue4ss\UE4SS.log"
@@ -50,8 +50,8 @@ function Assert-GameClosed {
     if (Get-Process $GameExe -ErrorAction SilentlyContinue) { throw 'Close the game first.' }
 }
 
-# A mod as it runs in game: its own folder plus the shared scripts. Deploying and packing both go through here,
-# so a release always holds what was tested.
+# A mod exactly as it runs in game: its own folder plus the shared scripts. Deploying and packing both come
+# through here, so what ships is always what I tested.
 function Copy-Mod([string]$Into) {
     if (-not (Test-Path "$PSScriptRoot\mods\$Name\Scripts\main.lua")) { throw "No mod named '$Name'." }
     $target = "$Into\$Name"
@@ -72,7 +72,7 @@ function Save-Snapshot([string]$Label) {
     "Saved $(Split-Path $dest -Leaf)"
 }
 
-# Launching overwrites UE4SS.log, so keep the previous run's copy.
+# Every launch stomps on UE4SS.log, so the previous run's copy gets tucked away first.
 function Save-Log {
     if (Test-Path $UeLog) {
         New-Item -ItemType Directory -Force "$PSScriptRoot\logs" | Out-Null
@@ -100,7 +100,7 @@ switch ($Command) {
         Copy-Mod "$Win64\ue4ss\Mods" | Out-Null
         "Deployed $Name"
     }
-    # One folder per zip, so players drop it into ue4ss\Mods as it is.
+    # One folder per zip, so players drop it into ue4ss\Mods as it is. No unzipping puzzles.
     'pack' {
         if (-not $Version) { throw 'pack needs a version, such as .\dev.ps1 pack BetaGrace 1.0.0' }
         $stage = Copy-Mod "$Out\stage"
@@ -108,7 +108,7 @@ switch ($Command) {
             throw "Only scripts and text may ship in a Lua mod: $($bad.Name -join ', ')"
         }
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        # Windows PowerShell's zip writer uses backslashes in entry names by default, which other extractors reject.
+        # Windows PowerShell's zip writer sneaks backslashes into entry names, and other extractors refuse them outright.
         [AppContext]::SetSwitch('Switch.System.IO.Compression.ZipFile.UseBackslash', $false)
         $zip = "$Out\$Name-$Version.zip"
         if (Test-Path $zip) { Remove-Item $zip }

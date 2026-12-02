@@ -1,4 +1,4 @@
--- Small fixes that take chores out of the game without changing its challenge, each with its own setting.
+-- Small fixes that take the chores out of the game and leave the challenge alone, each with its own setting.
 local Foundation = require("AincradFoundation")
 local mod = Foundation.new("SmoothSailing")
 
@@ -45,7 +45,7 @@ local function poll(window, check)
     end)
 end
 
--- The window's parts aren't Blueprint variables, so they're found by name inside its widget tree.
+-- The window's parts aren't Blueprint variables, so I go digging for them by name in its widget tree.
 local function part(window, class, name)
     local tree = window:GetFullName():match("%S+$") .. ".WidgetTree"
     for _, widget in ipairs(FindAllOf(class) or {}) do
@@ -66,8 +66,8 @@ local function shorten(window, heading)
             widget:SetVisibility(1)
         end
     end
-    -- Both answers stay locked until the text has been scrolled to the end. The window only notices that through
-    -- its own scroll function, and only once the shorter text has been laid out.
+    -- Both answers stay locked until the text has been scrolled to the end, and the window only notices through
+    -- its own scroll function, once the shorter text has been laid out. Picky little window.
     ExecuteWithDelay(300, function()
         ExecuteInGameThread(function()
             if window:IsValid() then

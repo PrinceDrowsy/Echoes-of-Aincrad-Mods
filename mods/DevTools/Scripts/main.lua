@@ -1,4 +1,4 @@
--- Hotkeys over the game's leftover debug functions. For throwaway characters: these can advance
+-- Hotkeys over the game's leftover debug functions. Throwaway characters only, please: these can advance
 -- quests and write progress into the loaded save. Output goes to UE4SS.log.
 local TAG = "[DevTools] "
 local START_QUEST = 10005
@@ -115,12 +115,12 @@ bind(Key.F11, "build morphs", function()
     setMorphs(BUILD_MORPHS)
 end)
 
--- Cheats on Ctrl+Shift, through the game's real functions, since many of its debug leftovers do nothing in
--- this build. They write to the save, and the game has anti-cheat for online play, so solo only.
+-- Cheats on Ctrl+Shift, through the game's real functions, since lots of its debug leftovers are hollow shells in
+-- this build. They write to the save, and the game has anti-cheat for online play, so solo only. No exceptions!
 local COL = 10000
 local EXP = 5000
 -- Category is the EItemCategory number Cardinal shows for the item. Potions are usables (1); heal (33) is the
--- crystal pickup, which never goes into a chest.
+-- crystal pickup, which never lands in a chest.
 local GIVE_ITEM = { Category = 1, ItemId = 1, Num = 5 }
 -- A playable quest is always a QST_Free_ number: 1NNNN for main quests, 2NNNN for side quests.
 local GIVE_QUEST = 20001
@@ -183,7 +183,7 @@ local function setStory(step)
     log("story progress is " .. game.MainStoryProgress)
 end
 
--- Skips the story ahead, which can leave quests and events out of step, so throwaway saves only.
+-- Fast-forwards the story, which can leave quests and events out of step. Throwaway saves only!
 cheat(Key.SIX, "set story progress " .. SET_STORY, function()
     setStory(SET_STORY)
 end)
@@ -198,7 +198,8 @@ end)
 -- from is kept to go back to.
 local returnStory
 
--- The world's game state isn't there in the title or creator levels, but the game instance outlives every level.
+-- The world's game state isn't there in the title or creator levels, but the game instance outlives every level,
+-- like a very patient ghost.
 local function savedStory()
     local instance = FindFirstOf("RODGameInstance")
     return instance and instance:IsValid() and instance:GetMainStoryProgress()
@@ -324,7 +325,7 @@ cheat(Key.EIGHT, "set side story " .. SET_SIDE_STORY.ID .. " to " .. SET_SIDE_ST
 end)
 
 -- Dyeing unlocks through a side story step (RODGameConfig.ReleaseEquipmentColorChange). This sets the same release
--- flag, so the menu opens normally afterwards. Opening the palette before release crashes the game.
+-- flag, so the menu opens normally afterwards. Opening the palette before release crashes the game, hard.
 cheat(Key.SEVEN, "release outfit dyeing", function(state)
     log("ReleaseEquipmentChangeColor was " .. state.ReleaseEquipmentChangeColor)
     state.ReleaseEquipmentChangeColor = 1
