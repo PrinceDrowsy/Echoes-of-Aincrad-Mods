@@ -32,7 +32,7 @@ The goal is for anyone to be able to make mods for this game without having to l
 
 # For players: the Patch button
 
-Mods that add brand-new things, like towns or quests, need the game's asset registry to know about them, and only one mod can replace that file. So if you use any mods made with Cardinal that add new things, open Cardinal after installing or removing them and press **Patch new assets** on the Installed mods tab. It takes a moment, and it puts every mod's new stuff into one patch so they all work together instead of hiding each other. That's the only thing you ever need Cardinal for as a player! (๑•̀ㅂ•́)و✧ Mod managers can run it for you too, with `Cardinal.exe patch`.
+Mods that add brand-new things, like towns or quests, need the game's asset registry to know about them, and only one mod can replace that file. So if you use any mods made with Cardinal that add new things, open Cardinal after installing or removing them and press **Patch new assets** right on the setup screen. You only need three things filled in for it: the Paks folder, the AES key and Oodle (Cardinal walks you through each one), no mappings. It takes a moment, and it puts every mod's new stuff into one patch so they all work together instead of hiding each other. That's the only thing you ever need Cardinal for as a player! (๑•̀ㅂ•́)و✧ Mod managers can run it for you too, with `Cardinal.exe patch`.
 
 And hey, while you're in there, poke around the tables for a bit. That's how a lot of modders got started. (*´꒳`*)
 

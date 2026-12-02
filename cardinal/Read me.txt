@@ -3,8 +3,9 @@ The Cardinal System - a modding tool for Echoes of Aincrad
 Hi! (ﾉ´ヮ`)ﾉ*: ･ﾟ
 
 If you're a player who just needs the Patch button:
-  1. Open Cardinal.exe and fill in the setup screen once (it explains how to get the AES key).
-  2. Go to the Installed mods tab and press "Patch new assets".
+  1. Open Cardinal.exe and fill in the Paks folder, the AES key and Oodle on the setup screen
+     (it explains how to get each one). You can skip the mappings.
+  2. Press "Patch new assets" in the "Just here for the Patch button?" box right below them.
   3. Do that again whenever you install or remove a mod that adds new things, like towns.
 That's it, you're done!
 
@@ -31,8 +32,9 @@ The Cardinal System - Echoes of Aincrad用のModツール
 こんにちは！(ﾉ´ヮ`)ﾉ*: ･ﾟ
 
 パッチボタンだけ使いたいプレイヤーさんへ：
-  1. Cardinal.exeを起動して、セットアップ画面を一度だけ埋めてください（AES鍵の取り出し方も画面で説明しています）。
-  2. 「Installed mods」タブを開いて、「Patch new assets」を押してください。
+  1. Cardinal.exeを起動して、セットアップ画面でPaksフォルダ、AES鍵、Oodleの3つだけ入れてください
+     （それぞれの用意のしかたも画面で説明しています）。Mappingsは空のままで大丈夫です。
+  2. そのすぐ下の「Just here for the Patch button?」の枠にある「Patch new assets」を押してください。
   3. 街みたいな新しいものを追加するModを入れたり外したりしたら、そのたびにもう一回押すだけ。
 これでおしまいです！
 

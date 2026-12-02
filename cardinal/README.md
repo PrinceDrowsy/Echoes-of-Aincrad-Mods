@@ -66,7 +66,8 @@ The game only finds towns, quests and other primary assets through its asset reg
 - Installing a mod with new assets from Cardinal updates the patch by itself.
 - After installing or removing such mods any other way, press **Patch new assets** again. With none left, it removes the patch.
 - Without the patch, the game can't find a new town at all: warping there leaves the screen black.
-- Players who use mods with new assets need Cardinal for this one button, and nothing else.
+- Players who use mods with new assets need Cardinal for this one button, and nothing else. It works from the Setup tab with just the Paks folder, the AES key and Oodle, no mappings: fill in those three and press **Patch new assets** there. `Cardinal.exe patch` needs the same three.
+- Mod authors: ship your mod's own files, not `CardinalRegistry_9999_P.pak`. That one is built from your own game and your own installed mods, so it only fits your game version and replaces the player's patch, hiding the new assets of their other mods until they patch again. The short list in your mod's `.pak` is all Cardinal needs on the player's side.
 
 Removing a mod that added a town, quest or item leaves saves that still load: the game drops what it can't find.
 
