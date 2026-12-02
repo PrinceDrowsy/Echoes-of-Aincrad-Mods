@@ -1,6 +1,7 @@
 using System.Globalization;
 using Cardinal.Tables;
 using Newtonsoft.Json.Linq;
+using UAssetAPI.Unversioned;
 
 namespace Cardinal.Mods;
 
@@ -50,6 +51,47 @@ public static class ValueRules
             }
         }
         return (edits, problems, unmatched);
+    }
+
+    /// <summary>
+    /// A rule from a change written the usual ways: x1.2 or *1.2 to multiply, +5 or -5 to add, -20% or +10% to scale
+    /// by a percentage, and =3 to set a value.
+    /// </summary>
+    public static ValueRule Parse(string table, string field, Dictionary<string, string>? where, string change)
+    {
+        var text = change.Trim();
+        double Number(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+            ? n
+            : throw new EditException($"{change} isn't a change Cardinal can read. Write x1.2 to multiply, +5 or -5 to add, -20% for a percentage, or =3 to set a value.");
+        if (text.StartsWith('='))
+            return new ValueRule(table, field, where, null, null, text[1..].Trim());
+        if (text.EndsWith('%'))
+            return new ValueRule(table, field, where, 1 + Number(text[..^1]) / 100, null, null);
+        if (text.StartsWith('x') || text.StartsWith('X') || text.StartsWith('*'))
+            return new ValueRule(table, field, where, Number(text[1..]), null, null);
+        return new ValueRule(table, field, where, null, Number(text), null);
+    }
+
+    /// <summary>
+    /// Checks a rule against the game before it goes in the project, as edits are checked when they're made, and returns
+    /// how many values it would change. Throws EditException when it can't be made.
+    /// </summary>
+    public static int Check(Game game, Settings settings, IReadOnlyDictionary<string, TableSource> sources, ModProject project, ValueRule rule)
+    {
+        if (!sources.TryGetValue(rule.Table, out var source))
+            throw new EditException($"No table named {rule.Table}.");
+        var target = source.Target ?? throw new EditException($"{source.Id} is read-only.");
+        var (edits, problems, unmatched) = Expand(game, sources, new ModProject { Edits = project.Edits, ValueRules = [rule] });
+        if (unmatched.Count > 0)
+            throw new EditException($"No row of {rule.Table} has " + string.Join(" and ", (rule.Where ?? []).Select(w => $"{w.Key} {w.Value}")) + ".");
+        if (problems.Count > 0)
+            throw new EditException(char.ToUpperInvariant(problems[0].Problem[0]) + problems[0].Problem[1..]
+                                    + (problems.Count > 1 ? $" ({problems.Count - 1} more like it)" : ""));
+        var asset = EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), target.File);
+        foreach (var (_, edit) in edits)
+            if (asset.Check(target, edit) is { } problem)
+                throw new EditException($"Row {edit.Row}: {problem}");
+        return edits.Count;
     }
 
     // Whole numbers stay whole, since the game reads them as integers.

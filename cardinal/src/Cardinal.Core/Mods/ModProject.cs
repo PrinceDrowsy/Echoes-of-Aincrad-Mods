@@ -350,6 +350,9 @@ public sealed partial class ModProject
             ValueRules.Add(rule);
     }
 
+    public bool RemoveValueRule(string label) =>
+        ValueRules.FirstOrDefault(r => r.Label == label) is { } rule && ValueRules.Remove(rule);
+
     public ListItem? FindListItem(string asset, string field, string value) =>
         AddedListItems.FirstOrDefault(i => i.Asset.Equals(asset, StringComparison.OrdinalIgnoreCase) && i.Field == field && i.Value == value);
 
