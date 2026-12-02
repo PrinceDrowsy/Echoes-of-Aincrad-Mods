@@ -82,6 +82,10 @@ static class Cli
                 Reads a table's CSV from export tables back into the project: every value that differs from the
                 game becomes a change, as set would make it. Lists rows and columns the game doesn't have, and
                 values that can't be set. Text columns are left out; change text with text set or text import.
+          clean PROJECT
+                Removes changes that set a value or line of text to what the unmodded game already has, as a game
+                update or an import can leave behind, and lists them. They change nothing, but each still puts its
+                game file in the mod, where it can clash with other mods.
           check PROJECT
                 Re-checks every change against the current game, for example after a game update.
           build PROJECT --out DIR
@@ -101,7 +105,7 @@ static class Cli
 
         --paks, --key, --usmap and --oodle also work on any command, for that run only.
         --with-mods reads the game as installed mods change it (Paks\~mods) instead of unmodded.
-        set, rule, text set, text import, import table, new item, new town, new part, new asset, check, build and merge always work from the unmodded game.
+        set, rule, text set, text import, import table, new item, new town, new part, new asset, clean, check, build and merge always work from the unmodded game.
 
         Exit codes: 0 ok, 1 bad arguments or a change that can't be made, 2 setup missing or wrong,
         3 a game file couldn't be read, 4 writing failed or a build is already installed,
@@ -146,6 +150,7 @@ static class Cli
                 1 when Word(0) == "patch" => Guarded(() => Patch(options.Apply(Settings.Load()))),
                 5 when Word(0) == "rule" => WithUnmoddedGame(options, (game, settings) => SetRule(game, settings, w[1], w[2], w[3], w[4], options.Value("where"))),
                 6 when Word(0) == "set" => WithUnmoddedGame(options, (game, settings) => SetValue(game, settings, w[1], w[2], w[3], w[4], w[5])),
+                2 when Word(0) == "clean" => WithUnmoddedGame(options, (game, _) => Clean(game, w[1])),
                 2 when Word(0) == "check" => WithUnmoddedGame(options, (game, settings) => Check(game, settings, w[1])),
                 2 when Word(0) == "build" => WithUnmoddedGame(options, (game, settings) => Build(game, settings, w[1], options)),
                 >= 3 when Word(0) == "merge" => WithUnmoddedGame(options, (game, settings) => Merge(game, settings, w.Skip(1).ToList(), options)),
@@ -538,6 +543,19 @@ static class Cli
 
     static ModProject LoadProject(string path) =>
         File.Exists(path) ? ModProject.Load(path) : throw new ArgumentException($"No mod project at {path}.");
+
+    static int Clean(Game game, string projectPath)
+    {
+        var project = LoadProject(projectPath);
+        var (edits, text) = ModClean.Redundant(game, project);
+        foreach (var edit in edits)
+            Console.WriteLine($"same as the game  {edit.Label}  {edit.Value}");
+        foreach (var edit in text)
+            Console.WriteLine($"same as the game  {edit.Label}");
+        ModClean.Clean(game, project);
+        project.Save(projectPath);
+        return Print($"Removed {edits.Count + text.Count} changes that matched the game. {project.Changes} changes left in {projectPath}");
+    }
 
     static int Check(Game game, Settings settings, string projectPath)
     {
