@@ -353,6 +353,8 @@
                         <Button Content="Save project" Padding="8,2" Margin="0,0,4,4" Click="SaveProject" />
                         <Button Content="Save project as..." Padding="8,2" Margin="0,0,16,4" Click="SaveProjectAs" />
                         <Button Content="Revert selected" Padding="8,2" Margin="0,0,4,4" Click="RevertSelected" />
+                        <Button Content="Clean" Padding="8,2" Margin="0,0,4,4" Click="CleanProject"
+                                ToolTip="Removes changes that set a value or line of text to what the game already has, as a game update or an import can leave behind. They change nothing, but still put their game file in your mod, where it can clash with other mods." />
                         <Button Content="Check against the game" Padding="8,2" Margin="0,0,16,4" Click="CheckProject"
                                 ToolTip="After a game update, shows changes that can't be made any more and values the update changed." />
                         <Button Content="Build mod into a folder..." Padding="8,2" Margin="0,0,4,4" Click="BuildToFolder" />

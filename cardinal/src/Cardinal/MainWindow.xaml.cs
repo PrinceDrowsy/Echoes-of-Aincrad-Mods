@@ -1103,6 +1103,20 @@ public partial class MainWindow : Window
         MarkDirty();
     }
 
+    async void CleanProject(object sender, RoutedEventArgs e)
+    {
+        if (game is null)
+            return;
+        var (current, cleaning) = (game, project);
+        if (await Run("Looking for changes that match the game...", () => (int?)ModClean.Clean(current, cleaning)) is not { } count)
+            return;
+        if (count > 0)
+            MarkDirty();
+        ShowTable();
+        ShowText();
+        Status.Text = count == 0 ? "Nothing to clean: every change differs from the game." : $"Removed {count} changes that only repeated the game's own values.";
+    }
+
     async void CheckProject(object sender, RoutedEventArgs e)
     {
         if (game is null)
