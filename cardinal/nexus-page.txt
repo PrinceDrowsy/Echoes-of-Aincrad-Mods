@@ -2,7 +2,7 @@
 
 [size=5][b]Description[/b][/size]
 
-Do you want to make mods for Echoes of Aincrad, but bounce right off of Unreal's tools? Are you tired of digging through thousands of files in FModel just to find out how much a sword costs? (╯°□°)╯ Do you just want to see how the game is put together? The Cardinal System, or Cardinal for short, is a modding tool for Echoes of Aincrad in the spirit of Skyrim's Creation Kit. Right now it lets you browse the game's data in plain, searchable tables, read its story scripts as plain sentences, change the values and text you want (one at a time, from a spreadsheet, or a whole column at once), add brand-new items and creator parts, build them into a mod with one button, merge mods that would otherwise fight over the same files, find everything that uses an item, see exactly what each game update changed, and explore both floors on a map, all from your own copy of the game. ヽ(・∀・)ﾉ
+Do you want to make mods for Echoes of Aincrad, but bounce right off of Unreal's tools? Are you tired of digging through thousands of files in FModel just to find out how much a sword costs? (╯°□°)╯ Do you just want to see how the game is put together? The Cardinal System, or Cardinal for short, is a modding tool for Echoes of Aincrad in the spirit of Skyrim's Creation Kit. Right now it lets you browse the game's data in plain, searchable tables, read its story scripts as plain sentences, change the values and text you want (one at a time, from a spreadsheet, or a whole column at once), add brand-new items and creator parts, swap the game's textures and icons for your own, build them into a mod with one button, merge mods that would otherwise fight over the same files, find everything that uses an item, see exactly what each game update changed, and explore both floors on a map, all from your own copy of the game. ヽ(・∀・)ﾉ
 
 The goal is for anyone to be able to make mods for this game without having to learn Unreal first, and every version from here on brings it a step closer. (ง •̀_•́)ง
 
@@ -18,10 +18,11 @@ The goal is for anyone to be able to make mods for this game without having to l
 [*][b]Clean:[/b] one button finds changes in your mod that just set something to what the game already has (a game update can do that to you!) and strips them, like xEdit's cleaning, so your mod only touches files it really changes.
 [*][b]Text editing:[/b] rename items, rewrite descriptions, fix that one line that's always bugged you, in any of the game's 15 languages, with the English right next to it so you never lose your place. (✿◠‿◠)
 [*][b]Translating:[/b] export a whole language to a spreadsheet, translate it, and import it straight back as a mod. Cardinal even points out any lines whose English changed since you exported, so nothing slips through the cracks after an update.
-[*][b]New items:[/b] pick an item in one of the item tables, hit [b]New item from this row[/b], and you've got a brand-new one that starts as a copy of it, with its own ID, name and description. Tweak its stats right in the table, and translate it on the Text tab if you like (every language shows your English until you do). It keeps the original's icon for now, since new icons need the Unreal kit that's coming later. Getting it into a shop or chest isn't possible yet either, so for now you can make a recipe craft it, or hand it to yourself with a dev mod. ( ´ ▽ ` )ﾉ New items are tested in the game, and so is taking them back out: remove the mod and your save still loads, the game just quietly drops the item. (The heal crystals, Col, spheres and skill points aren't offered, since those are pickups you use on the spot, so a copy could never end up in your inventory.)
+[*][b]New items:[/b] pick an item in one of the item tables, hit [b]New item from this row[/b], and you've got a brand-new one that starts as a copy of it, with its own ID, name and description. Tweak its stats right in the table, and translate it on the Text tab if you like (every language shows your English until you do). It keeps the original's icon for now: The Seed can already repaint the game's own icons, but an icon of its very own comes later. Getting it into a shop or chest isn't possible yet either, so for now you can make a recipe craft it, or hand it to yourself with a dev mod. ( ´ ▽ ` )ﾉ New items are tested in the game, and so is taking them back out: remove the mod and your save still loads, the game just quietly drops the item. (The heal crystals, Col, spheres and skill points aren't offered, since those are pickups you use on the spot, so a copy could never end up in your inventory.)
 [*][b]New assets, like towns:[/b] add a copy of a game asset under its own name, and the game treats it as brand new. A copy of a town plus a new row in the town list gives you a new entry in the warp menu, and yes, we've warped there! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧ For towns there's a [b]New town from this row[/b] button: pick a town in the town list, give the new one an ID and a name, and it shows up in the warp menu under that name. It shares the original town's map for now, since new maps need the Unreal kit.
 [*][b]New creator parts:[/b] add new pupils, eyebrows, eyelines, noses and jaws to the character creator as options of their own, next to the originals, instead of replacing them. Each starts as a copy of an existing part, or points at a mesh you made yourself. New pupils and eyebrows are tested in the game; the other kinds work the same way but haven't been tried in game yet.
-[*][b]Weapons and shields with their own model:[/b] a new weapon or shield made with New item gets its own model asset, so it can show a mesh you made for it instead of borrowing (and replacing!) an existing weapon's. This one hasn't been tested in the game yet, so please let me know how it goes! (・∀・)ノ
+[*][b]Weapons and shields with their own model:[/b] a new weapon or shield made with New item gets its own model asset, so it can show a mesh you made for it instead of borrowing (and replacing!) an existing weapon's. Tested in the game: a test mace swung a Steel Hammer's model just fine! (・∀・)ノ Cardinal also copies the weapon's upgrade row, which the game needs (without one, equipping it crashes the game), and skips the IDs the DLC weapons use, even if you don't own the DLC.
+[*][b]The Seed (Unreal kit):[/b] replace the game's textures, like item icons, with your own images. Drop a PNG into the project's folder at the texture's path, run one command, and Cardinal reads the original texture's settings from your game, has Unreal Engine 5.3 import and cook your image to match, and installs the mod. You never open Unreal yourself, it just needs to be installed (it's free). Tested in the game with a brand-new Iron Ingot icon! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧ It's command line only for now; a button in the window comes later.
 [*][b]Merging:[/b] mods that change the same game file normally just overwrite each other, so only one of them works. Cardinal keeps your mods as lists of changes instead, and can merge as many as you like into one patch where they ALL work. If two mods set the same value, you decide which one wins by putting them in order. This goes double for text mods, since the game keeps each language in a single file, so every text mod in the same language needs merging. ٩(ˊᗜˋ*)و
 [*][b]Conflict checker:[/b] scans every mod you have installed, made with Cardinal or not, and tells you which ones replace the same files and which copy the game will actually load. No more guessing why a mod isn't doing anything!
 [*][b]Game updates:[/b] Cardinal saves a snapshot of the game the first time it opens each version, so after an update you can see every value and line of text it changed, in every language, before your mods break. Search it, or export it to a spreadsheet. It can also re-check your mods against the new version and tell you if anything they change has moved or disappeared, then rebuild them fresh. (๑•̀ㅂ•́)و✧
@@ -40,7 +41,7 @@ And hey, while you're in there, poke around the tables for a bit. That's how a l
 [size=5][b]Planned Features[/b][/size]
 
 [list]
-[*]The Seed, a ready-made Unreal project that Cardinal drives to cook new textures, icons and models into mods.
+[*]More from The Seed: icons of their own for new items, new models, and a button for it in the window.
 [*]A spoiler shield that reads your save and hides quests, enemies and story past where you are.
 [*]Outfit fitting for body replacers, in the spirit of BodySlide and Outfit Studio.
 [*]A quest and dialogue editor.
@@ -55,6 +56,7 @@ And hey, while you're in there, poke around the tables for a bit. That's how a l
 [*]Echoes of Aincrad.
 [*]The game's AES key. Cardinal can't include it (´・ω・`), so you'll need to get it from your own copy with [url=https://github.com/GHFear/AESDumpster/releases]AESDumpster[/url]. Cardinal explains how on its setup screen.
 [*][b]Optional:[/b] [url=https://www.nexusmods.com/echoesofaincrad/mods/7]UE4SS[/url], for the Cardinal Mappings companion mod.
+[*][b]Optional:[/b] Unreal Engine 5.3 (free, from the Epic Games launcher), only for The Seed.
 [/list]
 
 [size=5][b]Installation[/b][/size]
@@ -86,6 +88,14 @@ Cardinal isn't signed, since signing certificates cost money I'd rather not spen
 SHA-256 of Cardinal.exe (0.6.0): 5B29C74498EED6A7ABD0B4F22B6303F953317C517F0B6BB54B1F9FA7D2A05C50
 
 Cardinal has no auto-updater, no telemetry and no background connection. It only goes online when you press the Oodle download button, or the first time you build a mod.
+
+[size=5][b]Made a mod with Cardinal?[/b][/size]
+
+That's the best thing I could hear! (*´▽`*) If you share a mod you made with Cardinal, please credit it on your mod page with a link back here. It isn't required, but it really helps: players and modders find the tool through your mod, and the more people make mods, the more fun Echoes of Aincrad gets for everyone. Something this short is plenty:
+
+[code]Made with The Cardinal System: https://www.nexusmods.com/echoesofaincrad/mods/102[/code]
+
+And tell me about it in the comments, I'd love to see what you make!
 
 [size=5][b]Bugs[/b][/size]
 
