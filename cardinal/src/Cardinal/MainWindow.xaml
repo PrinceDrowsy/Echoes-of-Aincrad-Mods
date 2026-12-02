@@ -25,7 +25,7 @@
                     <StackPanel Margin="16" MaxWidth="820" HorizontalAlignment="Left">
                         <TextBlock TextWrapping="Wrap" Margin="0,0,0,12">
                             Cardinal reads your own copy of Echoes of Aincrad. It never changes the game's files and doesn't come with any of them,
-                            so it needs three things from you. They're saved on this PC only.
+                            so it needs a few things from you. They're saved on this PC only. Players who only need the Patch button can skip the mappings.
                         </TextBlock>
 
                         <TextBlock FontWeight="Bold" Text="Game Paks folder" />
@@ -62,6 +62,17 @@
                             <Button DockPanel.Dock="Right" Content="Download" Margin="4,0,0,0" Padding="8,2" Click="DownloadOodle" />
                             <TextBox x:Name="OodleBox" />
                         </DockPanel>
+
+                        <Border BorderBrush="LightGray" BorderThickness="1" Padding="10" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock FontWeight="Bold" Text="Just here for the Patch button?" />
+                                <TextBlock TextWrapping="Wrap" Foreground="Gray">
+                                    Mods that add new things, like towns or new weapons, need the game's asset registry patched. That only takes
+                                    the Paks folder, the AES key and Oodle above, no mappings. Press this after installing or removing such mods.
+                                </TextBlock>
+                                <Button Content="Patch new assets" HorizontalAlignment="Left" Padding="12,4" Margin="0,6,0,0" Click="PatchFromSetup" />
+                            </StackPanel>
+                        </Border>
 
                         <TextBlock FontWeight="Bold" Text="Game text language" />
                         <TextBlock TextWrapping="Wrap" Foreground="Gray">

@@ -153,13 +153,27 @@ public partial class MainWindow : Window
         }
     }
 
-    async void OpenGame(object sender, RoutedEventArgs e)
+    void SaveSetup()
     {
         settings.PaksFolder = PaksBox.Text.Trim();
         settings.AesKey = KeyBox.Text.Trim();
         settings.MappingsFile = MappingsBox.Text.Trim();
         settings.OodleFile = OodleBox.Text.Trim();
         settings.Save();
+    }
+
+    // The registry patch copies files and reads no table, so players get it without mappings or opening the game.
+    async void PatchFromSetup(object sender, RoutedEventArgs e)
+    {
+        SaveSetup();
+        SetupProblems.Text = string.Join(Environment.NewLine, settings.Problems(mappings: false));
+        if (SetupProblems.Text.Length == 0)
+            await Patch(null);
+    }
+
+    async void OpenGame(object sender, RoutedEventArgs e)
+    {
+        SaveSetup();
         SetupProblems.Text = string.Join(Environment.NewLine, settings.Problems());
         if (SetupProblems.Text.Length > 0)
             return;
