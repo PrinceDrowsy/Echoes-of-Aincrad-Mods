@@ -2,6 +2,7 @@ using System.IO;
 using Cardinal.Maps;
 using Cardinal.Mods;
 using Cardinal.Scripts;
+using Cardinal.Seed;
 using Cardinal.Tables;
 using Cardinal.Text;
 using UAssetAPI.Unversioned;
@@ -17,7 +18,7 @@ static class Cli
         Cardinal {Diagnostics.Version} - reads Echoes of Aincrad's game files and builds data, text and new-item mods. Run with no arguments for the window.
 
         Commands:
-          setup [--paks DIR] [--key HEX] [--usmap FILE] [--oodle FILE] [--download-oodle]
+          setup [--paks DIR] [--key HEX] [--usmap FILE] [--oodle FILE] [--unreal DIR] [--download-oodle]
                 Saves settings for later runs and reports anything still missing.
           diagnostics              Setup, game version and installed mods for a bug report. Never shows the key.
           list tables              Every table: id, row source, and "editable" or "read-only".
@@ -97,6 +98,15 @@ static class Cli
           merge PROJECT PROJECT... --install [--force] [--remove-single-builds]
                 Combines the projects into one {ModMerge.Name}_{ModProject.MergedPriority}_P patch. Where two change the
                 value or line of text, the one listed later wins. --remove-single-builds deletes their own builds from ~mods.
+          seed new FOLDER
+                Makes a Seed project in FOLDER: Cardinal's Unreal Engine 5.3 project for replacing the game's
+                textures. Put each image in its Textures folder at the path of the texture it replaces, such as
+                Textures/ROD/DataAssets/Items/Textures/T_Item_M1.png.
+          seed build FOLDER --out DIR
+          seed build FOLDER --install [--force]
+                Imports the project's images with each original texture's settings, cooks them with Unreal Engine 5.3
+                and packs them into a mod named after FOLDER. Needs the free Unreal Engine 5.3 from the Epic Games
+                launcher; set its folder with setup --unreal if Cardinal doesn't find it.
           conflicts
                 Lists files that more than one installed mod replaces, and which copy the game loads.
           patch
@@ -147,6 +157,8 @@ static class Cli
                 3 when Word(0) == "new" && Word(1) == "town" => WithUnmoddedGame(options, (game, settings) => NewTown(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
                 5 when Word(0) == "new" && Word(1) == "asset" => WithUnmoddedGame(options, (game, settings) => NewAsset(game, settings, w[2], w[3], w[4])),
+                3 when Word(0) == "seed" && Word(1) == "new" => Guarded(() => NewSeed(w[2])),
+                3 when Word(0) == "seed" && Word(1) == "build" => WithUnmoddedGame(options, (game, settings) => BuildSeed(game, settings, w[2], options)),
                 1 when Word(0) == "patch" => Guarded(() => Patch(options.Apply(Settings.Load()))),
                 5 when Word(0) == "rule" => WithUnmoddedGame(options, (game, settings) => SetRule(game, settings, w[1], w[2], w[3], w[4], options.Value("where"))),
                 6 when Word(0) == "set" => WithUnmoddedGame(options, (game, settings) => SetValue(game, settings, w[1], w[2], w[3], w[4], w[5])),
@@ -557,6 +569,22 @@ static class Cli
         return Print($"Removed {edits.Count + text.Count} changes that matched the game. {project.Changes} changes left in {projectPath}");
     }
 
+    static int NewSeed(string folder)
+    {
+        SeedProject.Create(folder);
+        return Print($"Made a Seed project in {folder}. Put your images in its {SeedProject.TexturesFolder} folder; its Read me.txt explains where.");
+    }
+
+    static int BuildSeed(Game game, Settings settings, string folder, Options options)
+    {
+        var build = options.Has("install")
+            ? SeedProject.Install(game, settings, folder, options.Has("force"))
+            : SeedProject.Build(game, settings, folder, options.Required("out"));
+        foreach (var note in build.Notes)
+            Console.WriteLine(note);
+        return Print($"Built {string.Join(", ", build.Files.Select(Path.GetFileName))}" + (options.Has("install") ? " into Paks\\~mods." : "."));
+    }
+
     static int Check(Game game, Settings settings, string projectPath)
     {
         var project = LoadProject(projectPath);
@@ -622,7 +650,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where"];
 
         // Kept as typed: row keys, values and paths are case-sensitive. Command words are compared case-insensitively.
         public List<string> Words { get; } = [];
@@ -663,6 +691,7 @@ static class Cli
             settings.AesKey = Value("key") ?? settings.AesKey;
             settings.MappingsFile = Full("usmap") ?? settings.MappingsFile;
             settings.OodleFile = Full("oodle") ?? settings.OodleFile;
+            settings.UnrealFolder = Full("unreal") ?? settings.UnrealFolder;
             return settings;
         }
     }
