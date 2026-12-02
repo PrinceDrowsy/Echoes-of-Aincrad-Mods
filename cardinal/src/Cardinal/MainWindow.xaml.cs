@@ -1218,6 +1218,13 @@ public partial class MainWindow : Window
             .Concat(project.Edits.Select(e => new ChangeRow("Value", e.Label, e.Original, e.Value, e)))
             .Concat(project.ValueRules.Select(r => new ChangeRow("Rule", r.Label, null, r.Change, r)))
             .Concat(project.TextEdits.Select(e => new ChangeRow("Text", e.Label, e.Original, e.Value, e)))
+            .Concat(project.AddedListEntries.Select(e => new ChangeRow("New entry", e.Label, null, "", e)))
+            .Concat(project.AddedListItems.Select(i => new ChangeRow("New item", $"{i.Asset} / {i.Field}", null, i.Value, i)))
+            .Concat(project.AddedAssets.Select(a => new ChangeRow("New asset", a.Label, $"copy of {a.From}",
+                string.Join(", ", a.Fields.Select(f => $"{f.Key} {f.Value}")), a)))
+            .Concat(project.NodeChanges.Select(c => new ChangeRow("Step", c.Label, null, Describe(c.Kind, c.Fields), c)))
+            .Concat(project.AddedNodes.Select(n => new ChangeRow("New step", n.Label, null, Describe(n.Kind, n.Fields), n)))
+            .Concat(project.NodeRules.Select(r => new ChangeRow("Step rule", r.Label, null, Describe(r.Kind, r.Fields), r)))
             .ToList();
         var file = projectPath is null ? "not saved yet" : projectPath;
         // Changed text goes in a .pak of its own; values, new rows and new text keys need the .utoc and .ucas container too.
@@ -1225,6 +1232,9 @@ public partial class MainWindow : Window
         ModInfo.Text = $"{project.Changes} changes  |  builds as {project.FileName()}{builds}  |  project: {file}";
         Title = $"Cardinal - {project.Name}{(dirty ? " *" : "")}";
     }
+
+    static string Describe(string? kind, Dictionary<string, string> fields) =>
+        string.Join(", ", fields.Select(f => $"{f.Key} {f.Value}").Prepend(kind is null ? null : $"becomes {kind}").OfType<string>());
 
     void MarkDirty()
     {
@@ -1624,6 +1634,24 @@ public partial class MainWindow : Window
                     break;
                 case ValueRule rule:
                     project.RemoveValueRule(rule.Label);
+                    break;
+                case ListEntry entry:
+                    project.RemoveListEntry(entry.Label);
+                    break;
+                case ListItem item:
+                    project.RemoveListItem(item.Asset, item.Field, item.Value);
+                    break;
+                case AssetCopy copy:
+                    project.RemoveAsset(copy.Package);
+                    break;
+                case NodeChange step:
+                    project.RemoveNode(step.Asset, step.Node);
+                    break;
+                case AddedNode added:
+                    project.RemoveAddedNode(added.Asset, added.Node);
+                    break;
+                case NodeRule rule:
+                    project.RemoveRule(rule.Label);
                     break;
             }
         MarkDirty();
