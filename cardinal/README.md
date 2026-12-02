@@ -44,7 +44,7 @@ The game keeps each language's text in one file, `Localization/Game/<language>/G
 
 Select an item in one of the Items tables that end in `Item`, such as **UseItem** (potions and other consumables), and press **New item from this row**. The heal, Col, sphere and skill point tables aren't offered: each holds one field pickup that's used on the spot, so a copy could never be held. Give it an ID (the next free one is filled in), an English name and a description. The new item:
 
-- is a copy of the selected one, so it has the same icon, rarity, prices and effects until you change them. Its row shows up highlighted at the bottom of the table, and you can change its values there like any other. An icon of its own needs a new texture, which The Seed can't add yet: so far it only replaces the game's own textures.
+- is a copy of the selected one, so it has the same icon, rarity, prices and effects until you change them. Its row shows up highlighted at the bottom of the table, and you can change its values there like any other. An icon of its own is a new texture made with The Seed; see [Textures with The Seed](#textures-with-the-seed).
 - gets new text keys for its name and description in the game's main string table, named like the game's own (`ItemName_Usable_<ID>`). Every language shows the English until you give it its own: new lines are listed first on the Text tab.
 - for weapons, shields and gear, also gets copies of the source's rows in the tables that hold menu pictures by ID (such as `DT_OneHandedSwordThumbnail`).
 - for weapons, also gets a copy of the source's upgrade row (such as `Items/MaceWeaponEnhancement`), its attack at each upgrade level. The game looks it up by ID, and equipping a weapon without one crashes the game.
@@ -78,17 +78,18 @@ New pupils, eyebrows, eyelines, noses and jaws go in as new options at the end o
 
 Every part mod changes the same creator files, so two part mods replace each other's copies of them. Merge them to keep both: their meshes all go into the lists, since list items never clash. Hair is built differently and isn't covered yet.
 
-## Replacing textures with The Seed
+## Textures with The Seed
 
 The Seed is Cardinal's Unreal kit: a small Unreal Engine 5.3 project shaped like the game, which Cardinal drives for the things only Unreal's editor can make. You never need to open Unreal yourself, but it has to be installed: in the Epic Games launcher, open Unreal Engine, then Library, and add version 5.3 (it's free). Cardinal finds it by itself; if it doesn't, give its folder with `setup --unreal`.
 
-So far The Seed replaces the game's textures, such as item icons:
+So far The Seed makes textures: it replaces the game's own, such as item icons, and adds new ones, such as an icon for a new item.
 
 1. `Cardinal.exe seed new "D:\Mods\My Icons"` makes the project, with a `Textures` folder and a short read-me.
 2. Put each image in `Textures` at the path of the game texture it replaces, named like it. Iron Ingot's icon is `/Game/ROD/DataAssets/Items/Textures/T_Item_M1` (the `ThumbnailTexture` column of **Items/MaterialItem** shows it), so its image goes at `Textures/ROD/DataAssets/Items/Textures/T_Item_M1.png`. PNG, JPG, TGA and BMP work. Use the original's size where you can; a different size is used as it is, with a note, since the game may stretch or crop it.
+   For a new texture, put the image next to the game's textures of its kind and number it like them. `Textures/ROD/DataAssets/Items/Textures/Thumbnails/WMA/T_Item_Thumbnail_WMA44.png` becomes a new mace icon with the settings of `T_Item_Thumbnail_WMA1`, the lowest-numbered texture named like it in that folder. Then point the item at it in a Cardinal project: weapons find their icons by ID in tables like **Other/DT_MaceThumbnail** (`ThumbnailTexture`, the small `ThumbnailTexture_S` and the database's `ThumbnailTexture_L`), other items in their own row's `ThumbnailTexture`.
 3. `Cardinal.exe seed build "D:\Mods\My Icons" --install` reads each original texture's settings from your game (compression, texture group, sRGB, mipmaps), imports your images to match, cooks them with Unreal and installs the mod into `~mods`, named after the project's folder. `--out DIR` builds without installing.
 
-A build takes a few minutes, most of it Unreal starting up and cooking. Virtual textures aren't supported yet, and The Seed can't add brand-new textures yet, so a new item can't have its own icon: that needs the item to point at a texture the game doesn't have. A texture replacer works like any other mod that replaces game files: two mods replacing the same texture conflict, and the higher priority wins.
+A build takes a few minutes, most of it Unreal starting up and cooking. Virtual textures aren't supported yet. A texture replacer works like any other mod that replaces game files: two mods replacing the same texture conflict, and the higher priority wins.
 
 ## Mods that change the same files
 
@@ -171,7 +172,7 @@ Cardinal.exe help
 - `diagnostics` prints the same report as the window's **Copy diagnostic info**.
 - `new town` adds a town that starts as a copy of `DT_TownList` row `ROW`; see [New assets and the registry patch](#new-assets-and-the-registry-patch). Without `--id` it takes the next free town ID. `set` changes fields of rows the project adds as well, such as a new town's `StoryProgress`.
 - `new asset` adds a copy of the game asset `FROM` as `PACKAGE`, both `/Game` paths; see [New assets and the registry patch](#new-assets-and-the-registry-patch). `patch` rebuilds the registry patch from every installed mod and lists each new asset; problems exit with 5.
-- `seed new` makes a Seed project in `FOLDER`, and `seed build` imports, cooks and packs its images; see [Replacing textures with The Seed](#replacing-textures-with-the-seed). Images that differ in size from the game's are listed as notes. `setup --unreal` sets Unreal Engine 5.3's folder when Cardinal doesn't find it.
+- `seed new` makes a Seed project in `FOLDER`, and `seed build` imports, cooks and packs its images; see [Replacing textures with The Seed](#textures-with-the-seed). Images that differ in size from the game's are listed as notes. `setup --unreal` sets Unreal Engine 5.3's folder when Cardinal doesn't find it.
 - `new part` adds a creator option of `KIND` (`pupil`, `eyebrow`, `eyeline`, `nose` or `jaw`) that starts as a copy of part `ID`; see [Adding creator parts](#adding-creator-parts). Without `--id` it takes the next free ID.
 - `new item` adds an item to the project; see [Adding items](#adding-items). `--category` is the item table, such as `Items/UseItem`, and is needed when `ROW` is an ID in more than one. Without `--id` it takes the next free ID. `--own-mesh` gives a weapon or shield a mesh named for its ID. For text the project adds, `text set` sets one language's line, and empty text makes that language show the English again.
 - `set`, `text set`, `text import`, `new item`, `new part`, `check`, `build` and `merge` always work from the unmodded game and refuse `--with-mods`.
