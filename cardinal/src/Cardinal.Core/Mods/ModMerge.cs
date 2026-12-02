@@ -83,6 +83,8 @@ public static class ModMerge
             // Items from different mods all go in, and the same item from two mods goes in once, so lists never clash. Everyone wins (^▽^)
             foreach (var item in project.AddedListItems)
                 merged.SetListItem(item);
+            foreach (var entry in project.AddedListEntries)
+                merged.SetListEntry(entry);
             foreach (var added in project.AddedText)
             {
                 foreach (var (culture, line) in added.Text)

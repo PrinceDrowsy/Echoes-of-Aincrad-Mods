@@ -218,6 +218,47 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void EntriesGoOnTheEndOfARowsList()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string chests = "Other/DT_ItemLotTable", rewards = "Other/DT_RewardLotTable", drops = "RewardParams[0].RewardLotParams";
+        var project = new ModProject { Name = "Drops" };
+        project.SetListEntry(new ListEntry(chests, "TB_Forest1_1_04_2", "ItemLotParams", 0,
+            new() { ["Item.Category"] = "ItemCategory_Mace", ["Item.ItemId"] = "44" }));
+        project.SetListEntry(new ListEntry(rewards, "E012001_01", drops, 0, new() { ["Weight"] = "5" }));
+        project.SetListEntry(new ListEntry(rewards, "E012001_01", drops, 0, new() { ["Weight"] = "5" }));
+        Assert.Equal(2, project.AddedListEntries.Count);
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+
+        var refused = new ModProject { Name = "Refused" };
+        refused.SetListEntry(new ListEntry(chests, "TB_Forest1_1_04_2", "ItemLotParams", 9, []));
+        refused.SetListEntry(new ListEntry(chests, "TB_Forest1_1_04_2", "ItemLotParams", 0, new() { ["Item.Nope"] = "1" }));
+        Assert.Equal(2, ModBuilder.Check(game, fixture.Settings, refused).Count(p => p.Blocks));
+        var emptied = new ModProject { Name = "Emptied" };
+        emptied.Set(new ModEdit(chests, "TB_Forest1_1_04_2", "ItemLotParams", "[]"));
+        emptied.SetListEntry(new ListEntry(chests, "TB_Forest1_1_04_2", "ItemLotParams", 0, []));
+        Assert.True(Assert.Single(ModBuilder.Check(game, fixture.Settings, emptied)).Blocks);
+
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        using var modded = Game.Open(fixture.Settings, true);
+        int Count(Game from, string table, string row, string list)
+        {
+            var loaded = TableCatalog.Discover(from).Single(s => s.Id == table).Load(from);
+            return ((JArray)loaded.Field(loaded.Rows.ToList().FindIndex(r => r.Key == row), list)!).Count;
+        }
+        var chestCount = Count(game, chests, "TB_Forest1_1_04_2", "ItemLotParams");
+        Assert.Equal(chestCount + 1, Count(modded, chests, "TB_Forest1_1_04_2", "ItemLotParams"));
+        Assert.Equal("44", GameTests.Value(modded, chests, "TB_Forest1_1_04_2", $"ItemLotParams[{chestCount}].Item.ItemId"));
+        Assert.Equal("EItemCategory::ItemCategory_Mace", GameTests.Value(modded, chests, "TB_Forest1_1_04_2", $"ItemLotParams[{chestCount}].Item.Category"));
+        var dropCount = Count(game, rewards, "E012001_01", drops);
+        Assert.Equal(dropCount + 1, Count(modded, rewards, "E012001_01", drops));
+        Assert.Equal("5", GameTests.Value(modded, rewards, "E012001_01", $"{drops}[{dropCount}].Weight"));
+        Assert.Equal(GameTests.Value(game, rewards, "E012001_01", $"{drops}[0].LotItemKey"),
+            GameTests.Value(modded, rewards, "E012001_01", $"{drops}[{dropCount}].LotItemKey"));
+    }
+
+    [Fact]
     public void AnAssetPathCanBeSet()
     {
         var game = fixture.Require();

@@ -23,6 +23,8 @@ public sealed record EditProblem(string Change, string Problem, bool Blocks)
 
     public EditProblem(ListItem item, string problem) : this($"new list item {item.Label}", problem, true) { }
 
+    public EditProblem(ListEntry entry, string problem) : this($"new list entry {entry.Label}", problem, true) { }
+
     public EditProblem(AddedNode added, string problem) : this($"new step {added.Label}", problem, true) { }
 
     public EditProblem(NodeRule rule, string problem, bool blocks = true) : this($"rule {rule.Label}", problem, blocks) { }
@@ -202,6 +204,20 @@ public static class ModBuilder
                 problems.Add(new EditProblem(rule, $"row {edit.Row}: {problem}"));
             else
                 plan.Steps.Add(() => asset.Apply(target, edit));
+        }
+
+        // Entries go on the end after every edit. Each copies an entry the game has, so a list the mod empties has none to copy.
+        foreach (var entry in project.AddedListEntries)
+        {
+            if (Target(entry.Table, p => problems.Add(new EditProblem(entry, p))) is not { } target)
+                continue;
+            var asset = Asset(target.File);
+            if (project.Edits.Any(e => e.Table == entry.Table && e.Row == entry.Row && e.Field == entry.List && e.Value.Trim() == "[]"))
+                problems.Add(new EditProblem(entry, "the mod empties this list, so there's nothing left to copy. Change its entries instead."));
+            else if (asset.Check(target, entry) is { } problem)
+                problems.Add(new EditProblem(entry, problem));
+            else
+                plan.Steps.Add(() => asset.Apply(target, entry));
         }
 
         EditableAsset? Package(string package, Action<string> fail)

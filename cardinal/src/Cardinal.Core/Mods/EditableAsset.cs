@@ -192,6 +192,44 @@ public sealed class EditableAsset
             map.Value.Add(key, value);
     }
 
+    /// <summary>Checks that an entry can be added to a row's list without changing anything. Returns why not, or null.</summary>
+    public string? Check(EditTarget target, ListEntry entry)
+    {
+        try
+        {
+            Add(target, entry, false);
+            return null;
+        }
+        catch (EditException e)
+        {
+            return e.Message;
+        }
+    }
+
+    public void Apply(EditTarget target, ListEntry entry) => Add(target, entry, true);
+
+    // The new entry starts as a deep copy of one the game already has, so its layout and every default it leaves out match.
+    void Add(EditTarget target, ListEntry entry, bool commit)
+    {
+        if (Problem is not null)
+            throw new EditException(Problem);
+        if (Find(RowFields(target, entry.Row), entry.List) is not ArrayPropertyData list)
+            throw new EditException($"{entry.List} isn't a list.");
+        if (entry.From < 0 || entry.From >= list.Value.Length)
+            throw new EditException(list.Value.Length == 0
+                ? $"{entry.List} is empty in this row, so there's no entry to copy."
+                : $"{entry.List} has {list.Value.Length} entries, so there's no [{entry.From}] to copy.");
+        var copy = (PropertyData)list.Value[entry.From].Clone();
+        foreach (var (field, text) in entry.Fields)
+        {
+            if (copy is not StructPropertyData fields)
+                throw new EditException($"{entry.List} holds plain values, which have no fields to set.");
+            SetField(fields.Value, field, text, true);
+        }
+        if (commit)
+            list.Value = [.. list.Value, copy];
+    }
+
     /// <summary>Checks that a copy's fields can be set, on the asset it copies, without changing anything. Returns why not, or null.</summary>
     public string? Check(AssetCopy copy)
     {

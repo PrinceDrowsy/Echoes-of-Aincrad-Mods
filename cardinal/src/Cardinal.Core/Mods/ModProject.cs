@@ -145,15 +145,27 @@ public sealed record ListItem(string Asset, string Field, string Value)
 }
 
 /// <summary>
+/// An entry the mod adds to the end of a list in a table row, such as a new drop in a reward list: a copy of the list's
+/// entry at From, with Fields set like edits, by paths inside the entry (Item.ItemId, Weight). List is the list's path
+/// in the row, as in RewardParams[1].RewardLotParams.
+/// </summary>
+public sealed record ListEntry(string Table, string Row, string List, int From, Dictionary<string, string> Fields)
+{
+    [JsonIgnore]
+    public string Label => $"{Table} / {Row} / {List}, a copy of [{From}]" +
+                           (Fields.Count == 0 ? "" : " with " + string.Join(", ", Fields.Select(f => $"{f.Key} {f.Value}")));
+}
+
+/// <summary>
 /// A mod stored as its changes rather than whole game files, so it can be rebuilt on top of a newer game.
 /// The format is documented in the README; keep it stable and bump FormatVersion if it ever has to change.
 /// Format 2 added text edits, format 3 added rows and text, format 4 copied assets, format 5 changed Flow steps,
-/// format 6 added Flow steps, links and step rules, format 7 list items, format 8 fields on copied assets, and format 9
-/// value rules; older files load unchanged.
+/// format 6 added Flow steps, links and step rules, format 7 list items, format 8 fields on copied assets, format 9
+/// value rules, and format 10 list entries in table rows; older files load unchanged.
 /// </summary>
 public sealed partial class ModProject
 {
-    public const int CurrentFormat = 9;
+    public const int CurrentFormat = 10;
 
     // The patch number in the built file name, which Unreal uses to rank mods: higher wins when two replace the same file.
     // The merged patch takes the top number, so it wins over every mod it was merged from.
@@ -184,6 +196,7 @@ public sealed partial class ModProject
     public List<NodeRule> NodeRules { get; set; } = [];
     public List<ValueRule> ValueRules { get; set; } = [];
     public List<ListItem> AddedListItems { get; set; } = [];
+    public List<ListEntry> AddedListEntries { get; set; } = [];
 
     /// <summary>Every change of every kind.</summary>
     [JsonIgnore]
@@ -196,7 +209,7 @@ public sealed partial class ModProject
     /// <summary>Changes made inside the game's own assets.</summary>
     [JsonIgnore]
     public int AssetChanges => Edits.Count + AddedRows.Count + AddedText.Count + NodeChanges.Count + AddedNodes.Count + NodeRules.Count + ValueRules.Count
-                               + AddedListItems.Count;
+                               + AddedListItems.Count + AddedListEntries.Count;
 
     public static ModProject Load(string path)
     {
@@ -350,6 +363,9 @@ public sealed partial class ModProject
             ValueRules.Add(rule);
     }
 
+    public bool RemoveRule(string label) =>
+        NodeRules.FirstOrDefault(r => r.Label == label) is { } rule && NodeRules.Remove(rule);
+
     public bool RemoveValueRule(string label) =>
         ValueRules.FirstOrDefault(r => r.Label == label) is { } rule && ValueRules.Remove(rule);
 
@@ -365,6 +381,16 @@ public sealed partial class ModProject
 
     public bool RemoveListItem(string asset, string field, string value) =>
         FindListItem(asset, field, value) is { } item && AddedListItems.Remove(item);
+
+    /// <summary>Adds the entry unless the project already adds the same one, so merging a mod twice never doubles its drops.</summary>
+    public void SetListEntry(ListEntry entry)
+    {
+        if (AddedListEntries.All(e => e.Label != entry.Label))
+            AddedListEntries.Add(entry);
+    }
+
+    public bool RemoveListEntry(string label) =>
+        AddedListEntries.FirstOrDefault(e => e.Label == label) is { } entry && AddedListEntries.Remove(entry);
 
     /// <summary>
     /// The name the built files get: BaseName(), then the priority and _P.
