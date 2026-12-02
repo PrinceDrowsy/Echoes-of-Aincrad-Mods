@@ -1526,10 +1526,13 @@ public partial class MainWindow : Window
         InstalledList.ItemsSource = scanned.Mods.Select(m =>
         {
             var involved = scanned.Conflicts.Where(c => c.Holders.Contains(m)).ToList();
-            return new InstalledRow(m.Name, m.Assets.Count, involved.Count, involved.Count(c => c.Holders[0].Order > m.Order));
+            return new InstalledRow(m.Name, m.Assets.Count, involved.Count, involved.Count(c => c.Holders[0].Order > m.Order),
+                m.Stamp is null ? "" : scanned.Stale(m) ? $"{m.Stamp.Game}: rebuild it" : m.Stamp.Game);
         }).ToList();
         ConflictList.ItemsSource = scanned.Conflicts.Select(c => new ConflictRow(c.Asset, c.Outcome())).ToList();
-        InstalledInfo.Text = $"{scanned.Mods.Count} mods installed, {scanned.Conflicts.Count} game files with a conflict.";
+        var stale = scanned.Mods.Count(scanned.Stale);
+        InstalledInfo.Text = $"{scanned.Mods.Count} mods installed, {scanned.Conflicts.Count} game files with a conflict." + (stale == 0 ? ""
+            : $" {stale} Cardinal {(stale == 1 ? "mod was" : "mods were")} built for another version of the game, and hide what it changed in their tables until rebuilt.");
         Status.Text = InstalledInfo.Text;
         ShowModCells();
         return scanned;

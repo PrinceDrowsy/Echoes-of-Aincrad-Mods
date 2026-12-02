@@ -477,6 +477,7 @@
                                     <GridViewColumn Header="Game files" Width="90" DisplayMemberBinding="{Binding Files}" />
                                     <GridViewColumn Header="In conflict" Width="90" DisplayMemberBinding="{Binding Conflicts}" />
                                     <GridViewColumn Header="Never used" Width="90" DisplayMemberBinding="{Binding Unused}" />
+                                    <GridViewColumn Header="Built for" Width="260" DisplayMemberBinding="{Binding BuiltFor}" />
                                 </GridView>
                             </ListView.View>
                         </ListView>

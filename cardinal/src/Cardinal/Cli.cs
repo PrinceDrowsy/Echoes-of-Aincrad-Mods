@@ -652,7 +652,8 @@ static class Cli
     {
         var conflicts = ModConflicts.Scan(options.Apply(Settings.Load()));
         foreach (var mod in conflicts.Mods)
-            Console.WriteLine($"mod\t{mod.Name}\t{mod.Assets.Count} {(mod.Assets.Count == 1 ? "file" : "files")}");
+            Console.WriteLine($"mod\t{mod.Name}\t{mod.Assets.Count} {(mod.Assets.Count == 1 ? "file" : "files")}" +
+                (mod.Stamp is null ? "" : $"\tbuilt for {mod.Stamp.Game}{(conflicts.Stale(mod) ? ", rebuild it" : "")}"));
         foreach (var conflict in conflicts.Conflicts)
             Console.WriteLine($"conflict\t{conflict.Asset}\t{conflict.Outcome()}");
         Console.WriteLine($"{conflicts.Mods.Count} mods installed, {conflicts.Conflicts.Count} files with a conflict.");

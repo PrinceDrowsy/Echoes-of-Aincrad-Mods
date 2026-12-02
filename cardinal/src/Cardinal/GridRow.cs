@@ -67,7 +67,7 @@ sealed record MergeEntry(int Order, string Name, string Version, int Changes, st
 
 sealed record ClashRow(string Change, string Values, string Winner);
 
-sealed record InstalledRow(string Name, int Files, int Conflicts, int Unused);
+sealed record InstalledRow(string Name, int Files, int Conflicts, int Unused, string BuiltFor);
 
 sealed record ConflictRow(string Asset, string Outcome);
 
