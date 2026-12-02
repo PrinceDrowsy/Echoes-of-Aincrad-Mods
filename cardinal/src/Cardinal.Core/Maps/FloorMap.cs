@@ -26,7 +26,7 @@ public sealed record MapMarker(string Layer, string Cell, string Kind, string La
 /// <summary>A floor's World Partition layout, read from its main map without loading the cells themselves.</summary>
 public sealed partial class FloorMap
 {
-    // Layers the level designers left in the shipped maps (annotations, size references, blockout); everything else is part of the world.
+    // Sticky notes the level designers left in the shipped maps (annotations, size references, blockout); everything else is the world itself.
     // Blockout_WorldAreas also parents Floor 2's regions, so the game probably keeps it loaded.
     static readonly HashSet<string> DeveloperLayers =
         ["Measurements", "GimmickTools", "Reference", "Blockout_WorldAreas", "Legend", "Legends", "AreaHex", "Route_Arrows"];
@@ -104,7 +104,7 @@ public sealed partial class FloorMap
         return new FloorMap(floor.ToUpperInvariant(), path, cells, layers);
     }
 
-    /// <summary>Reads the actors in every cell of one layer. Loads those cells, so it's slower than the layout.</summary>
+    /// <summary>Reads the actors in every cell of one layer. It has to load those cells, so it takes its time compared with the layout.</summary>
     public IReadOnlyList<MapMarker> LoadMarkers(Game game, string layer)
     {
         var markers = new List<MapMarker>();

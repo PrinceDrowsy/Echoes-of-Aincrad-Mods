@@ -10,7 +10,7 @@ namespace Cardinal;
 
 public sealed record TableResult(string Id, string Group, string Name, string Source, int Rows, string? Error);
 
-/// <summary>Writes tables and maps as JSON and CSV. Field names here are documented in the README; keep them stable.</summary>
+/// <summary>Writes tables and maps as JSON and CSV. The README documents these field names and people's scripts lean on them, so hands off.</summary>
 public static class Export
 {
     public const int FormatVersion = 1;
@@ -124,7 +124,7 @@ public static class Export
         csv.AppendLine(string.Join(",", columns.Select(Quote)));
         foreach (var row in rows)
             csv.AppendLine(string.Join(",", row.Select(Quote)));
-        // The BOM makes Excel read the file as UTF-8.
+        // The BOM is there for Excel, which otherwise guesses the PC's code page and mangles anything that isn't ASCII.
         File.WriteAllText(path, csv.ToString(), new UTF8Encoding(true));
     }
 

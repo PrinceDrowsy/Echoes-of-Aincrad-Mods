@@ -44,7 +44,7 @@ public sealed partial class Snapshot
 
     /// <summary>
     /// Saves a snapshot of the game in Folder unless its version has one already, so an update can be compared with the
-    /// version before it without anyone remembering to take one. Returns whether it saved one; a copy of the game that
+    /// version before it, no remembering required. Returns whether it saved one; a copy of the game that
     /// doesn't say its version gets none, since a new version couldn't be told from it.
     /// </summary>
     public static bool SaveOnce(Game game, Settings settings)
@@ -145,7 +145,7 @@ public sealed partial class Snapshot
     static IEnumerable<string> Keys<T>(Dictionary<string, T> old, Dictionary<string, T> now) =>
         old.Keys.Union(now.Keys).Order(StringComparer.Ordinal);
 
-    // Each value at its own path, as in RecipeItems[1].ItemId; an empty list or struct is kept so emptying one shows.
+    // Each value at its own path, as in RecipeItems[1].ItemId; an empty list or struct stays in, so emptying one still shows up.
     static Dictionary<string, string> Flatten(JObject fields)
     {
         var values = new Dictionary<string, string>();

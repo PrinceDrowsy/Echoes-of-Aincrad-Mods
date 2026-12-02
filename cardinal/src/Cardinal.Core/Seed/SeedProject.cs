@@ -13,10 +13,10 @@ public sealed record SeedTexture(string File, string Package, string Compression
 public sealed record SeedBuild(IReadOnlyList<string> Files, IReadOnlyList<string> Notes);
 
 /// <summary>
-/// The Seed: an Unreal Engine 5.3 project shaped like the game, which Cardinal drives to cook what only the editor can
-/// make. So far it replaces the game's textures: each image in Textures sits at its texture's own path, gets imported
-/// with that texture's settings, and is cooked and packed into a mod. The stock 5.3 editor's cooked files load in the
-/// game; the project is named after the game so they come out at the game's own paths.
+/// The Seed: a little Unreal Engine 5.3 project dressed up as the game, which Cardinal drives to cook what only the
+/// editor can make. So far it replaces the game's textures: each image in Textures sits at its texture's own path, gets
+/// imported with that texture's settings, and is cooked and packed into a mod. The stock 5.3 editor's cooked files load
+/// in the game just fine, and naming the project after the game makes them land at the game's own paths ٩(◕‿◕)۶
 /// </summary>
 public static class SeedProject
 {
@@ -63,7 +63,7 @@ public static class SeedProject
         return textures;
     }
 
-    // Settings left at their default aren't stored, so the engine's default stands in for them.
+    // Settings left at their default aren't stored at all, so the engine's default fills in.
     static string Setting(UObject texture, string name, string fallback) =>
         texture.GetOrDefault<FName>(name) is { IsNone: false } value ? value.Text[(value.Text.LastIndexOf(':') + 1)..] : fallback;
 
@@ -185,15 +185,16 @@ public static class SeedProject
         Unreal Engine 5.3 and installs the mod, named after this folder. You don't need to open Unreal yourself.
         """;
 
-    // Runs inside the Unreal editor. The image's file name becomes the asset's name, which is why images are named like
-    // the textures they replace.
+    // Runs inside the Unreal editor. The import shrugs off destination_name and names the asset after the image file,
+    // which is why images have to be named like the textures they replace. Stubborn, but predictable.
     const string ImportScript = """
         import json
         import unreal
 
         work = unreal.Paths.project_saved_dir() + "Seed/"
 
-        # The game spells settings as Unreal does in C++ (TC_EditorIcon); Python names them TC_EDITOR_ICON.
+        # The game spells settings the way C++ does (TC_EditorIcon), but Unreal's Python insists on TC_EDITOR_ICON,
+        # so names match ignoring case and underscores and both sides stay happy.
         def member(kind, name):
             key = name.replace("_", "").upper()
             return next(getattr(kind, m) for m in dir(kind) if m.replace("_", "").upper() == key)

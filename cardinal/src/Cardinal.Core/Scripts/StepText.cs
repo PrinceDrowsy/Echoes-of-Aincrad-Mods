@@ -5,7 +5,7 @@ using Newtonsoft.Json.Linq;
 namespace Cardinal.Scripts;
 
 /// <summary>
-/// A step told in a sentence, for people who don't read the game's classes. Staging is everything that only moves the
+/// A step told as a sentence, for people who'd rather not read the game's classes. Staging is everything that only moves the
 /// camera and the actors (timers, animations, looks, fades); the rest is the story itself: talk, choices, quests, items.
 /// </summary>
 public sealed record StepSentence(string Text, bool Staging, string? TextKey = null);
@@ -45,8 +45,8 @@ public sealed partial class StepText(Game game, Locres language)
 
     /// <summary>
     /// Every step of the script told in a sentence, by step id. A scene often calls someone by a title ("Fencer") before
-    /// the story says who they are, so unless names is set a cast member shows as their number until the subtitles first
-    /// show their name as a speaker, and by name from that step on.
+    /// the story says who they are. No spoilers here: unless names is set, a cast member shows as their number until the
+    /// subtitles first show their name as a speaker, and by name from that step on.
     /// </summary>
     public IReadOnlyDictionary<string, StepSentence> Describe(Script script, bool names)
     {
@@ -71,7 +71,7 @@ public sealed partial class StepText(Game game, Locres language)
         return named;
     }
 
-    // The speaker label a line of dialogue starts with, as in "Stella: ...". A name only mentioned in a line doesn't count.
+    // The speaker label a line of dialogue starts with, as in "Stella: ...". Merely being mentioned in a line doesn't count.
     static string? Speaker(string? line) =>
         line?.IndexOf(':') is > 0 and < 40 and var colon && !line[..colon].Contains('\n') ? line[..colon].Trim() : null;
 
@@ -130,7 +130,7 @@ public sealed partial class StepText(Game game, Locres language)
             "CinematicMode" => "Cutscene mode: " + string.Join(", ", CinematicSwitches
                 .Where(s => f[s.Field] is not null)
                 .Select(s => Enum(f[s.Field]) == "Disable" ? s.Off : s.On)) + ".",
-            // A step left at its class's default number doesn't store it, and that default is in the game's code.
+            // A step left at its class's default number doesn't store it, and that default hides in the game's code.
             "SpawnCastCharacter" => $"{(f["ID"] is { } spawned ? Character(spawned.ToString()) : "Someone")} appears.",
             "DestroyCastCharacter" => $"{(f["ID"] is { } leaving ? Character(leaving.ToString()) : "Someone")} leaves.",
             "PlayAnimation" => $"{Who(f["Target"])} moves ({AssetName(f["Montage"])}).",
@@ -153,8 +153,8 @@ public sealed partial class StepText(Game game, Locres language)
 
     // A cast number is a character's own number: NPCData_<number> defines the character, and a partner's entry names
     // its partner code, whose PartnerName_<code> is the name the game shows. Only that chain names anyone; guessing from
-    // dialogue would be wrong (a talk step's target can be the listener). Extras and partners without a name stay numbers,
-    // and the number always shows, so the name can be checked.
+    // dialogue is a trap (a talk step's target can be the listener). Extras and partners without a name stay numbers,
+    // and the number always shows, so anyone can double-check the name.
     string? Name(string id)
     {
         if (characters.TryGetValue(id, out var known))

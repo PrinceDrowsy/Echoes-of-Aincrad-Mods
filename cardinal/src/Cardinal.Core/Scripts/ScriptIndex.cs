@@ -11,8 +11,8 @@ public sealed record IndexedStep(ScriptSource Source, int Number, string Id, str
 }
 
 /// <summary>
-/// Every step of every script, read once, so a search over all of them is instant. Reading takes a while, since it
-/// opens every script. Text is the game's own, without a project's text edits.
+/// Every step of every script, read once so searching all of them is instant. The reading takes a while, since it
+/// opens every single script: slow once, quick forever. Text is the game's own, without a project's text edits.
 /// </summary>
 public sealed class ScriptIndex
 {

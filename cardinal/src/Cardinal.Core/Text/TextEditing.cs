@@ -9,7 +9,7 @@ public sealed record ImportResult(int Changed, int Unchanged, IReadOnlyList<stri
 /// <summary>Changing the game's text in a mod project, and the CSV round trip translators work with.</summary>
 public static class TextEditing
 {
-    // Column names are documented in the README; translators' tools and scripts rely on them.
+    // Column names are documented in the README; translators' tools and scripts lean on them, so renaming one ruins someone's day.
     static readonly string[] CsvColumns = ["Namespace", "Key", "English", "Text"];
 
     /// <summary>

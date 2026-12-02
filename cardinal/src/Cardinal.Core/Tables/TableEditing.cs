@@ -39,7 +39,7 @@ public static class TableEditing
             }
             for (var c = 1; c < Math.Min(line.Count, header.Count); c++)
             {
-                // A text column shows a text key's English, which changes in the Text tab, not here.
+                // A text column only shows a text key's English. Text changes live in the Text tab, not here.
                 var column = columns.IndexOf(header[c]);
                 if (column < 0 || header[c].EndsWith(" (text)") || ModEdit.Same(line[c], table.Cells[i][column]))
                     continue;

@@ -18,7 +18,7 @@ public sealed record ScriptLink(string Output, string To, string Input);
 /// <summary>
 /// A step of a script. Kind is its class, Id its NodeGuid, Fields its own settings, and Text the English for any text
 /// keys among them. Number is its place in story order, counted from the start step. A step that isn't Reachable has
-/// nothing in the script leading to it, so it never runs as the script stands.
+/// nothing in the script leading to it, so it just sits there and never runs as the script stands.
 /// </summary>
 public sealed record ScriptStep(int Number, string Kind, string Id, JObject Fields, IReadOnlyList<ScriptLink> Links,
     IReadOnlyDictionary<string, string> Text, bool Reachable);
@@ -63,7 +63,7 @@ public sealed class Script
             found.Add((export.ExportType, id, fields, links));
         }
 
-        // Story order: breadth first from the start steps along their links, then anything nothing leads to.
+        // Story order: breadth first from the start steps along their links, then the orphans nothing leads to.
         var byId = found.ToDictionary(s => s.Id);
         var order = new List<string>();
         var queue = new Queue<string>(found.Where(s => s.Kind.EndsWith("_Start")).Select(s => s.Id));
@@ -88,7 +88,7 @@ public sealed class Script
         return new Script(source, steps);
     }
 
-    /// <summary>A step's kind as people say it: FlowNode_ShowTutorialWindow reads as ShowTutorialWindow.</summary>
+    /// <summary>A step's kind the way humans say it: FlowNode_ShowTutorialWindow becomes plain ShowTutorialWindow.</summary>
     public static string KindName(string kind)
     {
         var name = kind.StartsWith("FlowNode_") ? kind["FlowNode_".Length..] : kind;

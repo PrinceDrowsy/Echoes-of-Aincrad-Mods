@@ -102,7 +102,7 @@ public sealed class UsedBy
         uses.Add(use);
     }
 
-    // Enum values and empty names are everywhere and never what anyone looks for.
+    // Enum values and empty names are everywhere, and nobody ever searches for them. Pure noise.
     static bool Worth(string value) => value.Length > 0 && value != "None" && !value.Contains("::");
 
     // /Game/Folder/Name.Name and /Game/Folder/Name.Name_C both mean the package /Game/Folder/Name.

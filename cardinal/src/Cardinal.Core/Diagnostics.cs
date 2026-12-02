@@ -5,8 +5,8 @@ using System.Text;
 namespace Cardinal;
 
 /// <summary>
-/// A plain-text summary for bug reports. It never includes the AES key, and paths are shown relative to the
-/// game folder, or as a bare file name when they're elsewhere, so nothing about the player's PC leaks into a report.
+/// A plain-text summary for bug reports. The AES key never goes in, and paths show relative to the game folder (or as
+/// a bare file name when they live elsewhere), so a report can't blab anything about the player's PC (｀・ω・´)
 /// </summary>
 public static class Diagnostics
 {
@@ -66,6 +66,6 @@ public static class Diagnostics
         return text.ToString();
     }
 
-    // Reports get pasted into English bug trackers, so numbers shouldn't pick up the PC's own separators.
+    // Reports land in English bug trackers, so numbers stay invariant: no 1.234,5 surprises from a French PC.
     static string Bytes(long count) => count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " bytes";
 }

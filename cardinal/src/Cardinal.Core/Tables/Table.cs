@@ -28,9 +28,9 @@ public sealed partial class Table
         Cells = flat.Select(r => Columns.Select(c => r.GetValueOrDefault(c, "")).ToArray()).ToList();
     }
 
-    // Rows leave out fields still at their defaults, so taking columns in first-seen order scrambles them.
-    // Each row is in schema order, so a column missing so far goes in right after the one before it in that row.
-    // Then names and IDs come first, since those are what people scan for.
+    // Rows leave out fields still at their defaults, so first-seen order would scramble the columns into soup.
+    // Each row is in schema order, though, so a column missing so far slots in right after the one before it in that row.
+    // Then names and IDs go up front, since that's what eyes hunt for first.
     static List<string> OrderColumns(IEnumerable<Dictionary<string, string>> rows)
     {
         var columns = new List<string> { "Key" };
@@ -106,7 +106,7 @@ public sealed partial class Table
         _ => value.ToString(Formatting.None),
     };
 
-    // Asset references come out as small objects; a path reads better in a cell.
+    // Asset references come out as little objects; a plain path reads much better in a cell.
     static string? Reference(JObject obj)
     {
         if (obj.Count == 2 && obj["ObjectPath"] is JValue objectPath)

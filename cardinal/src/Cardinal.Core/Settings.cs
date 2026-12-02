@@ -37,7 +37,7 @@ public sealed class Settings
         return settings;
     }
 
-    // A damaged file is set aside rather than lost, and Cardinal starts again from the setup screen.
+    // A damaged file gets set aside, never thrown away, and Cardinal starts fresh from the setup screen.
     static Settings? Read()
     {
         if (!File.Exists(FilePath))
@@ -53,8 +53,8 @@ public sealed class Settings
         }
     }
 
-    // The Cardinal Mappings companion mod dumps a fresh .usmap next to UE4SS after each game update,
-    // so a newer one there replaces whatever was chosen before.
+    // The Cardinal Mappings companion mod drops a fresh .usmap next to UE4SS after each game update,
+    // so a newer one there quietly takes over from whatever was chosen before.
     static string? NewerMappings(string? current, string? paks)
     {
         if (paks is null)
@@ -113,7 +113,7 @@ public sealed class Settings
         }
     }
 
-    // The game can be in any Steam library, and libraryfolders.vdf says which one holds it.
+    // The game could be hiding in any Steam library; libraryfolders.vdf knows which one.
     public static string? FindPaksFolder()
     {
         if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is not string steam)

@@ -3,8 +3,8 @@ using System.Globalization;
 namespace Cardinal.Text;
 
 /// <summary>
-/// The game's text in each language: one Game.locres per culture under Localization/Game. The game's own update
-/// replaces every one of them, and a mod can only replace a language's file whole, never single lines.
+/// The game's text in each language: one Game.locres per culture under Localization/Game. Every game update replaces
+/// all of them, and a mod can only swap a language's file whole, never single lines. All or nothing!
 /// </summary>
 public static class GameText
 {
@@ -53,8 +53,8 @@ public static class GameText
     }
 
     /// <summary>
-    /// A culture's name in its own language, like "日本語 (日本)" or "Français", for language pickers: someone looking for
-    /// their language knows it by its own name. Unknown codes are shown as they are.
+    /// A culture's name in its own language, like "日本語 (日本)" or "Français", for language pickers: nobody hunts
+    /// for their own language under its English name. Unknown codes are shown as they are.
     /// </summary>
     public static string NativeName(string culture)
     {

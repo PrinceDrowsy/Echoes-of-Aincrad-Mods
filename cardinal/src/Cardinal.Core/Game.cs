@@ -17,7 +17,7 @@ public sealed partial class Game : IDisposable
 {
     public const string SteamAppId = "2244210";
     public const string ContentRoot = "EchoesofAincrad/Content/";
-    // The string table nearly all of the game's text keys live in. Its namespace in the .locres files is its own name.
+    // Home to nearly every text key in the game. In the .locres files, its namespace is simply its own name.
     public const string TextNamespace = "ST_GeneralLocalizeList";
     public const string TextTablePath = ContentRoot + "ROD/DataAssets/StringTable/ST_GeneralLocalizeList.uasset";
 
@@ -41,14 +41,14 @@ public sealed partial class Game : IDisposable
 
     /// <summary>
     /// Opens the unmodded game by default. With installed mods included, files in Paks\~mods override the
-    /// originals as they do in game, which is what you want to inspect but never what an edit should start from.
+    /// originals as they do in game: lovely for poking around, but never what an edit should start from.
     /// </summary>
     public static Game Open(Settings settings, bool withMods = false)
     {
         var provider = Mount(settings, withMods);
         var source = provider.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Internationalization.UStringTable>(ObjectPath(TextTablePath))
             .StringTable.KeysToEntries.ToDictionary(e => e.Key, e => e.Value);
-        // Only the copy the game loads. CUE4Parse's LoadLocalization merges every copy, and the game's own can win over a mod's.
+        // Only the copy the game really loads. CUE4Parse's LoadLocalization merges every copy, and the game's own can beat a mod's.
         var english = Locres.Read(provider.SaveAsset(GameText.FilePath(GameText.English)));
         var culture = provider.Files.ContainsKey(GameText.FilePath(settings.TextLanguage)) ? settings.TextLanguage : GameText.English;
         var language = culture == GameText.English ? english : Locres.Read(provider.SaveAsset(GameText.FilePath(culture)));
@@ -79,7 +79,7 @@ public sealed partial class Game : IDisposable
         return provider;
     }
 
-    // CUE4Parse wants Folder/Name.Name, not a file name with its extension.
+    // CUE4Parse is picky: Folder/Name.Name, not a file name with its extension.
     static string ObjectPath(string file)
     {
         var path = file[..file.LastIndexOf('.')];
@@ -104,8 +104,8 @@ public sealed partial class Game : IDisposable
     /// <summary>A main string table key's own English, before any language's line replaces it.</summary>
     public string? SourceText(string key) => sourceText.GetValueOrDefault(key);
 
-    // The same file can be listed more than once, by containers that ship it again or spell a folder in another case;
-    // paths load case-insensitively, so every spelling opens the one file.
+    // One file can show up several times, from containers that ship it again or spell a folder in another case.
+    // Paths load case-insensitively, so every spelling opens the same file. Same file, many outfits ( ˘ω˘ )
     public IEnumerable<string> FindFiles(string folder, string extension) =>
         Provider.Files.Keys
             .Where(path => path.StartsWith(ContentRoot + folder, StringComparison.OrdinalIgnoreCase)

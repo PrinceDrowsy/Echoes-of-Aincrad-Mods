@@ -70,7 +70,7 @@ public sealed class Locres
 
     /// <summary>
     /// Adds a line the language doesn't have yet, or changes it if it does. Source is the text the line translates (the
-    /// string table's English): the engine skips a translation whose stored source hash doesn't match it.
+    /// string table's English): the engine quietly skips a translation whose stored source hash doesn't match it.
     /// </summary>
     public void Add(string ns, string key, string text, string source)
     {
@@ -107,7 +107,7 @@ public sealed class Locres
         return c;
     }).ToArray();
 
-    // The engine's FCrc::StrCrc32, which feeds every character in as four bytes.
+    // The engine's FCrc::StrCrc32, which feeds every character in as four bytes. Yes, even plain ASCII.
     static uint SourceHash(string text)
     {
         var crc = ~0u;
