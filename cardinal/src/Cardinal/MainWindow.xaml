@@ -147,6 +147,7 @@
                                 <ContextMenu>
                                     <MenuItem Header="Find what uses this row" Click="FindRowUses"
                                               ToolTip="Every table row and script step in the game that refers to this row: for an item, the shops, drops, recipes, quests and scripts that hand it out or ask for it." />
+                                    <MenuItem Header="List entries..." Click="EditListEntries" />
                                     <MenuItem Header="Change every value in this column..." Click="AddValueRule"
                                               ToolTip="One rule in your mod instead of many single changes, such as every weapon's attack x1.2 or every price -20%, for every row or only the rows you choose." />
                                     <Separator />
@@ -377,7 +378,7 @@
                     <ListView x:Name="EditList" SelectionMode="Extended">
                         <ListView.View>
                             <GridView>
-                                <GridViewColumn Header="Kind" Width="60" DisplayMemberBinding="{Binding Kind}" />
+                                <GridViewColumn Header="Kind" Width="80" DisplayMemberBinding="{Binding Kind}" />
                                 <GridViewColumn Header="What" Width="480" DisplayMemberBinding="{Binding What}" />
                                 <GridViewColumn Header="Original" Width="240" DisplayMemberBinding="{Binding Original}" />
                                 <GridViewColumn Header="New value" Width="240" DisplayMemberBinding="{Binding Value}" />

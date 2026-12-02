@@ -62,6 +62,8 @@ Many rows hold lists: a chest's `ItemLotParams` (what it gives), an enemy's `Rew
 - **Editing an entry:** a field path takes an index, as in `ItemLotParams[0].Item.ItemId` or `RewardParams[1].RewardLotParams[0].Weight`, the same paths Used by and Game updates print. `Cardinal.exe set` takes them like any field.
 - **Adding an entry:** `Cardinal.exe entry` adds one to the end of a list, as a copy of an entry the game already has, with the fields you name changed. So a chest can give a second item, `entry MyMod.json Other/DT_ItemLotTable TB_Forest1_1_04_2 ItemLotParams --set "Item.Category=ItemCategory_Mace,Item.ItemId=44"`, and an enemy can roll one more drop lot. Entries from several merged mods all go in, and the same entry twice goes in once.
 
+In the window, right-click a cell holding a list in the Tables tab and choose **List entries**: pick the list (nested ones included) and an entry, give its fields new values, then **Change this entry** to edit it in place or **Add as a new entry** to put a copy on the end. Both land in the Mod tab with the rest.
+
 Entries are added after every edit, each copying an entry the game has, so a list the mod empties with `[]` can't take entries: change its entries instead. Indexes count from 0 in the game's list, so an update that reorders a list can move what an index points at; **Check against the game** shows values that changed under your edits.
 
 ## New assets and the registry patch

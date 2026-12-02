@@ -718,7 +718,9 @@ public partial class MainWindow : Window
             return row.Added is null ? "The row key can't be changed." : "A new row's key can't be changed. Revert it in the Mod tab and add it again.";
         var name = table.Columns[column];
         if (table.Field(row.Index, name) is not JValue { Type: not JTokenType.Null })
-            return $"{name} can't be edited here. Only single values can be: numbers, text, true or false, and choices.";
+            return table.Field(row.Index, name) is JArray or JObject
+                ? $"{name} holds more than one value. Right-click it and choose List entries to change or add entries."
+                : $"{name} can't be edited here. Only single values can be: numbers, text, true or false, and choices.";
         return null;
     }
 
@@ -859,6 +861,65 @@ public partial class MainWindow : Window
             : rows.Where(r => r.Cells.Any(c => c.Contains(search, StringComparison.OrdinalIgnoreCase))).ToList();
         Grid.ItemsSource = shown;
         TableInfo.Text = $"{table.Source}  |  {shown.Count} of {table.Rows.Count} rows, {table.Columns.Count} columns";
+    }
+
+    // Entries change through the same project edits and checks as cells; a new entry is a ListEntry the build appends.
+    void EditListEntries(object sender, RoutedEventArgs e)
+    {
+        if (game is null || table is null || source is null || Grid.CurrentCell is not { Item: GridRow row, Column: { } column })
+        {
+            Status.Text = "Pick a cell holding a list first.";
+            return;
+        }
+        if (row.Added is not null)
+        {
+            Status.Text = "Entries go into the game's own rows. A new row's lists are set through its copied row's values.";
+            return;
+        }
+        if (source.Target is not { } target || !assets.TryGetValue(target.File, out var asset) || asset.Problem is not null)
+        {
+            Status.Text = CantEdit(row, Grid.Columns.IndexOf(column)) ?? "This table can't be edited.";
+            return;
+        }
+        var field = table.Columns[Grid.Columns.IndexOf(column)];
+        var key = table.Rows[row.Index].Key;
+        var dialog = new ListEntryWindow(source.Name, key, field, table.Field(row.Index, field) ?? JValue.CreateNull()) { Owner = this };
+        if (!dialog.HasLists)
+        {
+            Status.Text = $"{field} holds no list. Pick a cell that shows a list, like [{{...}}].";
+            return;
+        }
+        if (dialog.ShowDialog() != true)
+            return;
+
+        string? problem;
+        if (dialog.Adding)
+        {
+            var entry = new ListEntry(source.Id, key, dialog.List, dialog.Index, dialog.Changed);
+            if ((problem = asset.Check(target, entry)) is null)
+            {
+                project.SetListEntry(entry);
+                Status.Text = $"Added {entry.Label}. It goes on the end of the list when the mod is built.";
+            }
+        }
+        else
+        {
+            var edits = dialog.Fields.Where(f => dialog.Changed.ContainsKey(f.Field)).Select(f => new ModEdit(source.Id, key,
+                f.Field.Length == 0 ? $"{dialog.List}[{dialog.Index}]" : $"{dialog.List}[{dialog.Index}].{f.Field}", f.Value.Trim(), f.Game)).ToList();
+            problem = edits.Select(edit => asset.Check(target, edit)).FirstOrDefault(p => p is not null);
+            if (problem is null)
+            {
+                edits.ForEach(project.Set);
+                Status.Text = $"Changed {edits.Count} values in {dialog.List}[{dialog.Index}] of row {key}.";
+            }
+        }
+        if (problem is not null)
+        {
+            Status.Text = problem;
+            MessageBox.Show(this, problem, "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        MarkDirty();
     }
 
     async void AddValueRule(object sender, RoutedEventArgs e)
@@ -1218,7 +1279,8 @@ public partial class MainWindow : Window
             .Concat(project.Edits.Select(e => new ChangeRow("Value", e.Label, e.Original, e.Value, e)))
             .Concat(project.ValueRules.Select(r => new ChangeRow("Rule", r.Label, null, r.Change, r)))
             .Concat(project.TextEdits.Select(e => new ChangeRow("Text", e.Label, e.Original, e.Value, e)))
-            .Concat(project.AddedListEntries.Select(e => new ChangeRow("New entry", e.Label, null, "", e)))
+            .Concat(project.AddedListEntries.Select(e => new ChangeRow("New entry", $"{e.Table} / {e.Row} / {e.List}", $"copy of [{e.From}]",
+                string.Join(", ", e.Fields.Select(f => $"{f.Key} {f.Value}")), e)))
             .Concat(project.AddedListItems.Select(i => new ChangeRow("New item", $"{i.Asset} / {i.Field}", null, i.Value, i)))
             .Concat(project.AddedAssets.Select(a => new ChangeRow("New asset", a.Label, $"copy of {a.From}",
                 string.Join(", ", a.Fields.Select(f => $"{f.Key} {f.Value}")), a)))

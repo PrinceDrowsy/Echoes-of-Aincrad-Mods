@@ -1,0 +1,40 @@
+<Window x:Class="Cardinal.ListEntryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="List entries" Width="720" Height="560" WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="16">
+        <TextBlock x:Name="Intro" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition />
+                <RowDefinition />
+            </Grid.RowDefinitions>
+            <TextBlock Text="List" VerticalAlignment="Center" Margin="0,2,8,2" />
+            <ComboBox x:Name="ListBox" Grid.Column="1" Margin="0,2" SelectionChanged="ListChanged" />
+            <TextBlock Text="Entry" Grid.Row="1" VerticalAlignment="Center" Margin="0,2,8,2" />
+            <ComboBox x:Name="EntryBox" Grid.Row="1" Grid.Column="1" Margin="0,2" SelectionChanged="EntryChanged" />
+        </Grid>
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Change this entry" Padding="12,4" Margin="0,0,8,0" Click="ChangeClicked" />
+            <Button x:Name="AddButton" Content="Add as a new entry" Padding="12,4" Margin="0,0,8,0" Click="AddClicked" />
+            <Button Content="Cancel" IsCancel="True" Padding="12,4" />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" TextWrapping="Wrap" Foreground="Gray" Margin="0,8,0,0"
+                   Text="Change this entry edits it in place. Add as a new entry puts a copy of it on the end of the list, with your values, so the game's entries stay as they are. Values are written as in the Tables tab: categories with or without their type, as ItemCategory_Mace." />
+
+        <DataGrid x:Name="FieldGrid" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False"
+                  CanUserDeleteRows="False" CanUserSortColumns="False">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Field" Binding="{Binding Field}" IsReadOnly="True" Width="220" />
+                <DataGridTextColumn Header="Game" Binding="{Binding Game}" IsReadOnly="True" Width="*" />
+                <DataGridTextColumn Header="New value" Binding="{Binding Value}" Width="*" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>
