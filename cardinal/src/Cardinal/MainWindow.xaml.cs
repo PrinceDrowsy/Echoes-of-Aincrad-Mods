@@ -483,7 +483,7 @@ public partial class MainWindow : Window
         if (table is null || source is null)
             return;
         rows = table.Cells.Select((cells, i) => new GridRow(i, (string[])cells.Clone())).ToList();
-        foreach (var edit in project.Edits.Where(e => e.Table == source.Id))
+        foreach (var edit in project.Edits.Where(e => e.Table == source.Id).Concat(ValueRules.Edits(table, source.Id, project)))
             ShowEdit(edit, true);
         foreach (var added in project.AddedRows.Where(r => r.Table == source.Id))
             if (AddedRow(added) is { } row)
@@ -712,6 +712,40 @@ public partial class MainWindow : Window
             : rows.Where(r => r.Cells.Any(c => c.Contains(search, StringComparison.OrdinalIgnoreCase))).ToList();
         Grid.ItemsSource = shown;
         TableInfo.Text = $"{table.Source}  |  {shown.Count} of {table.Rows.Count} rows, {table.Columns.Count} columns";
+    }
+
+    async void AddValueRule(object sender, RoutedEventArgs e)
+    {
+        if (game is null || table is null || source is null || Grid.CurrentCell is not { Item: GridRow row, Column: { } column })
+        {
+            Status.Text = "Pick a cell in the column to change first.";
+            return;
+        }
+        var columns = table.Columns.ToList();
+        var field = columns[Grid.Columns.IndexOf(column)];
+        if (field == "Key" || field.EndsWith(" (text)"))
+        {
+            Status.Text = "Keys can't change, and text changes in the Text tab. Pick a column of values.";
+            return;
+        }
+        var dialog = new ValueRuleWindow(source.Name, field, columns.Where(c => c != "Key" && !c.EndsWith(" (text)")),
+            c => row.Cells[columns.IndexOf(c)]) { Owner = this };
+        if (dialog.ShowDialog() != true)
+            return;
+        var (current, adding, kind, where, change) = (game, project, source.Id, dialog.Where, dialog.Change);
+        var tables = sources.ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
+        var checkedRule = await Run("Checking the rule against the game...", () =>
+        {
+            var parsed = ValueRules.Parse(kind, field, where, change);
+            return (Rule: parsed, Count: ValueRules.Check(current, settings, tables, adding, parsed));
+        });
+        if (checkedRule.Rule is not { } rule)
+            return;
+        var count = checkedRule.Count;
+        project.SetValueRule(rule);
+        MarkDirty();
+        ShowTable();
+        Status.Text = $"{rule.Label}: {rule.Change}, changing {count} values. Values you change by hand keep your value.";
     }
 
     void FindRowUses(object sender, RoutedEventArgs e)
@@ -1035,6 +1069,7 @@ public partial class MainWindow : Window
             .Concat(project.AddedText.Select(t => new ChangeRow("New text", t.Label, null,
                 t.English + (t.Text.Count > 1 ? $" (+{t.Text.Count - 1} languages)" : ""), t)))
             .Concat(project.Edits.Select(e => new ChangeRow("Value", e.Label, e.Original, e.Value, e)))
+            .Concat(project.ValueRules.Select(r => new ChangeRow("Rule", r.Label, null, r.Change, r)))
             .Concat(project.TextEdits.Select(e => new ChangeRow("Text", e.Label, e.Original, e.Value, e)))
             .ToList();
         var file = projectPath is null ? "not saved yet" : projectPath;
@@ -1425,6 +1460,9 @@ public partial class MainWindow : Window
                     break;
                 case AddedText text:
                     project.RemoveAddedText(text.Namespace, text.Key);
+                    break;
+                case ValueRule rule:
+                    project.RemoveValueRule(rule.Label);
                     break;
             }
         MarkDirty();

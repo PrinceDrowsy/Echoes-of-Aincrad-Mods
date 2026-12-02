@@ -136,6 +136,9 @@
                                 <ContextMenu>
                                     <MenuItem Header="Find what uses this row" Click="FindRowUses"
                                               ToolTip="Every table row and script step in the game that refers to this row: for an item, the shops, drops, recipes, quests and scripts that hand it out or ask for it." />
+                                    <MenuItem Header="Change every value in this column..." Click="AddValueRule"
+                                              ToolTip="One rule in your mod instead of many single changes, such as every weapon's attack x1.2 or every price -20%, for every row or only the rows you choose." />
+                                    <Separator />
                                     <MenuItem Header="Find what uses this value" Click="FindValueUses"
                                               ToolTip="Every table row and script step in the game with this exact value, such as a text key, a character's ID or an asset path." />
                                 </ContextMenu>

@@ -1,0 +1,27 @@
+<Window x:Class="Cardinal.ValueRuleWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Change every value" Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="16">
+        <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+        <TextBlock FontWeight="Bold" Text="Change" />
+        <TextBlock TextWrapping="Wrap" Foreground="Gray"
+                   Text="x1.2 multiplies, +5 or -5 adds, -20% changes by a percentage, and =3 sets every value to 3. Whole numbers stay whole." />
+        <TextBox x:Name="ChangeBox" Margin="0,4,0,12" Width="160" HorizontalAlignment="Left" />
+
+        <TextBlock FontWeight="Bold" Text="Rows" />
+        <TextBlock TextWrapping="Wrap" Foreground="Gray"
+                   Text="Every row, or only the rows where another column has a value, such as WeaponStrikeType EStrikeType::Blunt." />
+        <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
+            <ComboBox x:Name="WhereBox" Width="260" SelectionChanged="WhereChanged" />
+            <TextBlock Text="is" VerticalAlignment="Center" Margin="8,0" />
+            <TextBox x:Name="WhereValueBox" Width="200" IsEnabled="False" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Add to the mod" IsDefault="True" Padding="12,4" Margin="0,0,8,0" Click="AddClicked" />
+            <Button Content="Cancel" IsCancel="True" Padding="12,4" />
+        </StackPanel>
+    </StackPanel>
+</Window>
