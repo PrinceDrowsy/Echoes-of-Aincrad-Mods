@@ -73,6 +73,10 @@ static class Cli
           text import CULTURE FILE PROJECT
                 Reads a translated CSV from text export back into the project, and lists lines that don't
                 exist in the game or whose English changed since the export.
+          import table TABLE FILE PROJECT
+                Reads a table's CSV from export tables back into the project: every value that differs from the
+                game becomes a change, as set would make it. Lists rows and columns the game doesn't have, and
+                values that can't be set. Text columns are left out; change text with text set or text import.
           check PROJECT
                 Re-checks every change against the current game, for example after a game update.
           build PROJECT --out DIR
@@ -92,7 +96,7 @@ static class Cli
 
         --paks, --key, --usmap and --oodle also work on any command, for that run only.
         --with-mods reads the game as installed mods change it (Paks\~mods) instead of unmodded.
-        set, text set, text import, new item, new town, new part, new asset, check, build and merge always work from the unmodded game.
+        set, text set, text import, import table, new item, new town, new part, new asset, check, build and merge always work from the unmodded game.
 
         Exit codes: 0 ok, 1 bad arguments or a change that can't be made, 2 setup missing or wrong,
         3 a game file couldn't be read, 4 writing failed or a build is already installed,
@@ -122,6 +126,7 @@ static class Cli
                 7 when Word(0) == "text" && Word(1) == "set" => WithUnmoddedGame(options, (game, _) => SetText(game, w[2], w[3], w[4], w[5], w[6])),
                 3 when Word(0) == "text" && Word(1) == "export" => WithGame(options, (game, _) => ExportText(game, w[2], options)),
                 5 when Word(0) == "text" && Word(1) == "import" => WithUnmoddedGame(options, (game, _) => ImportText(game, w[2], w[3], w[4])),
+                5 when Word(0) == "import" && Word(1) == "table" => WithUnmoddedGame(options, (game, settings) => ImportTable(game, settings, w[2], w[3], w[4])),
                 2 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, null, w[1])),
                 3 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, w[1], w[2])),
                 1 when Word(0) == "snapshot" => WithUnmoddedGame(options, (game, settings) => TakeSnapshot(game, settings, options.Required("out"))),
@@ -345,6 +350,24 @@ static class Cli
         Console.WriteLine($"Imported {result.Changed} changed lines into {projectPath} ({result.Unchanged} already matched). " +
                           $"Not in the game: {result.Missing.Count}. English changed since the export: {result.EnglishChanged.Count}.");
         return result.Missing.Count + result.EnglishChanged.Count == 0 ? Ok : Found;
+    }
+
+    static int ImportTable(Game game, Settings settings, string tableId, string csvPath, string projectPath)
+    {
+        var source = TableCatalog.Discover(game).FirstOrDefault(s => s.Id.Equals(tableId, StringComparison.OrdinalIgnoreCase))
+                     ?? throw new ArgumentException($"No table named {tableId}. Run Cardinal list tables.");
+        if (!File.Exists(csvPath))
+            throw new ArgumentException($"No file at {csvPath}.");
+        var project = OpenOrNew(projectPath);
+        var result = TableEditing.ImportCsv(game, settings, project, source, csvPath);
+        project.Save(projectPath);
+        foreach (var missing in result.Missing)
+            Console.WriteLine($"not in the game  {missing}");
+        foreach (var problem in result.Problems)
+            Console.WriteLine($"can't be set     {problem}");
+        Console.WriteLine($"Imported {result.Changed} changed values into {projectPath}. " +
+                          $"Not in the game: {result.Missing.Count}. Can't be set: {result.Problems.Count}.");
+        return result.Missing.Count + result.Problems.Count == 0 ? Ok : Found;
     }
 
     static int SetValue(Game game, Settings settings, string projectPath, string tableId, string row, string field, string value)
