@@ -53,6 +53,33 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ValueRulesChangeEveryMatchingRowButLeaveHandEditsAlone()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string Maces = "Items/MaceWeaponItem";
+        var project = new ModProject { Name = "Rules" };
+        // In 1.0.6 maces 2 and 3 are blunt, with WeaponAttack 25 and 45; maces 1, 4 and 6 slash, with 45, 45 and 55.
+        project.SetValueRule(new ValueRule(Maces, "WeaponAttack", new() { ["WeaponStrikeType"] = "Blunt" }, 1.1, null, null));
+        project.SetValueRule(new ValueRule(Maces, "WeaponAttack", new() { ["WeaponStrikeType"] = "EStrikeType::Slash" }, null, -5, null));
+        project.SetValueRule(new ValueRule(Maces, "WeaponAttack", new() { ["WeaponStrikeType"] = "Pierce" }, 2, null, null));
+        project.SetValueRule(new ValueRule(ActiveSkills, "CoolTime", null, null, null, "3"));
+        project.Set(new ModEdit(Maces, "3", "WeaponAttack", "99", "45"));
+
+        var problem = Assert.Single(ModBuilder.Check(game, fixture.Settings, project));
+        Assert.False(problem.Blocks);
+        Assert.Equal($"rule {Maces} / WeaponAttack, WeaponStrikeType Pierce", problem.Change);
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        Assert.Equal("28", Value(modded, Maces, "2", "WeaponAttack"));
+        Assert.Equal("99", Value(modded, Maces, "3", "WeaponAttack"));
+        Assert.Equal("40", Value(modded, Maces, "1", "WeaponAttack"));
+        Assert.Equal("50", Value(modded, Maces, "6", "WeaponAttack"));
+        Assert.Equal("3", Value(modded, ActiveSkills, "0", "CoolTime"));
+    }
+
+    [Fact]
     public void ANewWeaponCanShowAMeshOfItsOwn()
     {
         var game = fixture.Require();

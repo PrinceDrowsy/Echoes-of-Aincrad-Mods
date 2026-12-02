@@ -70,6 +70,11 @@ public static class ModMerge
                 Add(rows, "rule " + rule.Label, project.Name, Describe(rule.Kind ?? "same kind", rule.Fields, null));
                 merged.SetRule(rule);
             }
+            foreach (var rule in project.ValueRules)
+            {
+                Add(rows, "rule " + rule.Label, project.Name, rule.Change);
+                merged.SetValueRule(rule);
+            }
             foreach (var added in project.AddedNodes)
             {
                 Add(rows, "new step " + added.Label, project.Name, Describe(added.Kind, added.Fields, added.Links));

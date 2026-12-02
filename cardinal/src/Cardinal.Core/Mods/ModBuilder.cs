@@ -27,6 +27,8 @@ public sealed record EditProblem(string Change, string Problem, bool Blocks)
 
     public EditProblem(NodeRule rule, string problem, bool blocks = true) : this($"rule {rule.Label}", problem, blocks) { }
 
+    public EditProblem(ValueRule rule, string problem, bool blocks = true) : this($"rule {rule.Label}", problem, blocks) { }
+
     public override string ToString() => $"{Change}: {Problem}";
 }
 
@@ -183,6 +185,21 @@ public static class ModBuilder
             var asset = Asset(target.File);
             if (asset.Check(target, edit) is { } problem)
                 problems.Add(new EditProblem(edit, problem, true));
+            else
+                plan.Steps.Add(() => asset.Apply(target, edit));
+        }
+
+        // As with step rules, a rule that matches no row still builds, but it's worth a look.
+        var (valued, valueProblems, unvalued) = ValueRules.Expand(game, sources, project);
+        problems.AddRange(valueProblems.Select(p => new EditProblem(p.Rule, p.Problem)));
+        problems.AddRange(unvalued.Select(rule => new EditProblem(rule, "it matches no row in the game as it is now.", false)));
+        foreach (var (rule, edit) in valued)
+        {
+            if (Target(edit.Table, p => problems.Add(new EditProblem(rule, p))) is not { } target)
+                continue;
+            var asset = Asset(target.File);
+            if (asset.Check(target, edit) is { } problem)
+                problems.Add(new EditProblem(rule, $"row {edit.Row}: {problem}"));
             else
                 plan.Steps.Add(() => asset.Apply(target, edit));
         }

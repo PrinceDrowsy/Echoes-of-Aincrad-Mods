@@ -104,6 +104,25 @@ public sealed record NodeRule(string Match, string? Folder, Dictionary<string, s
 }
 
 /// <summary>
+/// A change to Field in every row of Table whose fields have the values in Where: the game's value times Multiply, plus
+/// Add, or Set in its place. A value the game stores as a whole number stays whole, rounded. It changes each row as an
+/// edit would, so it also reaches rows a game update adds, and a row the project edits by hand keeps that edit.
+/// </summary>
+public sealed record ValueRule(string Table, string Field, Dictionary<string, string>? Where, double? Multiply, double? Add,
+    string? Set)
+{
+    /// <summary>The rows and field it changes; one rule per label, as with step rules.</summary>
+    [JsonIgnore]
+    public string Label => $"{Table} / {Field}" + string.Concat((Where ?? []).Select(w => $", {w.Key} {w.Value}"));
+
+    [JsonIgnore]
+    public string Change => Set is not null
+        ? $"set to {Set}"
+        : string.Join(" ", new[] { Multiply is { } m ? $"x{m.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : null,
+            Add is { } a ? (a < 0 ? "- " : "+ ") + Math.Abs(a).ToString(System.Globalization.CultureInfo.InvariantCulture) : null }.OfType<string>());
+}
+
+/// <summary>
 /// A new step in a Flow graph. Node is the id it gets, written like any step's NodeGuid, which links from other steps
 /// use. Links maps each of its outputs to the step it leads to: a step id arrives at that step's In pin, and
 /// "id:Pin" at another one.
@@ -129,12 +148,12 @@ public sealed record ListItem(string Asset, string Field, string Value)
 /// A mod stored as its changes rather than whole game files, so it can be rebuilt on top of a newer game.
 /// The format is documented in the README; keep it stable and bump FormatVersion if it ever has to change.
 /// Format 2 added text edits, format 3 added rows and text, format 4 copied assets, format 5 changed Flow steps,
-/// format 6 added Flow steps, links and step rules, format 7 list items, and format 8 fields on copied assets; older
-/// files load unchanged.
+/// format 6 added Flow steps, links and step rules, format 7 list items, format 8 fields on copied assets, and format 9
+/// value rules; older files load unchanged.
 /// </summary>
 public sealed partial class ModProject
 {
-    public const int CurrentFormat = 8;
+    public const int CurrentFormat = 9;
 
     // The patch number in the built file name, which Unreal uses to rank mods: higher wins when two replace the same file.
     // The merged patch takes the top number, so it wins over every mod it was merged from.
@@ -163,6 +182,7 @@ public sealed partial class ModProject
     public List<NodeChange> NodeChanges { get; set; } = [];
     public List<AddedNode> AddedNodes { get; set; } = [];
     public List<NodeRule> NodeRules { get; set; } = [];
+    public List<ValueRule> ValueRules { get; set; } = [];
     public List<ListItem> AddedListItems { get; set; } = [];
 
     /// <summary>Every change of every kind.</summary>
@@ -175,7 +195,7 @@ public sealed partial class ModProject
 
     /// <summary>Changes made inside the game's own assets.</summary>
     [JsonIgnore]
-    public int AssetChanges => Edits.Count + AddedRows.Count + AddedText.Count + NodeChanges.Count + AddedNodes.Count + NodeRules.Count
+    public int AssetChanges => Edits.Count + AddedRows.Count + AddedText.Count + NodeChanges.Count + AddedNodes.Count + NodeRules.Count + ValueRules.Count
                                + AddedListItems.Count;
 
     public static ModProject Load(string path)
@@ -319,6 +339,15 @@ public sealed partial class ModProject
             NodeRules[NodeRules.IndexOf(old)] = rule;
         else
             NodeRules.Add(rule);
+    }
+
+    /// <summary>Adds the rule, replacing an earlier one for the same rows and field.</summary>
+    public void SetValueRule(ValueRule rule)
+    {
+        if (ValueRules.FirstOrDefault(r => r.Label == rule.Label) is { } old)
+            ValueRules[ValueRules.IndexOf(old)] = rule;
+        else
+            ValueRules.Add(rule);
     }
 
     public ListItem? FindListItem(string asset, string field, string value) =>

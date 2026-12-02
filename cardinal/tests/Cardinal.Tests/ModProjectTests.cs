@@ -58,6 +58,7 @@ public class ModProjectTests
             project.SetRow(new RowAddition("Items/HealItem", "9", "1", new() { ["ID"] = "9" }));
             project.SetAddedText(new AddedText("ST", "K9", new() { ["en"] = "Nine" }));
             project.SetAsset(new AssetCopy("/Game/A/Town_004", "/Game/A/Town_011") { Fields = { ["Name"] = "Eleven" } });
+            project.SetValueRule(new ValueRule("T", "F", new() { ["G"] = "Blunt" }, 1.2, -1, null));
             project.Save(path);
 
             Assert.Contains("剣", File.ReadAllText(path));
@@ -71,6 +72,8 @@ public class ModProjectTests
             var copy = Assert.Single(loaded.AddedAssets);
             Assert.Equal("Town_011", copy.Name);
             Assert.Equal("Eleven", copy.Fields["Name"]);
+            var rule = Assert.Single(loaded.ValueRules);
+            Assert.Equal(("T / F, G Blunt", "x1.2 - 1"), (rule.Label, rule.Change));
         }
         finally
         {
