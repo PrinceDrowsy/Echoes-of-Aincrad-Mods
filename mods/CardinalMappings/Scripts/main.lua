@@ -5,6 +5,8 @@ local mod = Foundation.new("CardinalMappings")
 local folder = debug.getinfo(1, "S").source:gsub("^@", ""):gsub("[^/\\]+$", "")
 local STAMP = folder .. "dumped.txt"
 local EXE = folder .. "../../../../EchoesofAincrad-Win64-Shipping.exe"
+-- steamapps, where Steam keeps the game's manifest, sits nine folders up from this script.
+local MANIFEST = folder .. "../../../../../../../../../appmanifest_2244210.acf"
 -- Classes keep loading for a while after start-up, and a dump taken too early would miss the stragglers.
 local DELAY_MS = 15000
 
@@ -18,9 +20,13 @@ local function readFile(path)
     return text
 end
 
--- The exe's size stands in for the game version. Way cheaper than hashing, though an update
--- that kept the exact same size would slip right past.
+-- Steam's build number changes with every update, even one that only adds paks. Without it, the
+-- exe's size stands in: way cheaper than hashing, though an update that kept the exact size would slip past.
 local function gameStamp()
+    local build = (readFile(MANIFEST) or ""):match('"buildid"%s+"(%d+)"')
+    if build then
+        return "Steam build " .. build
+    end
     local file = io.open(EXE, "rb")
     if not file then
         return nil
