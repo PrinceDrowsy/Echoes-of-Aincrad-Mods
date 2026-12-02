@@ -84,6 +84,8 @@ The Seed is Cardinal's Unreal kit: a small Unreal Engine 5.3 project shaped like
 
 So far The Seed makes textures: it replaces the game's own, such as item icons, and adds new ones, such as an icon for a new item.
 
+In the window, **The Seed** tab does it all: **New project** or **Open project**, **Open the Textures folder**, a list of every image with the texture it becomes (replacing the game's, or new and set up like which one), and **Build mod into a folder** or **Build and install into ~mods**. If Cardinal didn't find Unreal, **Choose Unreal folder** points it there. On the command line:
+
 1. `Cardinal.exe seed new "D:\Mods\My Icons"` makes the project, with a `Textures` folder and a short read-me.
 2. Put each image in `Textures` at the path of the game texture it replaces, named like it. Iron Ingot's icon is `/Game/ROD/DataAssets/Items/Textures/T_Item_M1` (the `ThumbnailTexture` column of **Items/MaterialItem** shows it), so its image goes at `Textures/ROD/DataAssets/Items/Textures/T_Item_M1.png`. PNG, JPG, TGA and BMP work. Use the original's size where you can; a different size is used as it is, with a note, since the game may stretch or crop it.
    For a new texture, put the image next to the game's textures of its kind and number it like them. `Textures/ROD/DataAssets/Items/Textures/Thumbnails/WMA/T_Item_Thumbnail_WMA44.png` becomes a new mace icon with the settings of `T_Item_Thumbnail_WMA1`, the lowest-numbered texture named like it in that folder. Then point the item at it in a Cardinal project: weapons find their icons by ID in tables like **Other/DT_MaceThumbnail** (`ThumbnailTexture`, the small `ThumbnailTexture_S` and the database's `ThumbnailTexture_L`), other items in their own row's `ThumbnailTexture`.
