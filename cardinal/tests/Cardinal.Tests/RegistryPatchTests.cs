@@ -45,6 +45,22 @@ public sealed class RegistryPatchTests(GameFixture fixture) : IDisposable
         Assert.Equal("QST_Free_20061", modded.Load<UObject>(AssetCopier.File(Quests + "QST_Free_20061")).Name);
     }
 
+    // Players only have the Paks folder, the key and Oodle: no mappings.
+    [Fact]
+    public void PatchingNeedsNoMappings()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        ModBuilder.Install(game, fixture.Settings, Copying("NewTown", Towns + "Town_004", Towns + "Town_011"), false);
+        var player = new Settings { PaksFolder = fixture.Settings.PaksFolder, AesKey = fixture.Settings.AesKey, OodleFile = fixture.Settings.OodleFile };
+        Assert.Contains(player.Problems(), p => p.Contains("mappings"));
+        Assert.Empty(player.Problems(mappings: false));
+
+        var result = RegistryPatch.Build(player);
+        Assert.Empty(result.Problems);
+        Assert.Equal(Towns + "Town_011", Assert.Single(result.Added).Package);
+    }
+
     [Fact]
     public void WithNothingToListThePatchRemovesItself()
     {

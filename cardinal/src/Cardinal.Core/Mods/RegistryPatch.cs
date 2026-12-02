@@ -42,8 +42,9 @@ public static class RegistryPatch
             throw new IOException($"{FileName}.pak is in use. Close the game and try again.");
         }
 
-        using var game = Game.Open(settings, true);
-        var lists = game.Provider.Files.Keys
+        // Players only need this one button, so it gets by without mappings.
+        using var provider = Game.Mount(settings, true, mappings: false);
+        var lists = provider.Files.Keys
             .Where(k => k.StartsWith(ListFolder, StringComparison.OrdinalIgnoreCase) && k.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -52,14 +53,14 @@ public static class RegistryPatch
         if (lists.Count == 0)
             return new RegistryPatchResult(added, problems, null);
 
-        var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
+        var registry = AssetRegistry.Read(provider.SaveAsset(AssetRegistry.File));
         foreach (var list in lists)
         {
             var mod = Path.GetFileNameWithoutExtension(list);
             List<AssetCopy>? copies;
             try
             {
-                copies = JsonSerializer.Deserialize<List<AssetCopy>>(game.Provider.SaveAsset(list), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                copies = JsonSerializer.Deserialize<List<AssetCopy>>(provider.SaveAsset(list), new JsonSerializerOptions(JsonSerializerDefaults.Web));
             }
             catch (JsonException e)
             {

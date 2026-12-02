@@ -55,10 +55,13 @@ public sealed partial class Game : IDisposable
         return new Game(provider, source, english, language, culture);
     }
 
-    /// <summary>Mounts the game's containers, and with withMods everything under Paks too, without reading any text.</summary>
-    public static DefaultFileProvider Mount(Settings settings, bool withMods)
+    /// <summary>
+    /// Mounts the game's containers, and with withMods everything under Paks too, without reading any text. Without
+    /// mappings the files can be copied but no table or asset can be read.
+    /// </summary>
+    public static DefaultFileProvider Mount(Settings settings, bool withMods, bool mappings = true)
     {
-        var problems = settings.Problems().ToList();
+        var problems = settings.Problems(mappings).ToList();
         if (problems.Count > 0)
             throw new SetupException(string.Join(Environment.NewLine, problems));
 
@@ -66,7 +69,8 @@ public sealed partial class Game : IDisposable
         var provider = new DefaultFileProvider(settings.PaksFolder!,
             withMods ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly,
             new VersionContainer(EGame.GAME_UE5_3));
-        provider.MappingsContainer = new FileUsmapTypeMappingsProvider(settings.MappingsFile!);
+        if (mappings)
+            provider.MappingsContainer = new FileUsmapTypeMappingsProvider(settings.MappingsFile!);
         provider.Initialize();
         provider.SubmitKey(new FGuid(), new FAesKey(settings.HexKey()));
         provider.PostMount();

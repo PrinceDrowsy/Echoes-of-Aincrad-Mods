@@ -80,8 +80,11 @@ public sealed class Settings
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
     }
 
-    /// <summary>Returns what's missing or wrong, or nothing when the game can be opened.</summary>
-    public IEnumerable<string> Problems()
+    /// <summary>
+    /// Returns what's missing or wrong, or nothing when the game can be opened. Without mappings, only what the
+    /// registry patch needs: it copies files around and never reads a table.
+    /// </summary>
+    public IEnumerable<string> Problems(bool mappings = true)
     {
         if (string.IsNullOrWhiteSpace(PaksFolder) || !Directory.Exists(PaksFolder))
             yield return "The game's Paks folder isn't set or doesn't exist.";
@@ -89,7 +92,7 @@ public sealed class Settings
             yield return "The Paks folder has no .utoc files. It should be EchoesofAincrad\\Content\\Paks.";
         if (!HasValidKey)
             yield return "The AES key is missing or isn't 64 hex digits (an optional 0x in front is fine).";
-        if (string.IsNullOrWhiteSpace(MappingsFile) || !File.Exists(MappingsFile))
+        if (mappings && (string.IsNullOrWhiteSpace(MappingsFile) || !File.Exists(MappingsFile)))
             yield return "The mappings (.usmap) file isn't set or doesn't exist. Install Cardinal Mappings with UE4SS and start the game once, and Cardinal finds it by itself.";
         if (string.IsNullOrWhiteSpace(OodleFile) || !File.Exists(OodleFile))
             yield return "The Oodle library isn't set. Choose one, or download it from the setup screen.";
