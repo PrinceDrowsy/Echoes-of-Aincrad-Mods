@@ -27,10 +27,12 @@ public static class SeedProject
     public const string TexturesFolder = "Textures";
     static readonly string[] Images = [".png", ".jpg", ".jpeg", ".tga", ".bmp"];
 
+    public static bool IsProject(string folder) => File.Exists(Path.Combine(folder, Name + ".uproject"));
+
     public static void Create(string folder)
     {
         var project = Path.Combine(folder, Name + ".uproject");
-        if (File.Exists(project))
+        if (IsProject(folder))
             throw new IOException($"{folder} already has a Seed project.");
         Directory.CreateDirectory(Path.Combine(folder, "Config"));
         Directory.CreateDirectory(Path.Combine(folder, TexturesFolder));
@@ -95,8 +97,8 @@ public static class SeedProject
     public static SeedBuild Build(Game game, Settings settings, string folder, string output)
     {
         var project = Path.Combine(folder, Name + ".uproject");
-        if (!File.Exists(project))
-            throw new EditException($"{folder} isn't a Seed project. Make one with seed new.");
+        if (!IsProject(folder))
+            throw new EditException($"{folder} isn't a Seed project. Make one with seed new, or New project on The Seed tab.");
         var textures = Textures(game, folder);
         if (textures.Count == 0)
             throw new EditException($"There are no images in {Path.Combine(folder, TexturesFolder)} to build.");
@@ -156,14 +158,21 @@ public static class SeedProject
         return new SeedBuild(files, notes);
     }
 
-    static ModProject Mod(string folder) => new() { Name = new DirectoryInfo(folder).Name };
+    /// <summary>The mod a project builds, named after its folder, for checking what's already installed.</summary>
+    public static ModProject Mod(string folder) => new() { Name = new DirectoryInfo(folder).Name };
 
-    static string Editor(Settings settings) =>
+    public const string UnrealMissing = "The Seed needs Unreal Engine 5.3, which is free: in the Epic Games launcher, open Unreal Engine, " +
+                                        "then Library, and add version 5.3. Cardinal finds it by itself once it's installed, or give its folder " +
+                                        "with setup --unreal or Choose Unreal folder on The Seed tab.";
+
+    /// <summary>The command-line editor in the chosen Unreal folder, or null when there isn't one.</summary>
+    public static string? EditorFile(Settings settings) =>
         settings.UnrealFolder is { } engine && Path.Combine(engine, "Engine", "Binaries", "Win64", "UnrealEditor-Cmd.exe") is var editor
         && File.Exists(editor)
             ? editor
-            : throw new SetupException("The Seed needs Unreal Engine 5.3, which is free: in the Epic Games launcher, open Unreal Engine, " +
-                                       "then Library, and add version 5.3. Cardinal finds it by itself once it's installed, or give its folder with setup --unreal.");
+            : null;
+
+    static string Editor(Settings settings) => EditorFile(settings) ?? throw new SetupException(UnrealMissing);
 
     static void Unreal(string editor, string project, params string[] arguments)
     {

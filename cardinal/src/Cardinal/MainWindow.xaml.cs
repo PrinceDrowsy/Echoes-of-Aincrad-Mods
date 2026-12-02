@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,6 +8,7 @@ using System.Windows.Media;
 using Cardinal.Maps;
 using Cardinal.Mods;
 using Cardinal.Scripts;
+using Cardinal.Seed;
 using Cardinal.Tables;
 using Cardinal.Text;
 using Microsoft.Win32;
@@ -46,6 +48,9 @@ public partial class MainWindow : Window
 
     // The last scan of Paks\~mods, shared by the Installed mods tab and the map. Null until somebody asks.
     ModConflicts? installed;
+
+    // Whether The Seed tab has listed its project since the game was opened.
+    bool seedShown;
 
     // The unmodded game's text by culture, read when a language is first shown.
     readonly Dictionary<string, Locres> texts = new(StringComparer.OrdinalIgnoreCase);
@@ -200,8 +205,10 @@ public partial class MainWindow : Window
         LanguageBox.ItemsSource = cultures;
         LanguageBox.SelectedIndex = CultureBox.SelectedIndex;
         choosingLanguage = false;
-        TablesTab.IsEnabled = ScriptsTab.IsEnabled = TextTab.IsEnabled = MapTab.IsEnabled = ModTab.IsEnabled = MergeTab.IsEnabled = InstalledTab.IsEnabled = UpdatesTab.IsEnabled = true;
+        TablesTab.IsEnabled = ScriptsTab.IsEnabled = TextTab.IsEnabled = MapTab.IsEnabled = ModTab.IsEnabled = MergeTab.IsEnabled = InstalledTab.IsEnabled = UpdatesTab.IsEnabled = SeedTab.IsEnabled = true;
         ShowMergeList();
+        ShowUnreal();
+        seedShown = false;
         Status.Text = $"Opened. {opened.Tables.Count} tables, {opened.Scripts.Count} scripts and {opened.Floors.Count} floors found.";
         Tabs.SelectedItem = TablesTab;
 
@@ -215,6 +222,122 @@ public partial class MainWindow : Window
             Status.Text = UpdatesInfo.Text = $"The game has changed since {((SnapshotItem)FromBox.SelectedItem).Name}. Compare them in Game updates to see what changed.";
         else if (saved)
             Status.Text = "Saved a snapshot of this version of the game, so Game updates can show what the next update changes.";
+    }
+
+    void ShowUnreal() =>
+        UnrealInfo.Text = SeedProject.EditorFile(settings) is null ? SeedProject.UnrealMissing : $"Unreal Engine 5.3: {settings.UnrealFolder}";
+
+    // Listing never pops a dialog: a stray image is shown right here, since the tab is the place to fix it.
+    async Task ShowSeed()
+    {
+        SeedGrid.ItemsSource = null;
+        if (game is null || settings.SeedFolder is not { } folder || !SeedProject.IsProject(folder))
+        {
+            SeedInfo.Text = "No Seed project open. Make one with New project, or open one.";
+            return;
+        }
+        var current = game;
+        var (textures, problem) = await Run("Reading the Seed project...", () =>
+        {
+            try
+            {
+                return (SeedProject.Textures(current, folder), (string?)null);
+            }
+            catch (EditException e)
+            {
+                return ([], e.Message);
+            }
+        });
+        SeedGrid.ItemsSource = textures?.Select(t => new SeedRow(Path.GetRelativePath(Path.Combine(folder, SeedProject.TexturesFolder), t.File),
+            t.Package, t.Like is null ? "Replaces the game's" : $"New, set up like {t.Like[(t.Like.LastIndexOf('/') + 1)..]}",
+            $"{t.Width}x{t.Height}")).ToList();
+        Status.Text = SeedInfo.Text = problem ?? $"{folder}: {textures?.Count ?? 0} images. " +
+            (textures is { Count: > 0 } ? "" : "Put images in the Textures folder, then press Refresh.");
+    }
+
+    async void NewSeed(object sender, RoutedEventArgs e)
+    {
+        if (ChooseFolder("Choose an empty folder for the new Seed project") is not { } folder)
+            return;
+        if (SeedProject.IsProject(folder))
+        {
+            Status.Text = $"{folder} already has a Seed project, so it's open now.";
+        }
+        else
+        {
+            SeedProject.Create(folder);
+            Status.Text = $"Made a Seed project in {folder}. Put your images in its Textures folder.";
+        }
+        settings.SeedFolder = folder;
+        settings.Save();
+        await ShowSeed();
+    }
+
+    async void OpenSeed(object sender, RoutedEventArgs e)
+    {
+        if (ChooseFolder("Open a Seed project folder") is not { } folder)
+            return;
+        if (!SeedProject.IsProject(folder))
+        {
+            Status.Text = $"{folder} isn't a Seed project. Choose the folder with EchoesofAincrad.uproject in it, or make one with New project.";
+            return;
+        }
+        settings.SeedFolder = folder;
+        settings.Save();
+        await ShowSeed();
+    }
+
+    void OpenSeedTextures(object sender, RoutedEventArgs e)
+    {
+        if (settings.SeedFolder is not { } folder || !SeedProject.IsProject(folder))
+            return;
+        var textures = Directory.CreateDirectory(Path.Combine(folder, SeedProject.TexturesFolder)).FullName;
+        Process.Start("explorer.exe", textures);
+    }
+
+    async void RefreshSeed(object sender, RoutedEventArgs e) => await ShowSeed();
+
+    async void BuildSeedToFolder(object sender, RoutedEventArgs e)
+    {
+        if (game is null || settings.SeedFolder is not { } folder || !SeedProject.IsProject(folder) || ChooseFolder("Build the mod into") is not { } output)
+            return;
+        var current = game;
+        if (await Run("Building with Unreal, which takes a few minutes...", () => SeedProject.Build(current, settings, folder, output)) is { } build)
+            SeedBuilt(build, $"Built {string.Join(", ", build.Files.Select(Path.GetFileName))} into {output}.");
+    }
+
+    async void InstallSeed(object sender, RoutedEventArgs e)
+    {
+        if (game is null || settings.SeedFolder is not { } folder || !SeedProject.IsProject(folder) || !ReplaceOk(SeedProject.Mod(folder)))
+            return;
+        var current = game;
+        if (await Run("Building with Unreal and installing, which takes a few minutes...", () => SeedProject.Install(current, settings, folder, true)) is not { } build)
+            return;
+        SeedBuilt(build, $"Installed {string.Join(", ", build.Files.Select(Path.GetFileName))}. Start the game to see it.");
+        await InstalledChanged();
+    }
+
+    void SeedBuilt(SeedBuild build, string done)
+    {
+        Status.Text = done;
+        SeedNotes.Text = string.Join(Environment.NewLine, build.Notes);
+        SeedNotes.Visibility = build.Notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void ChooseUnreal(object sender, RoutedEventArgs e)
+    {
+        if (ChooseFolder("Choose Unreal Engine 5.3's folder, usually UE_5.3 in Epic Games") is not { } folder)
+            return;
+        var before = settings.UnrealFolder;
+        settings.UnrealFolder = folder;
+        if (SeedProject.EditorFile(settings) is null)
+        {
+            settings.UnrealFolder = before;
+            Status.Text = $"{folder} has no Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe. Choose the UE_5.3 folder itself.";
+            return;
+        }
+        settings.Save();
+        ShowUnreal();
     }
 
     void ShowSnapshots()
@@ -410,10 +533,18 @@ public partial class MainWindow : Window
         Status.Text = $"{key}: double-click its text to change it, then come back to Scripts to see it in the scene.";
     }
 
-    void TabChanged(object sender, SelectionChangedEventArgs e)
+    async void TabChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (e.OriginalSource == Tabs && Tabs.SelectedItem == ScriptsTab)
+        if (e.OriginalSource != Tabs)
+            return;
+        if (Tabs.SelectedItem == ScriptsTab)
             ShowSteps();
+        // Reading the project loads game textures, so it waits until someone actually opens the tab.
+        else if (Tabs.SelectedItem == SeedTab && !seedShown)
+        {
+            seedShown = true;
+            await ShowSeed();
+        }
     }
 
     void CopyStepId(object sender, RoutedEventArgs e)

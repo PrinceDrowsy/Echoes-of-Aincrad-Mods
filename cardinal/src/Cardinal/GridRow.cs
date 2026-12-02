@@ -77,6 +77,8 @@ sealed record CultureItem(string Code, string Name);
 sealed record SnapshotItem(string Name, string Path);
 
 /// <summary>One change on the Game updates tab, with (new) or (removed) where a side has nothing.</summary>
+sealed record SeedRow(string Image, string Texture, string What, string Size);
+
 sealed record UpdateRow(string In, string Place, string Row, string Field, string Old, string New);
 
 /// <summary>One place in the Used by list. Source is the TableSource or ScriptSource a double-click opens.</summary>

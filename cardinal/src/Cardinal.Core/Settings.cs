@@ -20,6 +20,9 @@ public sealed class Settings
     /// <summary>The mod projects to merge, in order: later ones win where two change the same value.</summary>
     public List<string> MergeProjects { get; set; } = [];
 
+    /// <summary>The Seed project The Seed tab last had open.</summary>
+    public string? SeedFolder { get; set; }
+
     public static string Folder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Cardinal");
 

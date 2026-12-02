@@ -501,6 +501,38 @@
                     </DataGrid>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="The Seed" x:Name="SeedTab" IsEnabled="False">
+                <DockPanel Margin="12">
+                    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,8">
+                        Cardinal's Unreal kit, for what only Unreal's editor can make. So far that's textures. Put an image in the project's
+                        Textures folder at a game texture's path, named like it, to replace that texture; put it next to the game's textures
+                        of its kind, numbered like them, to make a new one, such as an icon for a new item. Cardinal drives Unreal Engine 5.3
+                        for you, so it only has to be installed. A build takes a few minutes.
+                    </TextBlock>
+                    <TextBlock x:Name="UnrealInfo" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button Content="New project..." Padding="8,2" Margin="0,0,4,4" Click="NewSeed" />
+                        <Button Content="Open project..." Padding="8,2" Margin="0,0,4,4" Click="OpenSeed" />
+                        <Button Content="Open the Textures folder" Padding="8,2" Margin="0,0,4,4" Click="OpenSeedTextures" />
+                        <Button Content="Refresh" Padding="8,2" Margin="0,0,16,4" Click="RefreshSeed" />
+                        <Button Content="Build mod into a folder..." Padding="8,2" Margin="0,0,4,4" Click="BuildSeedToFolder" />
+                        <Button Content="Build and install into ~mods" Padding="8,2" Margin="0,0,16,4" Click="InstallSeed" />
+                        <Button Content="Choose Unreal folder..." Padding="8,2" Margin="0,0,4,4" Click="ChooseUnreal" />
+                    </WrapPanel>
+                    <TextBlock x:Name="SeedInfo" DockPanel.Dock="Top" Foreground="Gray" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBox x:Name="SeedNotes" DockPanel.Dock="Bottom" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="140"
+                             VerticalScrollBarVisibility="Auto" Margin="0,8,0,0" Visibility="Collapsed" />
+                    <DataGrid x:Name="SeedGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                              CanUserAddRows="False" CanUserDeleteRows="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Image" Binding="{Binding Image}" Width="*" />
+                            <DataGridTextColumn Header="Texture" Binding="{Binding Texture}" Width="*" />
+                            <DataGridTextColumn Header="What it does" Binding="{Binding What}" Width="280" />
+                            <DataGridTextColumn Header="Game size" Binding="{Binding Size}" Width="90" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>
