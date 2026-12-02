@@ -11,6 +11,9 @@ public sealed class Settings
     public string? MappingsFile { get; set; }
     public string? OodleFile { get; set; }
 
+    /// <summary>The Unreal Engine 5.3 folder, the UE_5.3 the Epic Games launcher installs. Only The Seed needs it.</summary>
+    public string? UnrealFolder { get; set; }
+
     /// <summary>The game language Cardinal shows the game's text in, as a culture code such as en or ja-JP.</summary>
     public string TextLanguage { get; set; } = Text.GameText.English;
 
@@ -29,6 +32,7 @@ public sealed class Settings
         var settings = Read() ?? new Settings();
         settings.PaksFolder ??= FindPaksFolder();
         settings.OodleFile ??= FindOodle();
+        settings.UnrealFolder ??= FindUnreal();
         settings.MappingsFile = NewerMappings(settings.MappingsFile, settings.PaksFolder);
         return settings;
     }
@@ -132,6 +136,20 @@ public sealed class Settings
             }
         }
         return null;
+    }
+
+    /// <summary>Unreal Engine 5.3 as the Epic Games launcher installed it, the engine version the game is built on.</summary>
+    public static string? FindUnreal()
+    {
+        var list = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "Epic", "UnrealEngineLauncher", "LauncherInstalled.dat");
+        if (!File.Exists(list))
+            return null;
+        using var installed = JsonDocument.Parse(File.ReadAllText(list));
+        return installed.RootElement.GetProperty("InstallationList").EnumerateArray()
+            .Where(app => app.GetProperty("AppName").GetString() == "UE_5.3")
+            .Select(app => app.GetProperty("InstallLocation").GetString())
+            .FirstOrDefault(Directory.Exists);
     }
 
     /// <summary>Downloads the Oodle library the same way FModel does, from the OodleUE builds on GitHub.</summary>
