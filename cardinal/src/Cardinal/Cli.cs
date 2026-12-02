@@ -47,6 +47,11 @@ static class Cli
           set PROJECT TABLE ROW FIELD VALUE
                 Checks one change against the game and saves it in the mod project (made if missing).
                 Setting a field back to its original value removes the change.
+          rule PROJECT TABLE FIELD CHANGE [--where FIELD=VALUE[,FIELD=VALUE...]]
+                Changes FIELD in every row of TABLE, or only the rows with those values, with one rule kept in the
+                project: x1.2 multiplies, +5 or -5 adds, -20% scales by a percentage, =3 sets a value, and off
+                removes the rule. It reapplies to the game as it is at each build, so it also reaches rows an
+                update adds. Rows the project edits by hand keep those edits; whole numbers stay whole.
           text get CULTURE KEY
                 Every line with that key in that language: namespace, key, text.
           text set PROJECT CULTURE NAMESPACE KEY TEXT
@@ -96,7 +101,7 @@ static class Cli
 
         --paks, --key, --usmap and --oodle also work on any command, for that run only.
         --with-mods reads the game as installed mods change it (Paks\~mods) instead of unmodded.
-        set, text set, text import, import table, new item, new town, new part, new asset, check, build and merge always work from the unmodded game.
+        set, rule, text set, text import, import table, new item, new town, new part, new asset, check, build and merge always work from the unmodded game.
 
         Exit codes: 0 ok, 1 bad arguments or a change that can't be made, 2 setup missing or wrong,
         3 a game file couldn't be read, 4 writing failed or a build is already installed,
@@ -139,6 +144,7 @@ static class Cli
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
                 5 when Word(0) == "new" && Word(1) == "asset" => WithUnmoddedGame(options, (game, settings) => NewAsset(game, settings, w[2], w[3], w[4])),
                 1 when Word(0) == "patch" => Guarded(() => Patch(options.Apply(Settings.Load()))),
+                5 when Word(0) == "rule" => WithUnmoddedGame(options, (game, settings) => SetRule(game, settings, w[1], w[2], w[3], w[4], options.Value("where"))),
                 6 when Word(0) == "set" => WithUnmoddedGame(options, (game, settings) => SetValue(game, settings, w[1], w[2], w[3], w[4], w[5])),
                 2 when Word(0) == "check" => WithUnmoddedGame(options, (game, settings) => Check(game, settings, w[1])),
                 2 when Word(0) == "build" => WithUnmoddedGame(options, (game, settings) => Build(game, settings, w[1], options)),
@@ -370,6 +376,29 @@ static class Cli
         return result.Missing.Count + result.Problems.Count == 0 ? Ok : Found;
     }
 
+    static int SetRule(Game game, Settings settings, string projectPath, string tableId, string field, string change, string? where)
+    {
+        var sources = TableCatalog.Discover(game).ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
+        var source = sources.GetValueOrDefault(tableId) ?? throw new ArgumentException($"No table named {tableId}. Run Cardinal list tables.");
+        var rows = where?.Split(',').Select(pair => pair.Split('=', 2)).ToDictionary(
+            pair => pair[0].Trim(),
+            pair => pair.Length == 2 ? pair[1].Trim() : throw new ArgumentException("--where takes FIELD=VALUE pairs, separated by commas."));
+        var project = OpenOrNew(projectPath);
+        if (change.Equals("off", StringComparison.OrdinalIgnoreCase))
+        {
+            var label = new ValueRule(source.Id, field, rows, null, null, null).Label;
+            if (!project.RemoveValueRule(label))
+                throw new EditException($"The project has no rule for {label}.");
+            project.Save(projectPath);
+            return Print($"Removed the rule for {label}. {project.Changes} changes in {projectPath}");
+        }
+        var rule = ValueRules.Parse(source.Id, field, rows, change);
+        var count = ValueRules.Check(game, settings, sources, project, rule);
+        project.SetValueRule(rule);
+        project.Save(projectPath);
+        return Print($"{rule.Label}: {rule.Change}, which changes {count} values in the game as it is now. {project.Changes} changes in {projectPath}");
+    }
+
     static int SetValue(Game game, Settings settings, string projectPath, string tableId, string row, string field, string value)
     {
         var source = TableCatalog.Discover(game).FirstOrDefault(s => s.Id.Equals(tableId, StringComparison.OrdinalIgnoreCase))
@@ -575,7 +604,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "out", "only", "project", "from", "id", "name", "description", "category", "kind"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where"];
 
         // Kept as typed: row keys, values and paths are case-sensitive. Command words are compared case-insensitively.
         public List<string> Words { get; } = [];
