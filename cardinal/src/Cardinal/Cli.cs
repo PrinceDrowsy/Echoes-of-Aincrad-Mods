@@ -48,6 +48,10 @@ static class Cli
           set PROJECT TABLE ROW FIELD VALUE
                 Checks one change against the game and saves it in the mod project (made if missing).
                 Setting a field back to its original value removes the change.
+          entry PROJECT TABLE ROW LIST [--from N] [--set FIELD=VALUE[,FIELD=VALUE...]]
+                Adds an entry to the end of LIST in a row, such as a drop: a copy of entry N (the last one
+                without --from) with the --set fields changed, by their paths inside the entry. LIST is the
+                list's path in the row, as in ItemLotParams or RewardParams[1].RewardLotParams.
           rule PROJECT TABLE FIELD CHANGE [--where FIELD=VALUE[,FIELD=VALUE...]]
                 Changes FIELD in every row of TABLE, or only the rows with those values, with one rule kept in the
                 project: x1.2 multiplies, +5 or -5 adds, -20% scales by a percentage, =3 sets a value, and off
@@ -160,6 +164,7 @@ static class Cli
                 3 when Word(0) == "seed" && Word(1) == "new" => Guarded(() => NewSeed(w[2])),
                 3 when Word(0) == "seed" && Word(1) == "build" => WithUnmoddedGame(options, (game, settings) => BuildSeed(game, settings, w[2], options)),
                 1 when Word(0) == "patch" => Guarded(() => Patch(options.Apply(Settings.Load()))),
+                5 when Word(0) == "entry" => WithUnmoddedGame(options, (game, settings) => AddEntry(game, settings, w[1], w[2], w[3], w[4], options.Value("from"), options.Value("set"))),
                 5 when Word(0) == "rule" => WithUnmoddedGame(options, (game, settings) => SetRule(game, settings, w[1], w[2], w[3], w[4], options.Value("where"))),
                 6 when Word(0) == "set" => WithUnmoddedGame(options, (game, settings) => SetValue(game, settings, w[1], w[2], w[3], w[4], w[5])),
                 2 when Word(0) == "clean" => WithUnmoddedGame(options, (game, _) => Clean(game, w[1])),
@@ -397,9 +402,7 @@ static class Cli
     {
         var sources = TableCatalog.Discover(game).ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
         var source = sources.GetValueOrDefault(tableId) ?? throw new ArgumentException($"No table named {tableId}. Run Cardinal list tables.");
-        var rows = where?.Split(',').Select(pair => pair.Split('=', 2)).ToDictionary(
-            pair => pair[0].Trim(),
-            pair => pair.Length == 2 ? pair[1].Trim() : throw new ArgumentException("--where takes FIELD=VALUE pairs, separated by commas."));
+        var rows = where is null ? null : Pairs(where, "--where");
         var project = OpenOrNew(projectPath);
         if (change.Equals("off", StringComparison.OrdinalIgnoreCase))
         {
@@ -414,6 +417,34 @@ static class Cli
         project.SetValueRule(rule);
         project.Save(projectPath);
         return Print($"{rule.Label}: {rule.Change}, which changes {count} values in the game as it is now. {project.Changes} changes in {projectPath}");
+    }
+
+    static Dictionary<string, string> Pairs(string text, string option) =>
+        text.Split(',').Select(pair => pair.Split('=', 2)).ToDictionary(
+            pair => pair[0].Trim(),
+            pair => pair.Length == 2 ? pair[1].Trim() : throw new ArgumentException($"{option} takes FIELD=VALUE pairs, separated by commas."));
+
+    static int AddEntry(Game game, Settings settings, string projectPath, string tableId, string row, string list, string? from, string? set)
+    {
+        var source = TableCatalog.Discover(game).FirstOrDefault(s => s.Id.Equals(tableId, StringComparison.OrdinalIgnoreCase))
+                     ?? throw new ArgumentException($"No table named {tableId}. Run Cardinal list tables.");
+        var target = source.Target ?? throw new EditException($"{source.Id} is read-only.");
+        var table = source.Load(game);
+        var index = table.Rows.ToList().FindIndex(r => r.Key == row);
+        if (index < 0)
+            throw new EditException($"{source.Id} has no row {row}. Entries go into rows the game has.");
+        if (table.Field(index, list) is not Newtonsoft.Json.Linq.JArray entries)
+            throw new EditException($"{list} isn't a list in {source.Id} / {row}.");
+        var copied = from is null ? entries.Count - 1
+            : int.TryParse(from, out var parsed) ? parsed : throw new ArgumentException("--from needs the number of the entry to copy, from 0.");
+        var entry = new ListEntry(source.Id, row, list, copied, set is null ? [] : Pairs(set, "--set"));
+        if (EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), target.File).Check(target, entry) is { } problem)
+            throw new EditException(problem);
+
+        var project = OpenOrNew(projectPath);
+        project.SetListEntry(entry);
+        project.Save(projectPath);
+        return Print($"{entry.Label}. {project.Changes} changes in {projectPath}");
     }
 
     static int SetValue(Game game, Settings settings, string projectPath, string tableId, string row, string field, string value)
@@ -650,7 +681,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];
