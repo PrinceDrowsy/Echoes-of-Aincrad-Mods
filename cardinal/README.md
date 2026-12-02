@@ -123,6 +123,7 @@ Cardinal.exe rule PROJECT.json TABLE FIELD CHANGE [--where FIELD=VALUE[,FIELD=VA
 Cardinal.exe new item PROJECT.json --from ROW --name TEXT --description TEXT [--id ID] [--category TABLE] [--own-mesh]
 Cardinal.exe build PROJECT.json --out DIR
 Cardinal.exe build PROJECT.json --install [--force]
+Cardinal.exe clean PROJECT.json
 Cardinal.exe check PROJECT.json
 Cardinal.exe merge A.json B.json [C.json...] --out DIR
 Cardinal.exe merge A.json B.json [C.json...] --install [--force] [--remove-single-builds]
@@ -147,6 +148,7 @@ Cardinal.exe help
 - `import table` reads a table's CSV from `export tables` back into the project after you've edited it in a spreadsheet, the same round trip for values: every value that differs from the game becomes a change, as `set` would make it, and numbers a spreadsheet rewrites, like `5.0` for `5`, count as unchanged. Exports show the unmodded game, so a value left as exported never undoes a change the project already has. Text columns are left out; text changes go through `text set` or `text import`. It lists rows and columns the game doesn't have and values that can't be set, and exits with 5 when there are any. In the window it's **Import from CSV...** in the Tables tab. Keep the file as comma-separated CSV: a spreadsheet set to a language that writes semicolons needs the comma chosen when saving.
 - `build` checks every change first and builds nothing if any is wrong. `--install` builds straight into `Paks\~mods` and refuses to replace an earlier build of the same mod unless you add `--force`.
 - `check` re-checks every change against the current game. Each problem line starts with `can't build` or `changed` (the original value is different now; the change still applies).
+- `clean` removes changes that set a value or a line of text to what the unmodded game already has, as a game update or an import can leave behind, and lists each one, like xEdit's cleaning. Such a change does nothing in game, but it still puts its game file in the mod, where it can clash with other mods that change that file. In the window it's the **Clean** button in the Mod tab.
 - `merge` prints every value and line of text more than one project sets and which wins, then builds `CardinalMerged_9999_P`. `--remove-single-builds` deletes the merged projects' own builds from `~mods`.
 - `conflicts` prints a `mod` line per installed mod and a `conflict` line per game file, tab-separated, with what the game loads.
 - `diagnostics` prints the same report as the window's **Copy diagnostic info**.
