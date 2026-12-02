@@ -648,7 +648,8 @@ public sealed class EditableAsset
                 break;
             case EnumPropertyData enumeration:
                 var value = EnumValue(enumeration.EnumType?.ToString(), text, property);
-                if (commit) enumeration.Value = Name(value);
+                // A byte-backed enum is written as its index in the mappings, which name values without the type.
+                if (commit) enumeration.Value = Name(enumeration.InnerType?.ToString() == "ByteProperty" ? value[(value.IndexOf("::") + 2)..] : value);
                 break;
             case BytePropertyData { ByteType: BytePropertyType.FName } byteEnum:
                 var byteValue = EnumValue(byteEnum.EnumType?.ToString(), text, property);

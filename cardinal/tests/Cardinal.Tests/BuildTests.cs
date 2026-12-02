@@ -200,6 +200,8 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         const string item = "ItemLotParams[0].Item.ItemId", weight = "RewardParams[0].RewardLotParams[1].Weight";
         var project = new ModProject { Name = "Lists" };
         project.Set(new ModEdit(chests, "TB_Forest1_1_04_2", item, "52"));
+        // Byte-backed enums are written by index, so this one only round-trips when its name matches the mappings'.
+        project.Set(new ModEdit(chests, "TB_Forest1_1_04_2", "ItemLotParams[0].Item.Category", "ItemCategory_Mace"));
         project.Set(new ModEdit(rewards, "E012001_01", weight, "7"));
         Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
         var past = new ModProject { Name = "Past" };
@@ -209,6 +211,7 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         ModBuilder.Install(game, fixture.Settings, project, false);
         using var modded = Game.Open(fixture.Settings, true);
         Assert.Equal("52", GameTests.Value(modded, chests, "TB_Forest1_1_04_2", item));
+        Assert.Equal("EItemCategory::ItemCategory_Mace", GameTests.Value(modded, chests, "TB_Forest1_1_04_2", "ItemLotParams[0].Item.Category"));
         Assert.Equal("7", GameTests.Value(modded, rewards, "E012001_01", weight));
         Assert.Equal(GameTests.Value(game, rewards, "E012001_01", "RewardParams[0].RewardLotParams[0].Weight"),
             GameTests.Value(modded, rewards, "E012001_01", "RewardParams[0].RewardLotParams[0].Weight"));
