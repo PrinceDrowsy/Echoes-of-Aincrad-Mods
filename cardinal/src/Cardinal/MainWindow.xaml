@@ -100,6 +100,8 @@
                         <DockPanel DockPanel.Dock="Top" Margin="4">
                             <Button DockPanel.Dock="Right" Content="Export all tables..." Margin="4,0,0,0" Padding="8,2" Click="ExportAllTables" />
                             <Button DockPanel.Dock="Right" Content="Export this table..." Margin="4,0,0,0" Padding="8,2" Click="ExportTable" />
+                            <Button DockPanel.Dock="Right" Content="Import from CSV..." Margin="4,0,0,0" Padding="8,2" Click="ImportTable"
+                                    ToolTip="Reads this table's CSV back after you edit it in a spreadsheet: every value that differs from the game becomes a change in your mod. Export the table first to get the layout." />
                             <Button x:Name="NewItemButton" DockPanel.Dock="Right" Content="New item from this row..." Margin="4,0,0,0" Padding="8,2"
                                     Click="NewItemClicked" Visibility="Collapsed"
                                     ToolTip="Adds a new item to your mod that starts as a copy of the selected one, with its own ID, name and description." />

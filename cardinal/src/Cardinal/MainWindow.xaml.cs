@@ -965,6 +965,29 @@ public partial class MainWindow : Window
         MessageBox.Show(this, report, "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
+    async void ImportTable(object sender, RoutedEventArgs e)
+    {
+        if (game is null || source is null)
+            return;
+        var dialog = new OpenFileDialog { Filter = "CSV|*.csv", FileName = source.Name + ".csv" };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        var (current, importing, kind) = (game, project, source);
+        if (await Run("Importing...", () => TableEditing.ImportCsv(current, settings, importing, kind, dialog.FileName)) is not { } result)
+            return;
+        MarkDirty();
+        ShowTable();
+        var report = $"Imported {result.Changed} changed values into {kind.Name}.";
+        if (result.Missing.Count > 0)
+            report += $"{Environment.NewLine}{Environment.NewLine}Not in the game, so skipped ({result.Missing.Count}):{Environment.NewLine}" +
+                      string.Join(Environment.NewLine, result.Missing.Take(20)) + (result.Missing.Count > 20 ? Environment.NewLine + "..." : "");
+        if (result.Problems.Count > 0)
+            report += $"{Environment.NewLine}{Environment.NewLine}These values can't be set, so they were left out ({result.Problems.Count}):{Environment.NewLine}" +
+                      string.Join(Environment.NewLine, result.Problems.Take(20)) + (result.Problems.Count > 20 ? Environment.NewLine + "..." : "");
+        Status.Text = report.Split(Environment.NewLine)[0];
+        MessageBox.Show(this, report, "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     string? ChooseFolder(string title)
     {
         var dialog = new OpenFolderDialog { Title = title };
