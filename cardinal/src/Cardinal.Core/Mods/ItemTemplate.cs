@@ -32,9 +32,22 @@ public static partial class ItemTemplate
     // One row each, and each drops as its own field pickup that's used on the spot, so a copy never reaches a chest.
     static readonly string[] Pickups = ["HealItem", "ColItem", "SphereItem", "SkillPointItem"];
 
-    /// <summary>The first ID after every ID the kind already has, counting the project's own new items.</summary>
-    public static int NextId(Table kind, ModProject project, string kindId) =>
-        kind.Rows.Select(r => Id(r.Key)).Concat(project.AddedRows.Where(r => r.Table == kindId).Select(r => Id(r.Key))).DefaultIfEmpty(0).Max() + 1;
+    /// <summary>
+    /// The first ID after every ID the kind already has, counting the project's own new items. For weapons and shields it
+    /// also skips IDs the game has set aside for DLC, whose model assets are in the registry even when the DLC isn't.
+    /// </summary>
+    public static int NextId(Game game, TableSource kind, ModProject project)
+    {
+        var table = kind.Load(game);
+        var id = table.Rows.Select(r => Id(r.Key)).Concat(project.AddedRows.Where(r => r.Table == kind.Id).Select(r => Id(r.Key))).DefaultIfEmpty(0).Max() + 1;
+        if (table.Rows.FirstOrDefault() is { } row && HasModel(game, kind, row))
+        {
+            var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
+            while (registry.Named(PartsName(kind, id)) is not null)
+                id++;
+        }
+        return id;
+    }
 
     static int Id(string key) => int.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0;
 
@@ -56,7 +69,7 @@ public static partial class ItemTemplate
                    ?? throw new EditException($"{kind.Id} has no item {item.From} to copy.");
         var key = item.Id.ToString(CultureInfo.InvariantCulture);
         if (table.Rows.Any(r => r.Key == key))
-            throw new EditException($"{kind.Id} already has an item with ID {key}. The next free ID is {NextId(table, project, kind.Id)}.");
+            throw new EditException($"{kind.Id} already has an item with ID {key}. The next free ID is {NextId(game, kind, project)}.");
         if (project.FindRow(kind.Id, key) is not null)
             throw new EditException($"This project already adds an item with ID {key} to {kind.Id}.");
 
@@ -137,7 +150,9 @@ public static partial class ItemTemplate
 
     const string PartsFolder = "/Game/ROD/DataAssets/AvatarParts/Equipment/";
 
-    static string PartsPackage(TableSource kind, int id) => $"{PartsFolder}{Stem(kind)}/AvatarParts_{Stem(kind)}_{id:00000}";
+    static string PartsName(TableSource kind, int id) => $"AvatarParts_{Stem(kind)}_{id:00000}";
+
+    static string PartsPackage(TableSource kind, int id) => $"{PartsFolder}{Stem(kind)}/{PartsName(kind, id)}";
 
     /// <summary>Whether the item finds its model through an asset of its own, as weapons and shields do, so a copy can have its own mesh.</summary>
     public static bool HasModel(Game game, TableSource kind, TableRow from) =>

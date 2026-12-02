@@ -45,6 +45,19 @@ public sealed class AssetRegistry
     public bool Contains(string package) => assetIndex.ContainsKey(package);
 
     /// <summary>
+    /// The package of the asset named name, such as AvatarParts_Mace_00038, in any folder, or null. The game finds a
+    /// primary asset by its name, and the registry lists content that isn't installed, such as DLC the player doesn't own.
+    /// </summary>
+    public string? Named(string name)
+    {
+        var (plain, number) = Split(name);
+        if (!nameIndex.TryGetValue(plain, out var index))
+            return null;
+        var wanted = new Name((uint)index, number);
+        return assetIndex.FirstOrDefault(p => assets[p.Value].AssetName == wanted).Key;
+    }
+
+    /// <summary>
     /// Adds an asset entry for package (such as /Game/ROD/DataAssets/Town/Town_011) copied from an existing one, so it
     /// keeps that asset's class, tags and chunk, with its own name as its PrimaryAssetName.
     /// </summary>
@@ -54,6 +67,9 @@ public sealed class AssetRegistry
             throw new EditException($"The game has no asset {from} to copy.");
         if (Contains(package))
             throw new EditException($"The game already has an asset {package}.");
+        var name = package[(package.LastIndexOf('/') + 1)..];
+        if (Named(name) is { } other)
+            throw new EditException($"The game already has an asset named {name}, {other}, which it would load instead.");
         var source = assets[index];
         // Every map this game ships has numberless keys: the top bit of the handle, then the pair count and first pair.
         if (source.TagMap >> 63 == 0)
@@ -61,7 +77,7 @@ public sealed class AssetRegistry
         var count = (int)((source.TagMap >> 32) & 0xFFFF);
         var begin = (int)(uint)source.TagMap;
 
-        var assetName = Add(package[(package.LastIndexOf('/') + 1)..]);
+        var assetName = Add(name);
         var pairs = numberlessPairs.GetRange(begin, count).Select(pair =>
         {
             if (names[(int)pair.Key] != "PrimaryAssetName")

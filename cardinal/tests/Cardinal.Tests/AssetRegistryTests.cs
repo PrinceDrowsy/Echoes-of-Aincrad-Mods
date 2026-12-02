@@ -78,6 +78,18 @@ public class AssetRegistryTests(GameFixture fixture)
         var registry = AssetRegistry.Read(GameFile());
         Assert.Throws<EditException>(() => registry.AddCopy("/Game/Nowhere/Nothing", NewTown));
         Assert.Throws<EditException>(() => registry.AddCopy(Town, "/Game/ROD/DataAssets/Town/Town_001"));
+        // The game looks a primary asset up by name, so one in another folder takes the name too.
+        Assert.Throws<EditException>(() => registry.AddCopy(Town, "/Game/ROD/Elsewhere/Town_001"));
+    }
+
+    [Fact]
+    public void FindsAnAssetByNameInAnyFolder()
+    {
+        var registry = AssetRegistry.Read(GameFile());
+        Assert.Equal(Town, registry.Named("Town_004"));
+        Assert.Equal("/Game/ROD/DataAssets/Quests/Free/Free_Sub/QST_Free_20001", registry.Named("QST_Free_20001"));
+        Assert.Null(registry.Named("Town_011"));
+        Assert.Null(registry.Named("QST_Free_20061"));
     }
 
     [Fact]

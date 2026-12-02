@@ -31,7 +31,7 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         project.Set(new ModEdit(HealItems, "1", "MaxStack", "500", "999"));
         TextEditing.Set(project, GameText.Load(game, GameText.English), GameText.English, Game.TextNamespace, "ItemName_Heal_1", "Test Gift");
         var sources = TableCatalog.Discover(game);
-        var id = ItemTemplate.NextId(sources.Single(s => s.Id == UseItems).Load(game), project, UseItems);
+        var id = ItemTemplate.NextId(game, sources.Single(s => s.Id == UseItems), project);
         ItemTemplate.Add(game, fixture.Settings, project, sources,
             new NewItem(UseItems, "1", id, "Test Item", "A test.") { Translations = { ["ja-JP"] = ("テスト", "テストです。") } });
         Assert.Throws<EditException>(() => ItemTemplate.Add(game, fixture.Settings, project, sources, new NewItem(HealItems, "1", 2, "Pickup", "A pickup.")));
@@ -87,7 +87,11 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         const string Maces = "Items/MaceWeaponItem", Parts = "/Game/ROD/DataAssets/AvatarParts/Equipment/Mace/AvatarParts_Mace_";
         var sources = TableCatalog.Discover(game);
         var project = new ModProject { Name = "Mace" };
-        ItemTemplate.Add(game, fixture.Settings, project, sources, new NewItem(Maces, "2", 38, "Test Mace", "A test.") { OwnMesh = true });
+        // Mace 38 is a DLC mace: its model asset is in the registry even without the DLC, and the game would load that one.
+        Assert.Throws<EditException>(() => ItemTemplate.Add(game, fixture.Settings, new ModProject(), sources, new NewItem(Maces, "2", 38, "Test Mace", "A test.")));
+        var id = ItemTemplate.NextId(game, sources.Single(s => s.Id == Maces), project);
+        Assert.True(id > 38);
+        ItemTemplate.Add(game, fixture.Settings, project, sources, new NewItem(Maces, "2", id, "Test Mace", "A test.") { OwnMesh = true });
         Assert.Throws<EditException>(() => ItemTemplate.Add(game, fixture.Settings, new ModProject(), sources,
             new NewItem(Maces, "2", 1000, "Test Mace", "A test.") { OwnMesh = true }));
         Assert.Throws<EditException>(() => ItemTemplate.Add(game, fixture.Settings, new ModProject(), sources,
@@ -97,15 +101,15 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.Empty(RegistryPatch.Build(fixture.Settings).Problems);
 
         using var modded = Game.Open(fixture.Settings, true);
-        var copy = modded.Load<UObject>(AssetCopier.File(Parts + "00038"));
-        Assert.Equal("/Game/ROD/ITM/Weapons/Hero/004_Maces/WH004038/SK_ITM_WH004038.SK_ITM_WH004038",
+        var copy = modded.Load<UObject>(AssetCopier.File($"{Parts}{id:00000}"));
+        Assert.Equal($"/Game/ROD/ITM/Weapons/Hero/004_Maces/WH004{id:000}/SK_ITM_WH004{id:000}.SK_ITM_WH004{id:000}",
             copy.GetOrDefault<FSoftObjectPath>("MainWeaponMesh").AssetPathName.Text);
         Assert.Equal(game.Load<UObject>(AssetCopier.File(Parts + "00002")).Properties.Select(p => p.Name.Text), copy.Properties.Select(p => p.Name.Text));
         // Equipping a weapon with no upgrade row crashes the game.
         string Attack(Game from, string row) => Table.Cell(TableCatalog.Discover(from).Single(t => t.Id == "Items/MaceWeaponEnhancement")
             .Load(from).Rows.Single(r => r.Key == row).Fields["BaseWeaponATK"]!);
         Assert.Contains(", ", Attack(game, "2"));
-        Assert.Equal(Attack(game, "2"), Attack(modded, "38"));
+        Assert.Equal(Attack(game, "2"), Attack(modded, id.ToString()));
     }
 
     [Fact]

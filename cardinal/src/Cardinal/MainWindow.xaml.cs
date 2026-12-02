@@ -658,7 +658,7 @@ public partial class MainWindow : Window
         }
         var from = table.Rows[selected.Index];
         var copying = from.Text.GetValueOrDefault("ItemKey", $"item {from.Key}");
-        var dialog = new NewItemWindow(source.Name, copying, ItemTemplate.NextId(table, project, source.Id), ItemTemplate.HasModel(game, source, from)) { Owner = this };
+        var dialog = new NewItemWindow(source.Name, copying, ItemTemplate.NextId(game, source, project), ItemTemplate.HasModel(game, source, from)) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
 

@@ -480,7 +480,7 @@ static class Cli
         var project = OpenOrNew(projectPath);
         var id = options.Value("id") is { } text
             ? int.TryParse(text, out var parsed) ? parsed : throw new ArgumentException("--id needs a whole number.")
-            : ItemTemplate.NextId(kind.Load(game), project, kind.Id);
+            : ItemTemplate.NextId(game, kind, project);
         var item = new NewItem(kind.Id, from, id, options.Required("name"), options.Required("description")) { OwnMesh = options.Has("own-mesh") };
         var notes = ItemTemplate.Add(game, settings, project, sources, item);
         project.Save(projectPath);

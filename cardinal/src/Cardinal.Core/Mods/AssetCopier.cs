@@ -25,6 +25,8 @@ public static partial class AssetCopier
         // Only assets the registry lists can be copied, since the registry patch copies the source's entry too.
         if (!registry.Contains(copy.From))
             return $"{copy.From} isn't in the game's asset registry, so a copy of it couldn't be found by the game.";
+        if (registry.Named(copy.Name) is { } other)
+            return $"the game already has an asset named {copy.Name}, {other}, which it would load instead.";
         return copy.Fields.Count > 0
             ? EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), File(copy.From)).Check(copy)
             : null;
