@@ -78,6 +78,8 @@ public static partial class ItemTemplate
 
         var rows = new List<RowAddition> { row };
         rows.AddRange(Pictures(game, sources, project, kind, from, key));
+        if (Enhancement(game, sources, kind, from, key) is { } enhancement)
+            rows.Add(enhancement);
         var parts = Parts(game, kind, from, item);
         if (parts is null && item.OwnMesh)
             throw new EditException($"A mesh of its own only works for weapons and shields so far, not {kind.Id}.");
@@ -97,7 +99,7 @@ public static partial class ItemTemplate
             $"It starts as a copy of {source}, so it has that item's icon, rarity, prices and effects until you change them. A new icon needs The Seed, Cardinal's Unreal kit, which isn't out yet.",
         };
         if (rows.Count > 1)
-            notes.Add($"It also copies {source}'s pictures in {string.Join(", ", rows.Skip(1).Select(r => r.Table).Distinct())}, which are looked up by ID.");
+            notes.Add($"It also copies {source}'s rows in {string.Join(", ", rows.Skip(1).Select(r => r.Table).Distinct())}, which the game looks up by ID.");
         if (parts is not null)
             notes.Add(item.OwnMesh
                 ? $"Its model is {parts.Fields.Single().Value}, for your mod to ship. Without it the item has no model to show."
@@ -172,6 +174,13 @@ public static partial class ItemTemplate
     static Regex MeshNumber(int id) => new($@"(?<=[A-Z]{{2}}\d{{3}}){id:000}(?=[/.]|$)");
 
     // Weapons and gear find their menu pictures by ID in tables like DT_OneHandedSwordThumbnail, so the copy gets rows there too.
+    // A weapon's attack at each upgrade level is a row keyed by its ID. Without one, equipping the weapon crashes the game.
+    static RowAddition? Enhancement(Game game, IReadOnlyList<TableSource> sources, TableSource kind, TableRow from, string id) =>
+        sources.FirstOrDefault(s => s.Group == kind.Group && s.Target is not null && s.Name == kind.Name[..^"Item".Length] + "Enhancement") is { } table
+        && table.Load(game).Rows.Any(r => r.Key == from.Key)
+            ? new RowAddition(table.Id, id, from.Key, [])
+            : null;
+
     static IEnumerable<RowAddition> Pictures(Game game, IReadOnlyList<TableSource> sources, ModProject project, TableSource kind, TableRow from, string id)
     {
         var stem = Stem(kind);

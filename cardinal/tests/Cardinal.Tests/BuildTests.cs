@@ -101,6 +101,11 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.Equal("/Game/ROD/ITM/Weapons/Hero/004_Maces/WH004038/SK_ITM_WH004038.SK_ITM_WH004038",
             copy.GetOrDefault<FSoftObjectPath>("MainWeaponMesh").AssetPathName.Text);
         Assert.Equal(game.Load<UObject>(AssetCopier.File(Parts + "00002")).Properties.Select(p => p.Name.Text), copy.Properties.Select(p => p.Name.Text));
+        // Equipping a weapon with no upgrade row crashes the game.
+        string Attack(Game from, string row) => Table.Cell(TableCatalog.Discover(from).Single(t => t.Id == "Items/MaceWeaponEnhancement")
+            .Load(from).Rows.Single(r => r.Key == row).Fields["BaseWeaponATK"]!);
+        Assert.Contains(", ", Attack(game, "2"));
+        Assert.Equal(Attack(game, "2"), Attack(modded, "38"));
     }
 
     [Fact]
