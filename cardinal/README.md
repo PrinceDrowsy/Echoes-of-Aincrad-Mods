@@ -2,7 +2,7 @@
 
 A modding tool for Echoes of Aincrad, in the spirit of Skyrim's Creation Kit. Version 0.5 reads the game, builds data and text mods from your changes, adds new items, and merges mods that change the same files.
 
-- **Tables:** browse the game's items, recipes, enemies, skills, quests and every other data table, with English text next to each text key. Search, and export to CSV or JSON.
+- **Tables:** browse the game's items, recipes, enemies, skills, quests and every other data table, with English text next to each text key. Search, export to CSV or JSON, and import a CSV you've edited in a spreadsheet back as changes.
 - **Used by:** right-click a row or value to see everything in the game that refers to it: the shops, drops, recipes, quests and scripts that hand out or ask for an item, or every row and script step with a text key, a character's ID or an asset path. Double-click one to go there.
 - **Game updates:** after the game updates, see every table value and line of text it changed, in every language, before your mods break. Cardinal saves a snapshot of each version of the game the first time it opens it, so there's always one to compare with.
 - **Text:** read and change the game's text in all of its languages, next to the English, and export a language to CSV for translating and import it back.
@@ -116,6 +116,7 @@ Cardinal.exe text get CULTURE KEY
 Cardinal.exe text set PROJECT.json CULTURE NAMESPACE KEY TEXT
 Cardinal.exe text export CULTURE --out FILE.csv [--project PROJECT.json]
 Cardinal.exe text import CULTURE FILE.csv PROJECT.json
+Cardinal.exe import table TABLE FILE.csv PROJECT.json
 Cardinal.exe set PROJECT.json TABLE ROW FIELD VALUE
 Cardinal.exe new item PROJECT.json --from ROW --name TEXT --description TEXT [--id ID] [--category TABLE] [--own-mesh]
 Cardinal.exe build PROJECT.json --out DIR
@@ -140,6 +141,7 @@ Cardinal.exe help
 - `snapshot` saves every table value and line of text of the unmodded game, with its Steam build, in about ten seconds. `changes` compares two snapshots, or one with the game as it is now, and prints each difference: `Table` or `Text`, the table or language, the row or namespace, the field or key, and the old and new value, or `added` or `removed`, tab-separated, with line breaks in text written as `\n`. It exits with 5 when anything changed. The window keeps its own snapshots in `%APPDATA%\Cardinal\snapshots`, one per Steam build, saved the first time it opens each version; the **Game updates** tab compares any two of them, with a search and an export to CSV, and those files work with `changes` too. A copy of the game that doesn't come from Steam can't tell its versions apart, so it only gets snapshots taken by hand.
 - `text get` prints every line with that key in that language: namespace, key and text, tab-separated. `text set` changes one line in the project, like `set` does for values. Output is UTF-8.
 - `text export` and `text import` are the translating round trip described in [Changing text](#changing-text). `text import` exits with 5 when it skipped or flagged any line.
+- `import table` reads a table's CSV from `export tables` back into the project after you've edited it in a spreadsheet, the same round trip for values: every value that differs from the game becomes a change, as `set` would make it, and numbers a spreadsheet rewrites, like `5.0` for `5`, count as unchanged. Exports show the unmodded game, so a value left as exported never undoes a change the project already has. Text columns are left out; text changes go through `text set` or `text import`. It lists rows and columns the game doesn't have and values that can't be set, and exits with 5 when there are any. In the window it's **Import from CSV...** in the Tables tab. Keep the file as comma-separated CSV: a spreadsheet set to a language that writes semicolons needs the comma chosen when saving.
 - `build` checks every change first and builds nothing if any is wrong. `--install` builds straight into `Paks\~mods` and refuses to replace an earlier build of the same mod unless you add `--force`.
 - `check` re-checks every change against the current game. Each problem line starts with `can't build` or `changed` (the original value is different now; the change still applies).
 - `merge` prints every value and line of text more than one project sets and which wins, then builds `CardinalMerged_9999_P`. `--remove-single-builds` deletes the merged projects' own builds from `~mods`.
