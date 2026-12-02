@@ -41,7 +41,7 @@ public static class TownTemplate
             || project.AddedRows.Any(r => r.Table == Table && Number(r.Fields.GetValueOrDefault("ID")) == town.Id))
             throw new EditException($"Town ID {id} is already taken. The next free one is {NextId(towns, project):000}.");
 
-        // The row's Name only picks the warp list's text key, so it's the English name without spaces or punctuation.
+        // The row's Name only picks the warp list's text key, so it's the English name squished: no spaces, no punctuation.
         var english = town.Name.Trim();
         var name = new string(english.Where(char.IsAsciiLetterOrDigit).ToArray());
         if (name.Length == 0)

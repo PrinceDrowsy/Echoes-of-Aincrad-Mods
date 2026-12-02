@@ -38,7 +38,7 @@ public sealed record AssetOwners(string Asset, IReadOnlyList<Container> Holders,
 }
 
 /// <summary>
-/// Which installed mods replace the same game files, and which copy the game would load. Uses Unreal's rule,
+/// Which installed mods fight over the same game files, and whose copy the game would load. Uses Unreal's rule,
 /// which CUE4Parse follows: a name ending in _N_P ranks by N, and a plain _P ranks the same as the game's own _0_P patch.
 /// </summary>
 public sealed class ModConflicts

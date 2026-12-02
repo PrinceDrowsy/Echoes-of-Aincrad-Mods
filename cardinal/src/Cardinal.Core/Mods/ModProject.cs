@@ -164,7 +164,7 @@ public sealed partial class ModProject
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         WriteIndented = true,
-        // Text edits in Japanese or Russian stay readable in the file instead of becoming \u escapes.
+        // Japanese or Russian text stays readable in the file instead of turning into a wall of \u escapes.
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
@@ -218,7 +218,7 @@ public sealed partial class ModProject
         return project;
     }
 
-    // An older file saved again takes the current format, so an older Cardinal refuses it instead of dropping what it can't read.
+    // An older file saved again takes the current format, so an older Cardinal refuses it instead of silently dropping what it can't read.
     public void Save(string path)
     {
         FormatVersion = CurrentFormat;
@@ -369,7 +369,7 @@ public sealed partial class ModProject
     /// <summary>
     /// The name the built files get: BaseName(), then the priority and _P.
     /// Unreal ranks patch containers by that number, and a plain Name_P ties with the game's own patch
-    /// (pakchunk0-WindowsClient_0_P), so which copy of an asset loads would be left to chance.
+    /// (pakchunk0-WindowsClient_0_P), so which copy of an asset loads would be a coin flip. Not in my load order.
     /// </summary>
     public string FileName() => $"{BaseName()}_{Priority}_P";
 

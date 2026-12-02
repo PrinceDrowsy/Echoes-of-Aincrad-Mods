@@ -13,7 +13,7 @@ public sealed record NewPart(string Kind, int From, int Id, bool OwnMesh);
 /// <summary>
 /// The "new part" template. A creator option is a row in the kind's parts table and its thumbnail table, both holding
 /// the ID, and a mesh named after the ID (SK_CHR_PUP030 for pupil 30) that's listed in the kind's mesh list. The game
-/// finds the mesh by the number in its name among the listed meshes, so the list's order doesn't matter.
+/// finds the mesh by the number in its name among the listed meshes, so the list's order doesn't matter one bit.
 /// </summary>
 public static class PartTemplate
 {
@@ -38,8 +38,8 @@ public static class PartTemplate
         ?? throw new EditException($"{name} isn't a part kind. Part kinds: {string.Join(", ", Kinds.Select(k => k.Name))}.");
 
     /// <summary>
-    /// The first ID after every one the kind's parts use, skipping numbers the game already has a mesh for, since the
-    /// game ships meshes for parts it doesn't offer.
+    /// The first ID after every one the kind's parts use, skipping numbers the game already has a mesh for: it ships
+    /// meshes for parts it never offers, tucked away in the files.
     /// </summary>
     public static int NextId(Game game, Table parts, ModProject project, PartKind kind)
     {

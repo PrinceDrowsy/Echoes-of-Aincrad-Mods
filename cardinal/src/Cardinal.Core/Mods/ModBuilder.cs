@@ -38,13 +38,13 @@ public static class ModBuilder
     /// <summary>
     /// Applies every change to freshly extracted, unmodded files and packs them as project.FileName() in output:
     /// value changes and copied assets into a .utoc and .ucas container, text and the list of copies into the .pak
-    /// beside it. A text-only mod is just the .pak. Every change is checked first, so a project with a bad one builds nothing.
+    /// beside it. A text-only mod is just the .pak. Every change is checked first, so one bad change and nothing gets built at all.
     /// </summary>
     public static IReadOnlyList<string> Build(Game game, Settings settings, ModProject project, string output)
     {
         if (project.Changes == 0)
             throw new EditException("The project has no changes to build.");
-        // retoc and repak run from Cardinal's own folder, so a relative output would land there.
+        // retoc and repak run from Cardinal's own folder, so a relative output would wander off and land there.
         output = Path.GetFullPath(output);
 
         var (plan, problems) = Plan(game, settings, project);
@@ -53,7 +53,7 @@ public static class ModBuilder
         if (problems.Any(p => p.Blocks))
             throw new EditException(string.Join(Environment.NewLine, problems.Where(p => p.Blocks)));
 
-        // An earlier build here could leave a container that this build, with no value changes, wouldn't replace.
+        // A previous build can leave a container behind that this one, with no value changes, would never replace. Stale files are sneaky.
         Directory.CreateDirectory(output);
         foreach (var ext in Extensions)
             File.Delete(Path.Combine(output, project.FileName() + ext));
@@ -130,7 +130,7 @@ public static class ModBuilder
     /// <summary>The game assets a project changes, and the steps that change them, in the order they run.</summary>
     sealed record AssetPlan(List<EditableAsset> Assets, List<Action> Steps);
 
-    // Added rows go in before value edits, so a new row is always a copy of the game's own row, whatever else the mod changes.
+    // Added rows go in before value edits, so a new row always copies the game's own row, never one the mod already poked at.
     static (AssetPlan Plan, List<EditProblem> Problems) Plan(Game game, Settings settings, ModProject project)
     {
         var problems = new List<EditProblem>();
@@ -147,7 +147,7 @@ public static class ModBuilder
 
         var sources = TableCatalog.Discover(game).ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
         var mappings = new Usmap(settings.MappingsFile!);
-        // Paths load case-insensitively, so two spellings of one file must share one copy, or one would overwrite the other.
+        // Paths load case-insensitively, so two spellings of one file have to share one copy, or they'd quietly overwrite each other.
         var assets = new Dictionary<string, EditableAsset>(StringComparer.OrdinalIgnoreCase);
         EditableAsset Asset(string file)
         {
@@ -189,7 +189,7 @@ public static class ModBuilder
                 plan.Steps.Add(() => asset.Apply(target, edit));
         }
 
-        // As with step rules, a rule that matches no row still builds, but it's worth a look.
+        // Same as step rules: a rule that matches no row still builds, but it deserves a raised eyebrow.
         var (valued, valueProblems, unvalued) = ValueRules.Expand(game, sources, project);
         problems.AddRange(valueProblems.Select(p => new EditProblem(p.Rule, p.Problem)));
         problems.AddRange(unvalued.Select(rule => new EditProblem(rule, "it matches no row in the game as it is now.", false)));
@@ -242,7 +242,7 @@ public static class ModBuilder
                 plan.Steps.Add(() => asset.Apply(change));
         }
 
-        // A rule that matches nothing still builds, since a game update can retire steps, but it's worth a look.
+        // A rule that matches nothing still builds, since a game update can retire steps, but it deserves a second look.
         var (ruled, ruleProblems, unmatched) = NodeRules.Expand(game, project);
         problems.AddRange(ruleProblems.Select(p => new EditProblem(p.Rule, p.Problem)));
         problems.AddRange(unmatched.Select(rule => new EditProblem(rule, "it matches no step in the game as it is now.", false)));
@@ -285,7 +285,7 @@ public static class ModBuilder
 
     /// <summary>
     /// Each touched language's whole text file from the unmodded game, with the project's edits applied when apply is set
-    /// and nothing is wrong. A mod replaces a language's file whole, so it carries every line, not only the changed ones.
+    /// and nothing is wrong. A mod replaces a language's file whole, so it carries every single line, not only the changed ones.
     /// </summary>
     static (Dictionary<string, Locres> Files, List<EditProblem> Problems) PlanText(Game game, ModProject project, bool apply)
     {
@@ -369,7 +369,7 @@ public static class ModBuilder
         var stage = EditableAsset.WorkFolder();
         try
         {
-            // Built aside first, so a failed build leaves the earlier install in place.
+            // Build off to the side first, so a failed build can't take the working install down with it.
             var built = build(stage);
             foreach (var file in earlier)
                 File.Delete(file);

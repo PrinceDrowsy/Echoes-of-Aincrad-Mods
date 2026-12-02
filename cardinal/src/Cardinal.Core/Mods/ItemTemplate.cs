@@ -19,9 +19,9 @@ public sealed record NewItem(string Kind, string From, int Id, string Name, stri
 }
 
 /// <summary>
-/// The "new item" template. An item is a row in one of the item asset's maps, keyed by its ID, with text keys for its
-/// name and description. The new row copies an existing item, so it keeps that item's icon, model, rarity and prices
-/// until they're changed, and the text goes in as new keys of the game's main string table.
+/// The "new item" template. An item is just a row in one of the item asset's maps, keyed by its ID, with text keys for
+/// its name and description. The new row is a copy of an existing item, so it borrows that item's icon, model, rarity and
+/// prices until they're changed, and its text moves into the game's main string table as new keys.
 /// </summary>
 public static partial class ItemTemplate
 {
@@ -29,12 +29,12 @@ public static partial class ItemTemplate
     public static IReadOnlyList<TableSource> Kinds(IEnumerable<TableSource> sources) =>
         sources.Where(s => s.Group == "Items" && s.Target?.Map is not null && s.Name.EndsWith("Item") && !Pickups.Contains(s.Name)).ToList();
 
-    // One row each, and each drops as its own field pickup that's used on the spot, so a copy never reaches a chest.
+    // One row each, and each is a field pickup used on the spot, so a copy would never make it into a chest. No point.
     static readonly string[] Pickups = ["HealItem", "ColItem", "SphereItem", "SkillPointItem"];
 
     /// <summary>
     /// The first ID after every ID the kind already has, counting the project's own new items. For weapons and shields it
-    /// also skips IDs the game has set aside for DLC, whose model assets are in the registry even when the DLC isn't.
+    /// also skips IDs the game keeps for DLC, whose model assets sit in the registry even when the DLC doesn't.
     /// </summary>
     public static int NextId(Game game, TableSource kind, ModProject project)
     {
@@ -123,7 +123,7 @@ public static partial class ItemTemplate
         return notes;
     }
 
-    // The game's own keys end in the item's ID, as in ItemName_Heal_1, so the new key swaps in the new ID.
+    // The game's own keys end in the item's ID, as in ItemName_Heal_1, so the new key just swaps in the new one.
     static string TextKey(JObject fields, string field, int id)
     {
         var key = fields[field]?.ToString();
@@ -158,9 +158,9 @@ public static partial class ItemTemplate
     public static bool HasModel(Game game, TableSource kind, TableRow from) =>
         game.Provider.Files.ContainsKey(AssetCopier.File(PartsPackage(kind, Id(from.Fields["ID"]?.ToString() ?? ""))));
 
-    // Weapons and shields find their model through an asset named by item ID, such as AvatarParts_Mace_00002 for mace 2,
-    // so the new item needs its own copy. Meshes are numbered by ID too, as in SK_ITM_WH004002, so a mesh of its own takes
-    // the same name with the new ID.
+    // Weapons and shields find their model through an asset named by item ID, like AvatarParts_Mace_00002 for mace 2,
+    // so the new item needs a copy of its own. Meshes are numbered by ID too (SK_ITM_WH004002), so a mesh of its own just
+    // takes the same name with the new ID. Tidy!
     static AssetCopy? Parts(Game game, TableSource kind, TableRow from, NewItem item)
     {
         if (!HasModel(game, kind, from))
@@ -188,14 +188,15 @@ public static partial class ItemTemplate
     // The last three digits of a mesh's number, as in the 002 of WH004002, in both its folder and its name.
     static Regex MeshNumber(int id) => new($@"(?<=[A-Z]{{2}}\d{{3}}){id:000}(?=[/.]|$)");
 
-    // Weapons and gear find their menu pictures by ID in tables like DT_OneHandedSwordThumbnail, so the copy gets rows there too.
-    // A weapon's attack at each upgrade level is a row keyed by its ID. Without one, equipping the weapon crashes the game.
+    // Every weapon needs an upgrade row under its ID, its attack at each level. Forget it and the game crashes the instant
+    // you equip it: EXCEPTION_ACCESS_VIOLATION reading 0x18, no log, no goodbye (；´Д｀)
     static RowAddition? Enhancement(Game game, IReadOnlyList<TableSource> sources, TableSource kind, TableRow from, string id) =>
         sources.FirstOrDefault(s => s.Group == kind.Group && s.Target is not null && s.Name == kind.Name[..^"Item".Length] + "Enhancement") is { } table
         && table.Load(game).Rows.Any(r => r.Key == from.Key)
             ? new RowAddition(table.Id, id, from.Key, [])
             : null;
 
+    // Weapons and gear look up their menu pictures by ID in tables like DT_OneHandedSwordThumbnail, so the copy gets rows there too.
     static IEnumerable<RowAddition> Pictures(Game game, IReadOnlyList<TableSource> sources, ModProject project, TableSource kind, TableRow from, string id)
     {
         var stem = Stem(kind);

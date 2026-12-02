@@ -7,9 +7,9 @@ public sealed record RegistryPatchResult(IReadOnlyList<AssetCopy> Added, IReadOn
 
 /// <summary>
 /// The game only finds primary assets (towns, quests) through AssetRegistry.bin, and a mod can only replace that file
-/// whole, so two mods shipping their own would hide each other's assets. Instead each mod built with copied assets
-/// carries a small list of them, and this patch puts every installed mod's list into one registry, starting from the
-/// one the game would otherwise load so other people's registry mods keep working too.
+/// whole, so two mods shipping their own would hide each other's assets. So instead, each mod built with copied assets
+/// carries a small list of them, and this patch pours every installed mod's list into one registry, starting from the
+/// one the game would otherwise load, so other people's registry mods keep working too. Sharing is caring ( ´ ▽ ` )
 /// </summary>
 public static class RegistryPatch
 {
@@ -27,7 +27,7 @@ public static class RegistryPatch
 
     /// <summary>
     /// Rebuilds the patch in ~mods from the mods installed now, after removing the old one. With no copies installed it
-    /// leaves no patch at all, so running it after uninstalling the last content mod cleans up after itself.
+    /// leaves no patch at all, so running it after uninstalling the last content mod tidies up after itself.
     /// </summary>
     public static RegistryPatchResult Build(Settings settings)
     {

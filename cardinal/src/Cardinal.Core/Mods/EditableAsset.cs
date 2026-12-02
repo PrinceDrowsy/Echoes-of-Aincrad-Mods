@@ -10,8 +10,8 @@ using UAssetAPI.Unversioned;
 namespace Cardinal.Mods;
 
 /// <summary>
-/// A game asset loaded with UAssetAPI so its values can be changed and written back.
-/// CUE4Parse reads everything for browsing; this side only exists for the files a mod edits.
+/// A game asset loaded with UAssetAPI, so its values can be changed and written back.
+/// CUE4Parse does all the reading for browsing; this side only wakes up for the files a mod actually edits.
 /// </summary>
 public sealed class EditableAsset
 {
@@ -29,7 +29,7 @@ public sealed class EditableAsset
         Problem = problem;
     }
 
-    /// <summary>Extracts the unmodded asset with retoc and parses it. A file UAssetAPI can't decode comes back read-only, not as an error.</summary>
+    /// <summary>Extracts the unmodded asset with retoc and parses it. A file UAssetAPI can't decode comes back read-only instead of blowing up.</summary>
     public static EditableAsset Load(Settings settings, Usmap mappings, string file)
     {
         var work = WorkFolder();
@@ -37,8 +37,8 @@ public sealed class EditableAsset
         {
             var path = Retoc.Extract(settings, file, work);
             var asset = new UAsset(path, EngineVersion.VER_UE5_3, mappings);
-            // The mappings only describe native classes. UAssetAPI reads a Blueprint's fields from the Blueprint's own
-            // package when it sits beside the asset, as conversation steps need.
+            // The mappings only know native classes. For a Blueprint's fields, UAssetAPI peeks at the Blueprint's own
+            // package when it sits beside the asset, and conversation steps can't live without that.
             var blueprints = asset.Exports.OfType<RawExport>().Select(e => BlueprintPackage(asset, e)).OfType<string>().Distinct().ToList();
             if (blueprints.Count > 0)
             {
@@ -46,7 +46,7 @@ public sealed class EditableAsset
                     Retoc.Extract(settings, Game.ContentRoot + package["/Game/".Length..] + ".uasset", work);
                 asset = new UAsset(path, EngineVersion.VER_UE5_3, mappings);
             }
-            // An export UAssetAPI can't decode is written back byte for byte, so it only blocks changes made inside it.
+            // An export UAssetAPI can't decode goes back byte for byte, untouched, so it only blocks changes made inside it.
             // Change checks its own step instead.
             var raw = asset.Exports.OfType<RawExport>().FirstOrDefault();
             return new EditableAsset(file, asset, raw is null
@@ -136,7 +136,7 @@ public sealed class EditableAsset
 
     public void Apply(EditTarget target, RowAddition row) => Add(target, row, true);
 
-    // The new row is a deep copy of From with its own key, so every field the game leaves at its default stays that way too.
+    // A deep copy of From wearing its own key, so every field the game leaves at its default stays that way too.
     void Add(EditTarget target, RowAddition row, bool commit)
     {
         if (Problem is not null)
@@ -216,7 +216,7 @@ public sealed class EditableAsset
 
     public void Apply(ListItem item) => Add(item, true);
 
-    // The new item is a copy of the list's last one with the value set, so it's stored exactly like the game's own.
+    // I copy the list's last item and set the value, so the new one is stored exactly like the game's own. No guessing at layouts.
     void Add(ListItem item, bool commit)
     {
         if (Problem is not null)
@@ -262,7 +262,7 @@ public sealed class EditableAsset
 
     public void Apply(NodeChange change) => Change(change, true);
 
-    // The step stays the same export, so the graph's map of steps and every connection into it still find it.
+    // Same export, new outfit: the graph's map of steps and every connection into it still find it.
     void Change(NodeChange change, bool commit)
     {
         var guid = UnrealGuid(change.Node);
@@ -336,8 +336,8 @@ public sealed class EditableAsset
 
     readonly HashSet<Guid> reserved = [];
 
-    // A new export inside the graph, shaped like the game's own steps: the graph is its outer, the graph's map of steps
-    // points to it, and the graph lists it among the exports to create before the graph itself is read.
+    // A brand-new export inside the graph, dressed like the game's own steps: the graph is its outer, the graph's map of
+    // steps points to it, and the graph lists it among the exports to create before the graph itself is read.
     void Add(AddedNode added, bool commit)
     {
         var (graphIndex, graph) = Graph();
@@ -413,7 +413,7 @@ public sealed class EditableAsset
         return Lineage(schema).SelectMany(s => s.Properties.Values).ToDictionary(p => p.Name);
     }
 
-    // Fields already on the step are only changed on commit; new ones are fresh objects, so setting them is harmless.
+    // Fields already on the step only change on commit; new ones are fresh objects, so setting them early can't hurt anyone.
     void SetFields(List<PropertyData> data, string kind, Dictionary<string, UsmapProperty> fields, Dictionary<string, string> values, bool commit)
     {
         foreach (var (name, text) in values)
@@ -494,7 +494,7 @@ public sealed class EditableAsset
         }
     }
 
-    // Any link in the graph, as the pattern for new ones: every graph has at least its start step's.
+    // Any link in the graph will do as the pattern for new ones, and every graph has at least its start step's.
     MapPropertyData Template() =>
         asset.Exports.OfType<NormalExport>().Select(e => Connections(e.Data)).FirstOrDefault(m => m is { Value.Count: > 0 })
         ?? throw new EditException($"{Path.GetFileName(File)} has no links to copy the layout of.");
@@ -663,7 +663,7 @@ public sealed class EditableAsset
         return FName.FromString(asset, text);
     }
 
-    // Enum values are stored as EType::Value. Typing just the value part is fine, and the mappings list the allowed values.
+    // Enum values are stored as EType::Value, but nobody wants to type that. The value part alone is fine; the mappings list the allowed ones.
     string EnumValue(string? enumType, string text, PropertyData property)
     {
         if (string.IsNullOrWhiteSpace(enumType) || enumType == "None")
@@ -678,8 +678,8 @@ public sealed class EditableAsset
         return value;
     }
 
-    // An asset path as tables show it, /Game/Folder/Name.Name, or without the .Name. The game stores the package and the
-    // asset's name apart.
+    // An asset path as tables show it, /Game/Folder/Name.Name, or without the .Name. The game keeps the package and the
+    // asset's name apart, so they get split here.
     static (string Package, string Name) AssetPath(string text, PropertyData property)
     {
         if (!text.StartsWith("/Game/") || text.EndsWith('/'))

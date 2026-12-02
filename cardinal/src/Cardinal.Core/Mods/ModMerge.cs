@@ -1,8 +1,8 @@
 namespace Cardinal.Mods;
 
 /// <summary>
-/// Two or more merged mods setting the same value or line of text differently, or adding the same row or changing the same
-/// Flow step. The last one listed wins.
+/// Two or more merged mods wanting the same value or line of text differently, or adding the same row or changing the
+/// same Flow step. The last one listed wins.
 /// </summary>
 public sealed record MergeClash(string Change, IReadOnlyList<(string Mod, string Value)> Values)
 {
@@ -13,8 +13,8 @@ public sealed record MergeClash(string Change, IReadOnlyList<(string Mod, string
 }
 
 /// <summary>
-/// Combines several mod projects into one merged patch, so mods that change the same game files all take effect
-/// instead of one file replacing the others. That matters most for text: every text mod replaces a whole language.
+/// Combines several mod projects into one merged patch, so mods that change the same game files all get their way
+/// instead of one file replacing the others. Text needs it most: every text mod replaces a whole language.
 /// </summary>
 public static class ModMerge
 {
@@ -48,7 +48,7 @@ public static class ModMerge
                 Add(text, "text " + edit.Label, project.Name, edit.Value);
                 merged.SetText(edit);
             }
-            // Two mods adding the same row would each expect it to be theirs, so that's always a clash, even with equal values.
+            // Two mods adding the same row each think it's theirs, so that's always a clash, even with equal values.
             foreach (var row in project.AddedRows)
             {
                 Add(rows, "new row " + row.Label, project.Name, $"copy of {row.From}" + string.Concat(row.Fields.Select(f => $", {f.Key} {f.Value}")));
@@ -59,7 +59,7 @@ public static class ModMerge
                 Add(rows, "new asset " + copy.Label, project.Name, $"copy of {copy.From}" + string.Concat(copy.Fields.Select(f => $", {f.Key} {f.Value}")));
                 merged.SetAsset(copy);
             }
-            // Like a new row, a step changed by two mods is the one each expects, so that's always a clash.
+            // Same story for a step changed by two mods: each expects its own version, so that's always a clash.
             foreach (var change in project.NodeChanges)
             {
                 Add(rows, "step " + change.Label, project.Name, Describe(change.Kind ?? "same kind", change.Fields, change.Links));
@@ -80,7 +80,7 @@ public static class ModMerge
                 Add(rows, "new step " + added.Label, project.Name, Describe(added.Kind, added.Fields, added.Links));
                 merged.SetAddedNode(added);
             }
-            // Items from different mods all go in, and the same item from two mods goes in once, so lists never clash.
+            // Items from different mods all go in, and the same item from two mods goes in once, so lists never clash. Everyone wins (^▽^)
             foreach (var item in project.AddedListItems)
                 merged.SetListItem(item);
             foreach (var added in project.AddedText)

@@ -5,7 +5,7 @@ using UAssetAPI.Unversioned;
 
 namespace Cardinal.Mods;
 
-/// <summary>Writes an AssetCopy: the unmodded source asset under its new package path and name, with its exports renamed to match.</summary>
+/// <summary>Writes an AssetCopy: the unmodded source asset, reborn under its new package path and name, exports renamed to match.</summary>
 public static partial class AssetCopier
 {
     /// <summary>The asset's file inside the game, such as EchoesofAincrad/Content/ROD/DataAssets/Town/Town_011.uasset.</summary>
@@ -22,7 +22,7 @@ public static partial class AssetCopier
             return $"the game has no asset {copy.From} to copy.";
         if (game.Provider.Files.ContainsKey(File(copy.Package)))
             return $"the game already has an asset {copy.Package}.";
-        // Only assets the registry lists can be copied, since the registry patch copies the source's entry too.
+        // No registry entry, no copy: the registry patch clones the source's entry, so there has to be one to clone.
         if (!registry.Contains(copy.From))
             return $"{copy.From} isn't in the game's asset registry, so a copy of it couldn't be found by the game.";
         if (registry.Named(copy.Name) is { } other)
@@ -50,8 +50,8 @@ public static partial class AssetCopier
                 if (renamed is not null)
                     asset.SetNameReference(i, new FString(renamed));
             }
-            // A name ending in _123 is stored as its plain part plus a number, so the export of QST_Free_20001 is
-            // QST_Free numbered 20002, and renaming the name map alone would leave it pointing at the old number.
+            // Sneaky FName business: a name ending in _123 is stored as its plain part plus a number, so QST_Free_20001's
+            // export is QST_Free numbered 20002. Rename only the name map and the export still points at the old number (・_・;)
             var (oldPlain, oldNumber) = AssetRegistry.Split(oldName);
             var (newPlain, newNumber) = AssetRegistry.Split(copy.Name);
             foreach (var export in asset.Exports.Where(e => e.ObjectName.Value.Value == oldPlain && e.ObjectName.Number == (int)oldNumber))

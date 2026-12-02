@@ -5,9 +5,9 @@ using Newtonsoft.Json.Linq;
 namespace Cardinal.Mods;
 
 /// <summary>
-/// Finds changes that set a value or a line of text to what the unmodded game already has, as an update or an import
-/// can leave behind, and strips them, as xEdit's cleaning does. They change nothing in game, but each still puts its
-/// game file in the mod, where it can clash with other mods.
+/// Finds changes that set a value or a line of text to what the unmodded game already has, the leftovers an update or an
+/// import can leave, and sweeps them out, as xEdit's cleaning does. They change nothing in game, but each still drags its
+/// game file into the mod, where it can clash with other mods.
 /// </summary>
 public static class ModClean
 {

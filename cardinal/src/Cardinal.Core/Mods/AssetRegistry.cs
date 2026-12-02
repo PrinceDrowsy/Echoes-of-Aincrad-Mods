@@ -3,9 +3,9 @@ using System.Text;
 namespace Cardinal.Mods;
 
 /// <summary>
-/// The game's AssetRegistry.bin, the index a cooked game finds its primary assets (towns, worlds, quests) in, since it
-/// never scans its folders. Only the layout this game ships is read: version 17 with the text-first tag store. The parts
-/// an addition touches are read into lists and the rest is kept as stored, so an unchanged file writes back byte for byte.
+/// The game's AssetRegistry.bin. A cooked game never scans its folders, so this little index is the only way it finds
+/// primary assets (towns, worlds, quests). I only read the layout this game ships: version 17, text-first tag store. The
+/// parts an addition touches go into lists and the rest stays exactly as stored, so an unchanged file writes back byte for byte.
 /// </summary>
 public sealed class AssetRegistry
 {
@@ -45,8 +45,8 @@ public sealed class AssetRegistry
     public bool Contains(string package) => assetIndex.ContainsKey(package);
 
     /// <summary>
-    /// The package of the asset named name, such as AvatarParts_Mace_00038, in any folder, or null. The game finds a
-    /// primary asset by its name, and the registry lists content that isn't installed, such as DLC the player doesn't own.
+    /// Finds an asset by name, such as AvatarParts_Mace_00038, in any folder, or null. The game only ever asks what a primary
+    /// asset is called, and the registry quietly lists DLC the player doesn't own, so that name is taken either way ( ˘ω˘ )
     /// </summary>
     public string? Named(string name)
     {
@@ -58,8 +58,8 @@ public sealed class AssetRegistry
     }
 
     /// <summary>
-    /// Adds an asset entry for package (such as /Game/ROD/DataAssets/Town/Town_011) copied from an existing one, so it
-    /// keeps that asset's class, tags and chunk, with its own name as its PrimaryAssetName.
+    /// Adds an entry for package (such as /Game/ROD/DataAssets/Town/Town_011), cloned from an existing one: it keeps that
+    /// asset's class, tags and chunk, and only takes its own name as its PrimaryAssetName.
     /// </summary>
     public void AddCopy(string from, string package)
     {
@@ -71,7 +71,7 @@ public sealed class AssetRegistry
         if (Named(name) is { } other)
             throw new EditException($"The game already has an asset named {name}, {other}, which it would load instead.");
         var source = assets[index];
-        // Every map this game ships has numberless keys: the top bit of the handle, then the pair count and first pair.
+        // Every map this game ships has numberless keys, so the handle packs it all: the top bit, then the pair count and first pair.
         if (source.TagMap >> 63 == 0)
             throw new EditException($"{from} keeps its tags in a way Cardinal can't copy yet.");
         var count = (int)((source.TagMap >> 32) & 0xFFFF);
@@ -84,7 +84,7 @@ public sealed class AssetRegistry
                 return pair;
             if ((pair.Value & 7) is not (NumberlessNameValue or NameValue))
                 throw new EditException($"{from}'s PrimaryAssetName isn't stored as a name.");
-            // A name with a number, such as QST_Free_20061, can only be stored as a full name.
+            // A numbered name like QST_Free_20061 won't fit the numberless list, so it goes in as a full name.
             if (assetName.Number == 0)
             {
                 numberlessNames.Add(assetName.Index);
@@ -105,8 +105,8 @@ public sealed class AssetRegistry
         });
     }
 
-    // The engine splits a trailing _123 off into the name's number, stored plus one, so QST_Free_20061 is QST_Free
-    // with number 20062, while Town_011 stays whole because of its leading zero.
+    // The engine snips a trailing _123 off into the name's number, stored plus one (of course it is), so QST_Free_20061
+    // is QST_Free with number 20062. Town_011 stays whole: its leading zero saves it.
     Name Add(string text)
     {
         var (plain, number) = Split(text);
@@ -131,7 +131,7 @@ public sealed class AssetRegistry
         return (text[..^(digits + 1)], (uint)value + 1);
     }
 
-    // The engine's FNameHash: CityHash64 of the name with only ASCII lower-cased, as single bytes or UTF-16 like the name.
+    // The engine's FNameHash, to the bit: CityHash64 of the name with only ASCII lower-cased, as single bytes or UTF-16 like the name.
     internal static ulong NameHash(string text)
     {
         var lower = string.Create(text.Length, text, (span, s) =>
@@ -232,7 +232,7 @@ public sealed class AssetRegistry
             r.assetIndex.TryAdd(r.Text(package), r.assets.Count);
             r.assets.Add(new Asset(path, classPackage, className, package, asset, tags, data[(int)start..(int)reader.BaseStream.Position]));
         }
-        // The dependency section and package data: both empty in this game's file, and nothing an addition needs.
+        // The dependency section and package data: both empty in this game's file, and an addition doesn't care about either.
         r.tail = data[(int)reader.BaseStream.Position..];
         return r;
     }
