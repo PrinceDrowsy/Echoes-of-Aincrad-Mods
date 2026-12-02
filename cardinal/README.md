@@ -1,6 +1,6 @@
 # Cardinal - The Cardinal System
 
-A modding tool for Echoes of Aincrad, in the spirit of Skyrim's Creation Kit. Version 0.5 reads the game, builds data and text mods from your changes, adds new items, and merges mods that change the same files.
+A modding tool for Echoes of Aincrad, in the spirit of Skyrim's Creation Kit. It reads the game, builds data and text mods from your changes, adds new items, towns and creator parts, makes textures with The Seed, and merges mods that change the same files.
 
 - **Tables:** browse the game's items, recipes, enemies, skills, quests and every other data table, with English text next to each text key. Search, export to CSV or JSON, and import a CSV you've edited in a spreadsheet back as changes.
 - **Used by:** right-click a row or value to see everything in the game that refers to it: the shops, drops, recipes, quests and scripts that hand out or ask for an item, or every row and script step with a text key, a character's ID or an asset path. Double-click one to go there.
@@ -203,7 +203,7 @@ The export shows the table's rows and columns as CSV and JSON, so the row key an
 
 ## Mod projects
 
-A project is a small JSON file holding only the changes. Field names are stable within a `formatVersion`; this is version 9. Version 2 added `textEdits`, version 3 `addedRows` and `addedText`, version 4 `addedAssets`, version 5 `nodeChanges`, version 6 `addedNodes`, links and `nodeRules`, version 7 `addedListItems`, version 8 `fields` on `addedAssets`, and version 9 `valueRules`. Older files open unchanged, and are saved as version 8.
+A project is a small JSON file holding only the changes. Field names are stable within a `formatVersion`; this is version 9. Version 2 added `textEdits`, version 3 `addedRows` and `addedText`, version 4 `addedAssets`, version 5 `nodeChanges`, version 6 `addedNodes`, links and `nodeRules`, version 7 `addedListItems`, version 8 `fields` on `addedAssets`, and version 9 `valueRules`. Older files open unchanged, and are saved as version 9.
 
 ```json
 { "formatVersion": 9, "name": "FasterRecovery", "version": "1.0.0", "author": "", "description": "", "priority": 1000,
