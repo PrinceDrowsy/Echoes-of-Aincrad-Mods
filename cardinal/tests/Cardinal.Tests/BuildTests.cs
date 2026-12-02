@@ -167,7 +167,7 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
-    public void AListCanOnlyBeEmptied()
+    public void AWholeListCanOnlyBeEmptied()
     {
         var game = fixture.Require();
         fixture.ClearMods();
@@ -189,6 +189,29 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         ModBuilder.Install(game, fixture.Settings, project, false);
         using var modded = Game.Open(fixture.Settings, true);
         Assert.Empty(Pages(modded));
+    }
+
+    [Fact]
+    public void FieldsInsideListEntriesCanBeEdited()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string chests = "Other/DT_ItemLotTable", rewards = "Other/DT_RewardLotTable";
+        const string item = "ItemLotParams[0].Item.ItemId", weight = "RewardParams[0].RewardLotParams[1].Weight";
+        var project = new ModProject { Name = "Lists" };
+        project.Set(new ModEdit(chests, "TB_Forest1_1_04_2", item, "52"));
+        project.Set(new ModEdit(rewards, "E012001_01", weight, "7"));
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        var past = new ModProject { Name = "Past" };
+        past.Set(new ModEdit(chests, "TB_Forest1_1_04_2", "ItemLotParams[9].Item.ItemId", "52"));
+        Assert.True(Assert.Single(ModBuilder.Check(game, fixture.Settings, past)).Blocks);
+
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        using var modded = Game.Open(fixture.Settings, true);
+        Assert.Equal("52", GameTests.Value(modded, chests, "TB_Forest1_1_04_2", item));
+        Assert.Equal("7", GameTests.Value(modded, rewards, "E012001_01", weight));
+        Assert.Equal(GameTests.Value(game, rewards, "E012001_01", "RewardParams[0].RewardLotParams[0].Weight"),
+            GameTests.Value(modded, rewards, "E012001_01", "RewardParams[0].RewardLotParams[0].Weight"));
     }
 
     [Fact]

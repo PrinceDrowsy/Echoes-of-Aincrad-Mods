@@ -103,21 +103,40 @@ public sealed class EditableAsset
         SetField(RowFields(target, edit.Row), edit.Field, edit.Value, commit);
     }
 
-    void SetField(List<PropertyData> fields, string field, string value, bool commit)
+    void SetField(List<PropertyData> fields, string field, string value, bool commit) =>
+        SetValue(Find(fields, field), value, commit);
+
+    // A path walks groups of fields by name and lists by index, as in RewardParams[1].RewardLotParams[0].Weight: the same
+    // paths Used by and Game updates print.
+    static PropertyData Find(List<PropertyData> fields, string field)
     {
         var parts = field.Split('.');
         PropertyData? property = null;
-        foreach (var part in parts)
+        for (var i = 0; i < parts.Length; i++)
         {
-            property = fields.FirstOrDefault(p => p.Name.ToString() == part);
-            if (property is null)
-                throw new EditException($"{field} isn't stored here. Fields left at their default value can't be edited yet.");
-            if (part != parts[^1])
+            var (name, index) = Part(parts[i]);
+            property = fields.FirstOrDefault(p => p.Name.ToString() == name)
+                       ?? throw new EditException($"{field} isn't stored here. Fields left at their default value can't be edited yet.");
+            if (index is { } at)
+                property = property is not ArrayPropertyData list ? throw new EditException($"{field} can't be edited: {name} isn't a list.")
+                    : at < list.Value.Length ? list.Value[at]
+                    : throw new EditException($"{field} can't be edited: {name} has {list.Value.Length} entries, so there's no [{at}].");
+            if (i < parts.Length - 1)
                 fields = property is StructPropertyData nested
                     ? nested.Value
-                    : throw new EditException($"{field} can't be edited: {part} isn't a plain group of fields.");
+                    : throw new EditException($"{field} can't be edited: {parts[i]} isn't a plain group of fields.");
         }
-        SetValue(property!, value, commit);
+        return property!;
+    }
+
+    static (string Name, int? Index) Part(string part)
+    {
+        var open = part.IndexOf('[');
+        if (open < 0 || !part.EndsWith(']'))
+            return (part, null);
+        return int.TryParse(part[(open + 1)..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+            ? (part[..open], index)
+            : throw new EditException($"{part} needs a whole number between the brackets, as in ItemLotParams[0].");
     }
 
     /// <summary>Checks that a row can be added without changing anything. Returns why not, or null.</summary>

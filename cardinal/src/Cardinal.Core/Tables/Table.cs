@@ -64,13 +64,8 @@ public sealed partial class Table
     private static partial System.Text.RegularExpressions.Regex TopLevelIdentifying();
 
     /// <summary>The raw value at a column's dotted path in one row, or null for the key, text and missing fields.</summary>
-    public JToken? Field(int row, string column)
-    {
-        JToken? token = Rows[row].Fields;
-        foreach (var part in column.Split('.'))
-            token = (token as JObject)?[part];
-        return token;
-    }
+    /// <summary>A field by its path, groups by name and lists by index, as in RewardParams[1].RewardLotParams[0].Weight.</summary>
+    public JToken? Field(int row, string column) => Rows[row].Fields.SelectToken(column);
 
     static Dictionary<string, string> Flatten(TableRow row)
     {
