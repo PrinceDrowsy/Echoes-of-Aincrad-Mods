@@ -72,7 +72,13 @@ static class Tools
     {
         if (!File.Exists(Path(exe)))
             throw new SetupException($"{exe} is missing. It should be next to Cardinal.exe in {AppContext.BaseDirectory}");
-        var start = new ProcessStartInfo(Path(exe))
+        return RunFile(Path(exe), arguments);
+    }
+
+    /// <summary>Runs a program given by its full path, such as the Unreal editor, and returns its output.</summary>
+    public static (bool Ok, string Output) RunFile(string file, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(file)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

@@ -357,7 +357,11 @@ public static class ModBuilder
     /// Builds straight into ~mods. Refuses to replace an earlier build unless overwrite is set, and then removes
     /// it first, so a build that no longer has value changes doesn't leave an old container behind.
     /// </summary>
-    public static IReadOnlyList<string> Install(Game game, Settings settings, ModProject project, bool overwrite)
+    public static IReadOnlyList<string> Install(Game game, Settings settings, ModProject project, bool overwrite) =>
+        Install(settings, project, overwrite, stage => Build(game, settings, project, stage));
+
+    /// <summary>Installs what build makes in the folder it's given under project's name, as Install does for a project.</summary>
+    public static IReadOnlyList<string> Install(Settings settings, ModProject project, bool overwrite, Func<string, IReadOnlyList<string>> build)
     {
         var earlier = Installed(settings, project);
         if (!overwrite && earlier.Count > 0)
@@ -366,7 +370,7 @@ public static class ModBuilder
         try
         {
             // Built aside first, so a failed build leaves the earlier install in place.
-            var built = Build(game, settings, project, stage);
+            var built = build(stage);
             foreach (var file in earlier)
                 File.Delete(file);
             Directory.CreateDirectory(ModsFolder(settings));
