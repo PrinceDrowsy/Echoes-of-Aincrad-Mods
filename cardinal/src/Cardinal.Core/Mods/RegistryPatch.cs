@@ -14,7 +14,7 @@ public sealed record RegistryPatchResult(IReadOnlyList<AssetCopy> Added, IReadOn
 public static class RegistryPatch
 {
     public const string Name = "CardinalRegistry";
-    const string ListFolder = "EchoesofAincrad/Cardinal/Registry/";
+    const string ListFolder = ModBuilder.DataFolder + "Registry/";
 
     // The merged patch shares the top number but never carries a registry, so the two can't clash.
     public static string FileName => $"{Name}_{ModProject.MergedPriority}_P";

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Cardinal.Tables;
 using Cardinal.Text;
@@ -7,6 +8,12 @@ using UAssetAPI.Unversioned;
 namespace Cardinal.Mods;
 
 /// <summary>Something wrong with one change, named by what it changes. A blocking problem stops the build; the rest are warnings.</summary>
+/// <summary>
+/// What a Cardinal mod was built from, kept inside it. A built mod carries whole tables from that game build, so after an
+/// update it hides the update's changes to them until it's rebuilt.
+/// </summary>
+public sealed record BuildStamp(string Game, string Cardinal);
+
 public sealed record EditProblem(string Change, string Problem, bool Blocks)
 {
     public EditProblem(ModEdit edit, string problem, bool blocks) : this(edit.Label, problem, blocks) { }
@@ -37,6 +44,11 @@ public sealed record EditProblem(string Change, string Problem, bool Blocks)
 /// <summary>Turns a mod project into the files the game loads from Paks\~mods.</summary>
 public static class ModBuilder
 {
+    /// <summary>Where Cardinal keeps its own files inside mods, registry lists and build stamps. None of them is a game file.</summary>
+    public const string DataFolder = "EchoesofAincrad/Cardinal/";
+
+    public const string StampFolder = DataFolder + "Builds/";
+
     /// <summary>
     /// Applies every change to freshly extracted, unmodded files and packs them as project.FileName() in output:
     /// value changes and copied assets into a .utoc and .ucas container, text and the list of copies into the .pak
@@ -83,6 +95,8 @@ public static class ModBuilder
                 Write(Path.Combine(loose, GameText.FilePath(culture)), file.Write());
             if (project.AddedAssets.Count > 0)
                 Write(Path.Combine(loose, RegistryPatch.ListPath(project)), RegistryPatch.List(project.AddedAssets));
+            Write(Path.Combine(loose, StampFolder + project.BaseName() + ".json"), JsonSerializer.SerializeToUtf8Bytes(
+                new BuildStamp(Snapshot.GameVersion(settings), Diagnostics.Version), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
             if (Directory.Exists(loose))
             {
                 var pak = Repak.Pack(loose, output, project.FileName());

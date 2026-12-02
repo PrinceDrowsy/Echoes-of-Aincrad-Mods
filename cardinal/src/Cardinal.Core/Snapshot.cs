@@ -75,13 +75,15 @@ public sealed partial class Snapshot
     }
 
     /// <summary>"Steam build 25189403" from the Steam library's record of the game, or "unknown" for other copies.</summary>
+    public const string UnknownVersion = "unknown";
+
     public static string GameVersion(Settings settings)
     {
         // Paks is steamapps/common/Echoes of Aincrad/EchoesofAincrad/Content/Paks.
         var manifest = Path.Combine(settings.PaksFolder!, "..", "..", "..", "..", "..", $"appmanifest_{Game.SteamAppId}.acf");
         return File.Exists(manifest) && BuildId().Match(File.ReadAllText(manifest)) is { Success: true } build
             ? $"Steam build {build.Groups[1].Value}"
-            : "unknown";
+            : UnknownVersion;
     }
 
     [GeneratedRegex("\"buildid\"\\s+\"(\\d+)\"")]

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CUE4Parse.UE4.VirtualFileSystem;
 
 namespace Cardinal.Mods;
@@ -5,8 +6,9 @@ namespace Cardinal.Mods;
 /// <summary>
 /// A .pak or .utoc set the game mounts, by its file name without extension. Order is Unreal's priority for it:
 /// a higher order wins when two containers hold the same asset. Installed means it sits in a folder under Paks, like ~mods.
+/// Stamp is the game build a Cardinal mod was built from; other mods have none.
 /// </summary>
-public sealed record Container(string Name, long Order, bool Installed, IReadOnlySet<string> Assets)
+public sealed record Container(string Name, long Order, bool Installed, IReadOnlySet<string> Assets, BuildStamp? Stamp = null)
 {
     public override string ToString() => Name;
 }
@@ -48,11 +50,15 @@ public sealed class ModConflicts
     /// <summary>Assets that more than one mod replaces, or that a mod replaces without outranking the game.</summary>
     public IReadOnlyList<AssetOwners> Conflicts { get; }
 
+    /// <summary>The installed game's build, as Snapshot names it.</summary>
+    public string GameVersion { get; }
+
     readonly Dictionary<string, AssetOwners> owners;
 
-    ModConflicts(IReadOnlyList<Container> mods, Dictionary<string, AssetOwners> owners)
+    ModConflicts(IReadOnlyList<Container> mods, Dictionary<string, AssetOwners> owners, string gameVersion)
     {
         Mods = mods;
+        GameVersion = gameVersion;
         this.owners = owners;
         Conflicts = owners.Values
             .Where(o => o.Holders.Count(h => h.Installed) > 1 || o.Winner is not { Installed: true })
@@ -70,7 +76,10 @@ public sealed class ModConflicts
                 group.Key.Replace('\\', '/'),
                 group.Max(reader => reader.ReadOrder),
                 Path.GetDirectoryName(group.Key)!.Length > 0,
-                group.SelectMany(Assets).ToHashSet(StringComparer.OrdinalIgnoreCase)))
+                group.SelectMany(Assets).ToHashSet(StringComparer.OrdinalIgnoreCase),
+                group.SelectMany(reader => reader.Files.Values).FirstOrDefault(f => f.Path.StartsWith(ModBuilder.StampFolder, StringComparison.OrdinalIgnoreCase)) is { } stamp
+                    ? JsonSerializer.Deserialize<BuildStamp>(stamp.Read(), new JsonSerializerOptions(JsonSerializerDefaults.Web))
+                    : null))
             .ToList();
 
         var mods = containers.Where(c => c.Installed).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -88,15 +97,23 @@ public sealed class ModConflicts
             var tie = sorted.Count > 1 && sorted[0].Order == sorted[1].Order;
             return new AssetOwners(h.Key, sorted, tie ? null : sorted[0]);
         }, StringComparer.OrdinalIgnoreCase);
-        return new ModConflicts(mods, owners);
+        return new ModConflicts(mods, owners, Snapshot.GameVersion(settings));
     }
+
+    /// <summary>Whether a Cardinal mod was built from another version of the game, and should be rebuilt.</summary>
+    public bool Stale(Container mod) => Stale(mod.Stamp, GameVersion);
+
+    /// <summary>An unknown game version proves nothing either way, so it never calls a mod stale.</summary>
+    public static bool Stale(BuildStamp? stamp, string gameVersion) =>
+        stamp is not null && gameVersion != Snapshot.UnknownVersion && stamp.Game != gameVersion;
 
     /// <summary>Who provides an asset that some installed mod replaces, or null if no mod touches it.</summary>
     public AssetOwners? Owners(string asset) => owners.GetValueOrDefault(asset);
 
     // A package's .uasset, .uexp and .ubulk files all count as the one asset, named by its path without extension.
+    // Cardinal's own files ride along in its mods but replace nothing in the game.
     static IEnumerable<string> Assets(IAesVfsReader reader) =>
-        reader.Files.Keys.Select(path =>
+        reader.Files.Keys.Where(path => !path.StartsWith(ModBuilder.DataFolder, StringComparison.OrdinalIgnoreCase)).Select(path =>
         {
             var name = path.LastIndexOf('/') + 1;
             var dot = path.IndexOf('.', name);

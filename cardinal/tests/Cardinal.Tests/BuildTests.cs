@@ -113,6 +113,25 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.Equal(Attack(game, "2"), Attack(modded, id.ToString()));
     }
 
+    // A built mod carries whole tables from one game build, so it has to say which one.
+    [Fact]
+    public void BuildsSayWhichGameBuildTheyCameFrom()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        ModBuilder.Install(game, fixture.Settings, CoolTime("Stamped", "1"), false);
+        var scan = ModConflicts.Scan(fixture.Settings);
+        var mod = Assert.Single(scan.Mods, m => m.Name.Contains("Stamped"));
+        Assert.Equal(Snapshot.GameVersion(fixture.Settings), mod.Stamp!.Game);
+        Assert.DoesNotContain(mod.Assets, a => a.StartsWith(ModBuilder.DataFolder, StringComparison.OrdinalIgnoreCase));
+
+        var stamp = new BuildStamp("Steam build 1", "0.7.0");
+        Assert.True(ModConflicts.Stale(stamp, "Steam build 2"));
+        Assert.False(ModConflicts.Stale(stamp, "Steam build 1"));
+        Assert.False(ModConflicts.Stale(stamp, Snapshot.UnknownVersion));
+        Assert.False(ModConflicts.Stale(null, "Steam build 2"));
+    }
+
     [Fact]
     public void ReinstallingAtANewPriorityRemovesTheOldBuild()
     {
