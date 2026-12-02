@@ -8,9 +8,10 @@
 #   log [text]       show the current UE4SS log, optionally only lines containing text
 #   bench [label]    record memory, disk and CPU until the game closes or Ctrl+C. Ctrl+F12 in game marks load start and end
 #   pack <mod> <version> [folder]   zip the mod as players get it, into release\ unless a folder is given
+#   signatures       check that each UE4SS signature still matches the game exe exactly once
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('deploy', 'undeploy', 'backup', 'restore', 'backups', 'play', 'stop', 'log', 'bench', 'pack')]
+    [ValidateSet('deploy', 'undeploy', 'backup', 'restore', 'backups', 'play', 'stop', 'log', 'bench', 'pack', 'signatures')]
     [string]$Command,
     [Parameter(Position = 1)]
     [string]$Name,
@@ -175,6 +176,20 @@ switch ($Command) {
         Stop-Process -Name $GameExe -ErrorAction SilentlyContinue
         Start-Sleep 3
         Save-Log
+    }
+    # UE4SS finds the game's internals by these byte patterns. After an update, 0 matches means it can't find one,
+    # and several mean it may grab the wrong one. Reading the exe is all this does.
+    'signatures' {
+        $exe = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes("$Win64\$GameExe.exe"))
+        foreach ($file in Get-ChildItem "$Win64\ue4ss\UE4SS_Signatures\*.lua") {
+            if ((Get-Content $file.FullName -Raw) -notmatch 'return\s+"([0-9A-Fa-f? ]+)"') { "$($file.BaseName): no pattern in the file"; continue }
+            $pattern = ($Matches[1].Trim() -split '\s+' | ForEach-Object { if ($_ -match '^\?+$') { '.' } else { '\x' + $_ } }) -join ''
+            $count = [regex]::Matches($exe, $pattern, 'Singleline').Count
+            "$($file.BaseName): " + $(switch ($count) {
+                0 { 'no match. UE4SS will fail to find it: the signature needs updating' }
+                1 { 'one match, fine' }
+                default { "$count matches. UE4SS may pick the wrong one: the signature needs to be longer" } })
+        }
     }
     'log' {
         if ($Name) { Get-Content $UeLog | Select-String -SimpleMatch $Name | ForEach-Object Line }
