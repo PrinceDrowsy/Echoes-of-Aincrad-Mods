@@ -6,16 +6,19 @@ using CUE4Parse.UE4.Objects.UObject;
 
 namespace Cardinal.Seed;
 
-/// <summary>An image in a Seed project, the game texture it replaces, and that texture's settings, which the import copies.</summary>
-public sealed record SeedTexture(string File, string Package, string Compression, string Group, bool Srgb, bool Mips, int Width, int Height);
+/// <summary>
+/// An image in a Seed project, the texture it becomes, and the settings the import copies: the replaced texture's, or for
+/// a new texture, those of the game texture it's Like.
+/// </summary>
+public sealed record SeedTexture(string File, string Package, string Compression, string Group, bool Srgb, bool Mips, int Width, int Height, string? Like = null);
 
 /// <summary>What a Seed build made, and notes for the modder, such as an image whose size differs from the game's.</summary>
 public sealed record SeedBuild(IReadOnlyList<string> Files, IReadOnlyList<string> Notes);
 
 /// <summary>
 /// The Seed: a little Unreal Engine 5.3 project dressed up as the game, which Cardinal drives to cook what only the
-/// editor can make. So far it replaces the game's textures: each image in Textures sits at its texture's own path, gets
-/// imported with that texture's settings, and is cooked and packed into a mod. The stock 5.3 editor's cooked files load
+/// editor can make. So far it makes textures: each image in Textures sits at its texture's path, replacing the game's own
+/// there or making a new one, gets imported with the right settings, and is cooked and packed into a mod. The stock 5.3 editor's cooked files load
 /// in the game just fine, and naming the project after the game makes them land at the game's own paths ٩(◕‿◕)۶
 /// </summary>
 public static class SeedProject
@@ -36,7 +39,7 @@ public static class SeedProject
         File.WriteAllText(Path.Combine(folder, "Read me.txt"), ReadMe);
     }
 
-    /// <summary>The project's images and the game textures they replace. Throws EditException for one that matches none.</summary>
+    /// <summary>The project's images and the textures they become. Throws EditException for one Cardinal can't place.</summary>
     public static IReadOnlyList<SeedTexture> Textures(Game game, string folder)
     {
         var root = Path.Combine(folder, TexturesFolder);
@@ -48,19 +51,41 @@ public static class SeedProject
         {
             var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
             relative = relative[..relative.LastIndexOf('.')];
-            var path = Game.ContentRoot + relative + ".uasset";
-            if (!game.Provider.Files.ContainsKey(path))
-                throw new EditException($"{TexturesFolder}/{relative} doesn't match a texture in the game. Each image goes at its texture's own path, " +
-                                        $"named like it, such as {TexturesFolder}/ROD/DataAssets/Items/Textures/T_Item_M1.png for Iron Ingot's icon.");
-            if (game.Load<UObject>(path) is not UTexture2D texture)
-                throw new EditException($"/Game/{relative} isn't a texture.");
+            var package = "/Game/" + relative;
+            var like = game.Provider.Files.ContainsKey(AssetCopier.File(package)) ? null
+                : Like(game, package) ?? throw new EditException(
+                    $"{TexturesFolder}/{relative} isn't a texture in the game, and nothing in its folder is named like it. A new texture goes " +
+                    "next to the game's own of its kind and is numbered like them, so it can copy their settings: " +
+                    $"{TexturesFolder}/ROD/DataAssets/Items/Textures/Thumbnails/WMA/T_Item_Thumbnail_WMA44.png takes T_Item_Thumbnail_WMA1's.");
+            var source = like ?? package;
+            if (game.Load<UObject>(AssetCopier.File(source)) is not UTexture2D texture)
+                throw new EditException($"{source} isn't a texture.");
             if (texture.GetOrDefault<bool>("VirtualTextureStreaming"))
-                throw new EditException($"/Game/{relative} is a virtual texture, which The Seed can't make yet.");
-            textures.Add(new SeedTexture(file, "/Game/" + relative, Setting(texture, "CompressionSettings", "TC_Default"),
+                throw new EditException($"{source} is a virtual texture, which The Seed can't make yet.");
+            textures.Add(new SeedTexture(file, package, Setting(texture, "CompressionSettings", "TC_Default"),
                 Setting(texture, "LODGroup", "TEXTUREGROUP_World"), texture.GetOrDefault("SRGB", true),
-                texture.PlatformData.Mips.Length > 1, texture.PlatformData.SizeX, texture.PlatformData.SizeY));
+                texture.PlatformData.Mips.Length > 1, texture.PlatformData.SizeX, texture.PlatformData.SizeY, like));
         }
         return textures;
+    }
+
+    // A new texture borrows its settings from its siblings: same folder, same name up to the number, so T_Item_Thumbnail_WMA44
+    // copies T_Item_Thumbnail_WMA1 and T_Item_Thumbnail_S_WMA44 copies the small T_Item_Thumbnail_S_WMA1. I take the
+    // lowest number, so the pick never wobbles between builds.
+    static string? Like(Game game, string package)
+    {
+        var slash = package.LastIndexOf('/');
+        var stem = package[(slash + 1)..].TrimEnd("0123456789".ToCharArray());
+        if (stem.Length == package.Length - slash - 1)
+            return null;
+        var folder = AssetCopier.File(package)[..(AssetCopier.File(package).LastIndexOf('/') + 1)];
+        return game.Provider.Files.Keys
+            .Where(k => k.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && k.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase))
+            .Select(k => k[folder.Length..^".uasset".Length])
+            .Where(n => n.StartsWith(stem, StringComparison.OrdinalIgnoreCase) && n.Length > stem.Length && n[stem.Length..].All(char.IsAsciiDigit))
+            .OrderBy(n => long.Parse(n[stem.Length..]))
+            .Select(n => package[..(slash + 1)] + n)
+            .FirstOrDefault();
     }
 
     // Settings left at their default aren't stored at all, so the engine's default fills in.
@@ -89,8 +114,8 @@ public static class SeedProject
         var notes = JsonSerializer.Deserialize<List<SeedTexture>>(File.ReadAllText(result))!
             .Join(textures, i => i.Package, t => t.Package, (i, t) => (i, t))
             .Where(p => (p.i.Width, p.i.Height) != (p.t.Width, p.t.Height))
-            .Select(p => $"{p.t.Package} is {p.t.Width}x{p.t.Height} in the game but {p.i.Width}x{p.i.Height} here. It's used as it is, " +
-                         "but the game may stretch or crop it, so an image of the same size is safest.")
+            .Select(p => (p.t.Like is null ? $"{p.t.Package} is {p.t.Width}x{p.t.Height} in the game" : $"{p.t.Like}, which {p.t.Package} is like, is {p.t.Width}x{p.t.Height}")
+                         + $" but the image is {p.i.Width}x{p.i.Height}. It's used as it is, but the game may stretch or crop it, so an image of the same size is safest.")
             .ToList();
 
         Unreal(editor, project, "-run=cook", "-targetplatform=Windows", "-unversioned");
@@ -177,11 +202,21 @@ public static class SeedProject
 
             Textures/ROD/DataAssets/Items/Textures/T_Item_M1.png
 
-        PNG, JPG, TGA and BMP all work. Use the same size as the original where you can. Then build the mod:
+        PNG, JPG, TGA and BMP all work. Use the same size as the original where you can.
+
+        A texture of its own, such as an icon for a new item, goes in the same folder as the game's textures of that
+        kind, numbered like them, and takes their settings. For example, this makes a new mace icon set up like
+        T_Item_Thumbnail_WMA1:
+
+            Textures/ROD/DataAssets/Items/Textures/Thumbnails/WMA/T_Item_Thumbnail_WMA44.png
+
+        Then point the item at it in Cardinal: for a mace, the ThumbnailTexture column of its row in Other/DT_MaceThumbnail.
+
+        Then build the mod:
 
             Cardinal.exe seed build "this folder" --install
 
-        Cardinal reads each original texture's settings from your game, imports your images to match, cooks them with
+        Cardinal reads the original textures' settings from your game, imports your images to match, cooks them with
         Unreal Engine 5.3 and installs the mod, named after this folder. You don't need to open Unreal yourself.
         """;
 
