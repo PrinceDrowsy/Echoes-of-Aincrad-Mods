@@ -24,33 +24,45 @@ public static class ValueRules
         var taken = project.Edits.Select(e => (e.Table, e.Row, e.Field)).ToHashSet();
         foreach (var group in project.ValueRules.GroupBy(r => r.Table))
         {
-            if (!sources.TryGetValue(group.Key, out var source))
-            {
+            if (sources.TryGetValue(group.Key, out var source))
+                Apply(source.Load(game), group, taken, edits, problems, unmatched);
+            else
                 problems.AddRange(group.Select(r => (r, "no such table.")));
-                continue;
-            }
-            var table = source.Load(game);
-            foreach (var rule in group)
-            {
-                var matched = false;
-                for (var i = 0; i < table.Rows.Count; i++)
-                {
-                    if (!(rule.Where ?? []).All(w => Same(table.Field(i, w.Key), w.Value)))
-                        continue;
-                    matched = true;
-                    var key = table.Rows[i].Key;
-                    if (table.Field(i, rule.Field) is not JValue original || !taken.Add((rule.Table, key, rule.Field)))
-                        continue;
-                    if (Value(rule, original) is not { } value)
-                        problems.Add((rule, $"row {key}'s {rule.Field} is {Table.Cell(original)}, which isn't a number."));
-                    else if (!ModEdit.Same(value, Table.Cell(original)))
-                        edits.Add(new Expanded(rule, new ModEdit(rule.Table, key, rule.Field, value, Table.Cell(original))));
-                }
-                if (!matched)
-                    unmatched.Add(rule);
-            }
         }
         return (edits, problems, unmatched);
+    }
+
+    /// <summary>The values the project's rules change in one table, as loaded, for showing them; Expand checks them.</summary>
+    public static IReadOnlyList<ModEdit> Edits(Table table, string tableId, ModProject project)
+    {
+        var edits = new List<Expanded>();
+        Apply(table, project.ValueRules.Where(r => r.Table == tableId),
+            project.Edits.Select(e => (e.Table, e.Row, e.Field)).ToHashSet(), edits, [], []);
+        return edits.Select(e => e.Edit).ToList();
+    }
+
+    static void Apply(Table table, IEnumerable<ValueRule> rules, HashSet<(string, string, string)> taken, List<Expanded> edits,
+        List<(ValueRule, string)> problems, List<ValueRule> unmatched)
+    {
+        foreach (var rule in rules)
+        {
+            var matched = false;
+            for (var i = 0; i < table.Rows.Count; i++)
+            {
+                if (!(rule.Where ?? []).All(w => Same(table.Field(i, w.Key), w.Value)))
+                    continue;
+                matched = true;
+                var key = table.Rows[i].Key;
+                if (table.Field(i, rule.Field) is not JValue original || !taken.Add((rule.Table, key, rule.Field)))
+                    continue;
+                if (Value(rule, original) is not { } value)
+                    problems.Add((rule, $"row {key}'s {rule.Field} is {Table.Cell(original)}, which isn't a number."));
+                else if (!ModEdit.Same(value, Table.Cell(original)))
+                    edits.Add(new Expanded(rule, new ModEdit(rule.Table, key, rule.Field, value, Table.Cell(original))));
+            }
+            if (!matched)
+                unmatched.Add(rule);
+        }
     }
 
     /// <summary>
