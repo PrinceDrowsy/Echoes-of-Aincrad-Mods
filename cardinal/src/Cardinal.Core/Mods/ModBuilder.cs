@@ -187,6 +187,11 @@ public static class ModBuilder
         {
             if (Target(row.Table, p => problems.Add(new EditProblem(row, p))) is not { } target)
                 continue;
+            if (row.Table.EndsWith("Recipe") && int.TryParse(row.Key, out var recipe) && recipe > ItemTemplate.MaxCraftableId)
+            {
+                problems.Add(new EditProblem(row, $"the game keeps recipes as 16-bit numbers, so a recipe above {ItemTemplate.MaxCraftableId} would turn into another one."));
+                continue;
+            }
             var asset = Asset(target.File);
             if (asset.Check(target, row) is { } problem)
                 problems.Add(new EditProblem(row, problem));

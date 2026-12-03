@@ -33,13 +33,28 @@ public static partial class ItemTemplate
     static readonly string[] Pickups = ["HealItem", "ColItem", "SphereItem", "SkillPointItem"];
 
     /// <summary>
+    /// The highest ID a craftable item can have. Saves and shop lists keep known recipes as uint16, and a recipe's key is
+    /// the ID of the item it makes, so anything past this would come back as some other recipe (or none at all).
+    /// </summary>
+    public const int MaxCraftableId = ushort.MaxValue;
+
+    /// <summary>The recipe table for a kind of item, as in Items/MaceWeaponRecipe for Items/MaceWeaponItem. UseItem breaks the pattern with UsableRecipe.</summary>
+    public static string RecipeTable(TableSource kind) =>
+        $"{kind.Group}/{(kind.Name == "UseItem" ? "Usable" : kind.Name[..^"Item".Length])}Recipe";
+
+    public static bool Craftable(IEnumerable<TableSource> sources, TableSource kind) => sources.Any(s => s.Id == RecipeTable(kind));
+
+    /// <summary>
     /// The first ID after every ID the kind already has, counting the project's own new items. For weapons and shields it
-    /// also skips IDs the game keeps for DLC, whose model assets sit in the registry even when the DLC doesn't.
+    /// also skips IDs the game keeps for DLC, whose model assets sit in the registry even when the DLC doesn't. Craftable
+    /// kinds only count IDs up to MaxCraftableId, since an official outlier above it (LowerItem 99001) mustn't push new ones past it.
     /// </summary>
     public static int NextId(Game game, TableSource kind, ModProject project)
     {
         var table = kind.Load(game);
-        var id = table.Rows.Select(r => Id(r.Key)).Concat(project.AddedRows.Where(r => r.Table == kind.Id).Select(r => Id(r.Key))).DefaultIfEmpty(0).Max() + 1;
+        var limit = Craftable(TableCatalog.Discover(game), kind) ? MaxCraftableId : int.MaxValue;
+        var id = table.Rows.Select(r => Id(r.Key)).Concat(project.AddedRows.Where(r => r.Table == kind.Id).Select(r => Id(r.Key)))
+            .Where(n => n <= limit).DefaultIfEmpty(0).Max() + 1;
         if (table.Rows.FirstOrDefault() is { } row && HasModel(game, kind, row))
         {
             var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
@@ -61,6 +76,8 @@ public static partial class ItemTemplate
                    ?? throw new EditException($"{item.Kind} isn't an item kind. Item kinds are the Items tables ending in Item, such as Items/UseItem, apart from the field pickups (heal, Col, sphere and skill point).");
         if (item.Id <= 0)
             throw new EditException("The ID must be a whole number above 0.");
+        if (item.Id > MaxCraftableId && Craftable(sources, kind))
+            throw new EditException($"{kind.Name} can be crafted, and the game keeps recipes as 16-bit numbers, so its ID can't go above {MaxCraftableId}.");
         if (string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.Description))
             throw new EditException("The item needs an English name and description.");
 

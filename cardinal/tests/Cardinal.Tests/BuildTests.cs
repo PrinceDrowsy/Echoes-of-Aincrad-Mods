@@ -79,6 +79,21 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.Equal("3", Value(modded, ActiveSkills, "0", "CoolTime"));
     }
 
+    // Saves keep known recipes as uint16, keyed by the item they make, so craftable items stop at 65,535.
+    [Fact]
+    public void CraftableItemsStayWithinSixteenBits()
+    {
+        var game = fixture.Require();
+        var sources = TableCatalog.Discover(game);
+        Assert.Throws<EditException>(() => ItemTemplate.Add(game, fixture.Settings, new ModProject(), sources, new NewItem(UseItems, "1", 70000, "Too Big", "A test.")));
+        Assert.NotEmpty(ItemTemplate.Add(game, fixture.Settings, new ModProject(), sources, new NewItem("Items/MaterialItem", "1", 70000, "Big Ore", "A test.")));
+        Assert.True(ItemTemplate.NextId(game, sources.Single(s => s.Id == "Items/LowerItem"), new ModProject()) <= ItemTemplate.MaxCraftableId);
+
+        var project = new ModProject { Name = "Recipes" };
+        project.SetRow(new RowAddition("Items/UsableRecipe", "70000", "1", []));
+        Assert.True(Assert.Single(ModBuilder.Check(game, fixture.Settings, project)).Blocks);
+    }
+
     [Fact]
     public void ANewWeaponCanShowAMeshOfItsOwn()
     {
