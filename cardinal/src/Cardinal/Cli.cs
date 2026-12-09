@@ -4,6 +4,7 @@ using Cardinal.Maps;
 using Cardinal.Mods;
 using Cardinal.Scripts;
 using Cardinal.Seed;
+using Cardinal.Skills;
 using Cardinal.Tables;
 using Cardinal.Text;
 using UAssetAPI.Unversioned;
@@ -59,6 +60,14 @@ static class Cli
                 JSON and CSV per table in DIR/Group/, plus DIR/tables.json.
           export map FLOOR|all --out DIR
                 DIR/FLOOR.json, FLOOR-cells.csv and FLOOR-markers.csv.
+          export skills --out DIR [--only ID[,ID...]]
+                DIR/WEAPON/ID.json per hero action in the game's DT_SkillAnims tables, from normal attacks and
+                parry slashes to sword skills, such as Rapier/Linear.json, plus DIR/skills.json. For each male and
+                female montage: its windows (hit, input, invincible, forced-motion, rumble) in montage seconds with
+                the game's own settings, and the weapon grip's position and rotation 60 times a second, relative
+                to the character's mesh. ID is the end of the action's tag, such as Linear or FromParry, or the
+                whole tag.
+                Needs CUE4Parse-Natives.dll beside Cardinal.exe to decode the animation.
           set PROJECT TABLE ROW FIELD VALUE
                 Checks one change against the game and saves it in the mod project (made if missing).
                 Setting a field back to its original value removes the change.
@@ -173,6 +182,7 @@ static class Cli
                 3 when Word(0) == "changes" => Guarded(() => ListChanges(Snapshot.Load(w[1]), Snapshot.Load(w[2]))),
                 2 when Word(0) == "export" && Word(1) == "tables" => WithGame(options, (game, _) => ExportTables(game, options)),
                 3 when Word(0) == "export" && Word(1) == "map" => WithGame(options, (game, _) => ExportMap(game, w[2], options)),
+                2 when Word(0) == "export" && Word(1) == "skills" => WithGame(options, (game, _) => ExportSkills(game, options)),
                 3 when Word(0) == "new" && Word(1) == "item" => WithUnmoddedGame(options, (game, settings) => NewItem(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "town" => WithUnmoddedGame(options, (game, settings) => NewTown(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
@@ -274,6 +284,21 @@ static class Cli
         foreach (var failed in results.Where(r => r.Error is not null))
             Console.Error.WriteLine($"{failed.Id}: {failed.Error}");
         Console.WriteLine($"Exported {results.Count(r => r.Error is null)} of {results.Count} tables to {options.Required("out")}");
+        return results.Any(r => r.Error is not null) ? ReadFailed : Ok;
+    }
+
+    static int ExportSkills(Game game, Options options)
+    {
+        var wanted = options.Value("only")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var results = Export.Skills(game, row => wanted is null || wanted.Contains(row.Id) || wanted.Contains(row.Tag), options.Required("out"));
+        if (results.Count == 0)
+            throw new ArgumentException($"No action named {options.Value("only")}. IDs are the end of the action's tag, such as Linear or FromParry, and the whole tag works too.");
+        foreach (var failed in results.Where(r => r.Error is not null))
+            Console.Error.WriteLine($"{failed.Weapon}/{failed.Id}: {failed.Error}");
+        if (results.Sum(r => r.Missing) is var missing and > 0)
+            Console.Error.WriteLine($"{missing} montages the tables name aren't in this copy of the game, likely DLC; each action lists its own as missing.");
+        Console.WriteLine($"Exported {results.Count(r => r.Error is null)} of {results.Count} actions to {options.Required("out")}");
         return results.Any(r => r.Error is not null) ? ReadFailed : Ok;
     }
 

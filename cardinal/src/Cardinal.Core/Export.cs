@@ -100,6 +100,43 @@ public static class Export
         return results;
     }
 
+    public sealed record SkillResult(string Id, string Weapon, string Name, int Male, int Female, int Missing, string? Error);
+
+    /// <summary>
+    /// Exports each of the hero's actions to folder/Weapon/Id.json, plus an index. One that fails is listed with its
+    /// error, except a missing native decoder, which would fail every one of them the same way.
+    /// </summary>
+    public static IReadOnlyList<SkillResult> Skills(Game game, Func<Skills.SkillRow, bool> wanted, string folder, Action<string>? progress = null)
+    {
+        var actions = new Skills.SkillActions(game);
+        var results = new List<SkillResult>();
+        foreach (var row in actions.List().Where(wanted))
+        {
+            progress?.Invoke($"{row.Weapon}/{row.Id}");
+            try
+            {
+                var action = actions.Load(row);
+                var json = JObject.FromObject(action, Json);
+                json.AddFirst(new JProperty("formatVersion", FormatVersion));
+                Directory.CreateDirectory(Path.Combine(folder, row.Weapon));
+                File.WriteAllText(Path.Combine(folder, row.Weapon, row.Id + ".json"), json.ToString(Formatting.Indented));
+                results.Add(new SkillResult(row.Id, row.Weapon, action.Name, action.Male.Count, action.Female.Count, action.Missing.Count, null));
+            }
+            catch (Exception e) when (e is not (IOException or UnauthorizedAccessException or SetupException))
+            {
+                results.Add(new SkillResult(row.Id, row.Weapon, "", 0, 0, 0, e.Message));
+            }
+        }
+        var index = new JObject
+        {
+            ["formatVersion"] = FormatVersion,
+            ["skills"] = JArray.FromObject(results, Json),
+        };
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "skills.json"), index.ToString(Formatting.Indented));
+        return results;
+    }
+
     /// <summary>Exports a floor's layout with the markers from all its developer layers.</summary>
     public static FloorMap Floor(Game game, string floor, string folder)
     {
