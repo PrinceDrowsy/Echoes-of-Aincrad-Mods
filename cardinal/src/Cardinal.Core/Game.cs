@@ -119,6 +119,22 @@ public sealed partial class Game : IDisposable
 
     public IPackage Package(string path) => Provider.LoadPackage(path);
 
+    // Built the first time a path misses, which is rare enough that most runs never pay for it.
+    Dictionary<string, string>? spellings;
+
+    /// <summary>
+    /// A file path as the game's files spell it. Tables don't always match their case (Cos_00 for CoS_00), and lookups
+    /// here care, so a path that misses is matched again ignoring case.
+    /// </summary>
+    public string Spelling(string path)
+    {
+        if (Provider.Files.ContainsKey(path))
+            return path;
+        spellings ??= Provider.Files.Keys.DistinctBy(k => k, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(k => k, StringComparer.OrdinalIgnoreCase);
+        return spellings.GetValueOrDefault(path, path);
+    }
+
     public T Load<T>(string path) where T : UObject => Provider.LoadPackageObject<T>(ObjectPath(path));
 
     public void Dispose() => Provider.Dispose();
