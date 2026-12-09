@@ -24,6 +24,9 @@ public sealed class HookIndexTests : IDisposable
                 UPROPERTY(BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
                 float Window;
 
+                UPROPERTY(BlueprintAssignable, BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
+                FParryDelegate OnDone;
+
             public:
                 UFUNCTION(BlueprintCallable)
                 static URODAT_WaitParry* RODWaitAbilityParry(UGameplayAbility* OwningAbility, bool TriggerOnce);
@@ -64,6 +67,9 @@ public sealed class HookIndexTests : IDisposable
 
                 UFUNCTION(BlueprintCallable, BlueprintPure)
                 int32 GetLevel() const;
+
+                UPROPERTY(BlueprintAssignable, BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
+                FCanFinish OnDone;
             };
             """);
         Write("Engine", "Pawn.h", """
@@ -137,6 +143,14 @@ public sealed class HookIndexTests : IDisposable
         Assert.Equal(expected, index.Handlers("onserverownerparrydelegate").Select(h => h.Name));
         Assert.Equal(new[] { "Finish" }, index.Handlers("FCanFinish").Select(h => h.Name));
         Assert.Throws<ArgumentException>(() => index.Handlers("FNope"));
+    }
+
+    [Fact]
+    public void ARepeatedDispatcherNameIsRefusedButEachOneStillWorks()
+    {
+        Assert.Throws<ArgumentException>(() => index.Handlers("OnDone"));
+        var hero = Assert.Single(index.Hooks, h => h.Name == "OnDone" && h.Class == "ARODHero");
+        Assert.Equal(new[] { "Finish" }, index.Handlers(hero).Select(h => h.Name));
     }
 
     [Fact]

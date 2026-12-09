@@ -94,25 +94,34 @@ public sealed class HookIndex
     /// broadcasts, since a handler has to match the signature. Only a hint, as the headers don't say who binds
     /// what. A delegate with no parameters matches every void() in the game, so it gets nothing.
     /// </summary>
-    public IReadOnlyList<Hook> Handlers(string name)
+    public IReadOnlyList<Hook> Handlers(Hook hook)
     {
-        var target = Delegate(name);
-        if (target.Types.Count == 0)
+        var types = Signature(hook);
+        if (types.Count == 0)
             return [];
-        return Hooks.Where(h => h.Kind is not (HookKind.Delegate or HookKind.Dispatcher) && h.Types.SequenceEqual(target.Types))
-            .ToList();
+        return Hooks.Where(h => h.Kind is not (HookKind.Delegate or HookKind.Dispatcher) && h.Types.SequenceEqual(types)).ToList();
     }
 
-    // A dispatcher's own types are its delegate's, so either name leads to the same signature.
-    Hook Delegate(string name)
+    /// <summary>
+    /// Handlers of the delegate or dispatcher with that name. Dispatcher names repeat across classes (plenty of
+    /// things have an OnDeath), so a name that means different signatures is refused rather than guessed.
+    /// </summary>
+    public IReadOnlyList<Hook> Handlers(string name)
     {
-        var hook = Hooks.FirstOrDefault(h => h.Kind == HookKind.Delegate && h.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                   ?? Hooks.FirstOrDefault(h => h.Kind == HookKind.Dispatcher && h.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                   ?? throw new ArgumentException($"The header dump has no delegate or dispatcher named {name}.");
-        return hook.Kind == HookKind.Dispatcher
-            ? Hooks.FirstOrDefault(h => h.Kind == HookKind.Delegate && h.Name == hook.Signature) ?? hook
-            : hook;
+        var named = Hooks.Where(h => h.Kind is HookKind.Delegate or HookKind.Dispatcher && h.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (named.Count == 0)
+            throw new ArgumentException($"The header dump has no delegate or dispatcher named {name}.");
+        var signatures = named.Select(Signature).DistinctBy(types => string.Join(",", types)).Count();
+        if (signatures > 1)
+            throw new ArgumentException($"{name} means {named.Count} dispatchers with different parameters. Use the delegate's name instead: "
+                                        + string.Join(", ", named.Select(h => h.Signature).Distinct()) + ".");
+        return Handlers(named[0]);
     }
+
+    // A dispatcher only names its delegate type, so its parameters are that delegate's.
+    IReadOnlyList<string> Signature(Hook hook) => hook.Kind == HookKind.Dispatcher
+        ? Hooks.FirstOrDefault(h => h.Kind == HookKind.Delegate && h.Name == hook.Signature)?.Types ?? []
+        : hook.Types;
 
     // UE4SS writes one declaration per line, every time, so a line scanner does the job without a C++ parser.
     static void Read(string module, IEnumerable<string> lines, List<Hook> hooks, Dictionary<string, string[]> bases)
