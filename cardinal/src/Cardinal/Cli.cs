@@ -1,4 +1,5 @@
 using System.IO;
+using Cardinal.Hooks;
 using Cardinal.Maps;
 using Cardinal.Mods;
 using Cardinal.Scripts;
@@ -29,6 +30,16 @@ static class Cli
                 Steps of the game's scripts where every word appears, in what the step does, its kind, settings or
                 id, or a line of its cutscene's dialogue: script, step number, kind, what happens. Names the story
                 view would hide until the subtitles say them aren't found unless --real-names is given.
+          find hooks WORDS... [--kind KIND] [--headers DIR]
+                Functions, events and delegates in the game's code where every word appears in the name, class,
+                module or signature: kind, the path UE4SS's RegisterHook takes, and the signature. KIND is one of
+                function, getter, event, command, server, client, multicast, delegate or dispatcher. Events and
+                network calls always fire a hook, commands when run from the console, and plain functions only
+                when Blueprints call them.
+                Reads the header dump Cardinal Mappings writes next to UE4SS, or the one in DIR.
+          find handlers DELEGATE [--headers DIR]
+                Functions whose parameters match a delegate's or dispatcher's, type for type, so they are very
+                likely what runs when it fires. A hint, not proof: the headers don't say who listens to what.
           used-by TABLE ROW
           used-by VALUE
                 Every table row and script step that refers to a row, or to a value such as a text key, a character's
@@ -147,6 +158,8 @@ static class Cli
                 2 when Word(0) == "list" && Word(1) == "floors" => WithGame(options, (game, _) => Lines(FloorMap.Floors(game))),
                 3 when Word(0) == "list" && Word(1) == "layers" => WithGame(options, (game, _) => ListLayers(game, w[2])),
                 2 when Word(0) == "list" && Word(1) == "cultures" => WithGame(options, (game, _) => ListCultures(game)),
+                >= 3 when Word(0) == "find" && Word(1) == "hooks" => Guarded(() => FindHooks(options, string.Join(' ', w.Skip(2)))),
+                3 when Word(0) == "find" && Word(1) == "handlers" => Guarded(() => FindHandlers(options, w[2])),
                 >= 3 when Word(0) == "find" && Word(1) == "steps" => WithGame(options, (game, _) => FindSteps(game, string.Join(' ', w.Skip(2)), options.Has("real-names"))),
                 4 when Word(0) == "text" && Word(1) == "get" => WithGame(options, (game, _) => GetText(game, w[2], w[3])),
                 7 when Word(0) == "text" && Word(1) == "set" => WithUnmoddedGame(options, (game, _) => SetText(game, w[2], w[3], w[4], w[5], w[6])),
@@ -284,6 +297,30 @@ static class Cli
         return Lines(index.Find(query, names).Select(s => s.Id.Length > 0
             ? $"{s.Source.Folder}/{s.Source.Name}	{s.Number}	{s.Kind}	{s.Text(names)}"
             : $"{s.Source.Folder}/{s.Source.Name}	line	{s.TextKey}	{s.Text(names)}"));
+    }
+
+    static HookIndex Hooks(Options options)
+    {
+        var folder = options.Value("headers") ?? HookIndex.Find(options.Apply(Settings.Load()).PaksFolder)
+            ?? throw new SetupException("There's no header dump next to UE4SS. Install Cardinal Mappings and start the game once, or give one with --headers.");
+        return HookIndex.Load(folder);
+    }
+
+    static int FindHooks(Options options, string query)
+    {
+        HookKind? kind = null;
+        if (options.Value("kind") is { } name)
+            kind = Enum.GetValues<HookKind>().Cast<HookKind?>().FirstOrDefault(k => k.ToString()!.Equals(name, StringComparison.OrdinalIgnoreCase))
+                   ?? throw new ArgumentException($"There's no hook kind called {name}.");
+        return Lines(Hooks(options).Find(query, kind).Select(h => $"{h.KindName}\t{h.Path}\t{h.Signature}"));
+    }
+
+    static int FindHandlers(Options options, string name)
+    {
+        var handlers = Hooks(options).Handlers(name);
+        return handlers.Count == 0
+            ? Print($"No function takes the same parameters as {name}.")
+            : Lines(handlers.Select(h => $"{h.KindName}\t{h.Path}\t{h.Signature}"));
     }
 
     static int FindUses(Game game, string? table, string what)
@@ -685,7 +722,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];
