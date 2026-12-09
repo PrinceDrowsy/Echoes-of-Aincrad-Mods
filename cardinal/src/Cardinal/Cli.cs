@@ -36,7 +36,7 @@ static class Cli
                 function, getter, event, command, server, client, multicast, delegate or dispatcher. Events and
                 network calls always fire a hook, commands when run from the console, and plain functions only
                 when Blueprints call them.
-                Reads the header dump Cardinal Mappings writes next to UE4SS, or the one in DIR.
+                Reads the header dump Cardinal Mappings writes next to UE4SS with HOOKS on, or the one in DIR.
           find handlers DELEGATE [--headers DIR]
                 Functions whose parameters match a delegate's or dispatcher's, type for type, so they are very
                 likely what runs when it fires. A hint, not proof: the headers don't say who listens to what.
@@ -302,7 +302,7 @@ static class Cli
     static HookIndex Hooks(Options options)
     {
         var folder = options.Value("headers") ?? HookIndex.Find(options.Apply(Settings.Load()).PaksFolder)
-            ?? throw new SetupException("There's no header dump next to UE4SS. Install Cardinal Mappings and start the game once, or give one with --headers.");
+            ?? throw new SetupException("There's no header dump next to UE4SS. Set HOOKS = true in Cardinal Mappings' config.lua and start the game once, or give one with --headers.");
         return HookIndex.Load(folder);
     }
 
