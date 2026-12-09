@@ -18,4 +18,13 @@
     <InternalsVisibleTo Include="Cardinal.Tests" />
   </ItemGroup>
 
+  <!-- CUE4Parse-Natives (Apache-2.0, with ACL and RTM under MIT) decodes animation for CUE4Parse. .\build.ps1 natives
+       builds it into tools\natives. Every project using Core gets a copy beside its exe, where CUE4Parse looks for it. -->
+  <PropertyGroup>
+    <NativesDll Condition="'$(NativesDll)' == ''">$(MSBuildThisFileDirectory)..\..\..\tools\natives\CUE4Parse-Natives.dll</NativesDll>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(NativesDll)')">
+    <None Include="$(NativesDll)" Link="CUE4Parse-Natives.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
 </Project>
