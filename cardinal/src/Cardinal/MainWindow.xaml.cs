@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using Cardinal.Hooks;
 using Cardinal.Maps;
 using Cardinal.Mods;
 using Cardinal.Scripts;
@@ -71,6 +72,10 @@ public partial class MainWindow : Window
     // The last comparison on the Game updates tab; null until one is made.
     IReadOnlyList<GameChange>? changes;
 
+    // The header dump, read the first time the Hooks tab opens. Still null when there's no dump, so turning
+    // HOOKS on in Cardinal Mappings and starting the game shows up without restarting Cardinal.
+    HookIndex? hooks;
+
     ModProject project = new();
     string? projectPath;
     bool dirty;
@@ -88,6 +93,8 @@ public partial class MainWindow : Window
             .Select(c => new CultureItem(c, GameText.NativeName(c))).ToList();
         LanguageBox.SelectedIndex = GameText.Shipped.Append(settings.TextLanguage).Distinct().ToList().IndexOf(settings.TextLanguage);
         choosingLanguage = false;
+        HookKindBox.ItemsSource = Enum.GetValues<HookKind>().Select(k => k.ToString().ToLowerInvariant()).Prepend("all").ToList();
+        HookKindBox.SelectedIndex = 0;
         Map.Hover += text => Status.Text = text;
         Closing += ConfirmClose;
         Closed += (_, _) => game?.Dispose();
@@ -219,7 +226,7 @@ public partial class MainWindow : Window
         LanguageBox.ItemsSource = cultures;
         LanguageBox.SelectedIndex = CultureBox.SelectedIndex;
         choosingLanguage = false;
-        TablesTab.IsEnabled = ScriptsTab.IsEnabled = TextTab.IsEnabled = MapTab.IsEnabled = ModTab.IsEnabled = MergeTab.IsEnabled = InstalledTab.IsEnabled = UpdatesTab.IsEnabled = SeedTab.IsEnabled = true;
+        TablesTab.IsEnabled = ScriptsTab.IsEnabled = TextTab.IsEnabled = MapTab.IsEnabled = ModTab.IsEnabled = MergeTab.IsEnabled = InstalledTab.IsEnabled = UpdatesTab.IsEnabled = HooksTab.IsEnabled = SeedTab.IsEnabled = true;
         ShowMergeList();
         ShowUnreal();
         seedShown = false;
@@ -559,6 +566,63 @@ public partial class MainWindow : Window
             seedShown = true;
             await ShowSeed();
         }
+        else if (Tabs.SelectedItem == HooksTab && hooks is null)
+            await ShowHooks();
+    }
+
+    async Task ShowHooks()
+    {
+        if (HookIndex.Find(settings.PaksFolder) is not { } folder)
+        {
+            HooksInfo.Text = "There's no header dump yet. Set HOOKS = true in Cardinal Mappings' config.lua and start the game once. "
+                             + "The game freezes for about a minute at the title screen while UE4SS writes it.";
+            return;
+        }
+        if (await Run("Reading the header dump...", () => HookIndex.Load(folder)) is not { } read)
+            return;
+        hooks = read;
+        Status.Text = $"Read {hooks.Hooks.Count:N0} hooks from {folder}";
+        FilterHooks();
+    }
+
+    void HookFilterChanged(object sender, RoutedEventArgs e) => FilterHooks();
+
+    // An empty search lists everything, unlike find hooks: 20,000 rows are nothing for a virtualized grid.
+    void FilterHooks()
+    {
+        if (hooks is null)
+            return;
+        HookKind? kind = HookKindBox.SelectedIndex > 0 ? Enum.GetValues<HookKind>()[HookKindBox.SelectedIndex - 1] : null;
+        var search = HookSearchBox.Text.Trim();
+        var shown = (search.Length == 0 ? hooks.Hooks.Where(h => kind is null || h.Kind == kind) : hooks.Find(search, kind)).ToList();
+        HookGrid.ItemsSource = shown;
+        HooksInfo.Text = $"{shown.Count:N0} of {hooks.Hooks.Count:N0} hooks.";
+    }
+
+    void CopyHookPath(object sender, RoutedEventArgs e)
+    {
+        if (HookGrid.SelectedItem is Hook hook)
+        {
+            Clipboard.SetText(hook.Path);
+            Status.Text = $"Copied {hook.Path}";
+        }
+    }
+
+    void FindHookHandlers(object sender, RoutedEventArgs e)
+    {
+        if (hooks is null || HookGrid.SelectedItem is not Hook hook)
+            return;
+        if (hook.Kind is not (HookKind.Delegate or HookKind.Dispatcher))
+        {
+            Status.Text = "Handlers are for delegates and dispatchers. Pick one of those.";
+            return;
+        }
+        var found = hooks.Handlers(hook);
+        HookGrid.ItemsSource = found;
+        HooksInfo.Text = found.Count == 0
+            ? $"No function takes the same parameters as {hook.Name}."
+            : $"{found.Count} functions take the same parameters as {hook.Name}, so they very likely run when it fires. "
+              + "A hint, not proof: the headers don't say who listens to what. Change the search to go back.";
     }
 
     void CopyStepId(object sender, RoutedEventArgs e)

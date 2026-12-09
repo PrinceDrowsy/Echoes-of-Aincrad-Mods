@@ -527,6 +527,37 @@
                     </DataGrid>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="Hooks" x:Name="HooksTab" IsEnabled="False">
+                <DockPanel Margin="12">
+                    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,8">
+                        Functions, events and delegates in the game's code, for UE4SS mods to hook, with the path RegisterHook takes.
+                        Events and network calls always fire a hook, console commands when they're run from the console, and plain
+                        functions and getters only when Blueprints call them, never when the game's C++ calls them straight.
+                        Right-click a delegate or dispatcher to find the functions that most likely run when it fires.
+                    </TextBlock>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <TextBlock DockPanel.Dock="Left" Text="Kind" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox x:Name="HookKindBox" DockPanel.Dock="Left" Width="140" SelectionChanged="HookFilterChanged" />
+                        <TextBlock DockPanel.Dock="Left" Text="Search" VerticalAlignment="Center" Margin="16,0,6,0" />
+                        <TextBox x:Name="HookSearchBox" TextChanged="HookFilterChanged" />
+                    </DockPanel>
+                    <TextBlock x:Name="HooksInfo" DockPanel.Dock="Top" Foreground="Gray" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <DataGrid x:Name="HookGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                              CanUserAddRows="False" CanUserDeleteRows="False" EnableRowVirtualization="True">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Copy path" Click="CopyHookPath" />
+                                <MenuItem Header="Find handlers" Click="FindHookHandlers" />
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Kind" Binding="{Binding KindName}" Width="90" />
+                            <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="460" />
+                            <DataGridTextColumn Header="Signature" Binding="{Binding Signature}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
             <TabItem Header="The Seed" x:Name="SeedTab" IsEnabled="False">
                 <DockPanel Margin="12">
                     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,8">
