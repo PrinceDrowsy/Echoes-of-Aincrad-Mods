@@ -35,12 +35,14 @@ static class Cli
                 Functions, events and delegates in the game's code where every word appears in the name, class,
                 module or signature: kind, the path UE4SS's RegisterHook takes, and the signature. KIND is one of
                 function, getter, event, command, server, client, multicast, delegate or dispatcher. Events and
-                network calls always fire a hook, commands when run from the console, and plain functions only
-                when Blueprints call them.
-                Reads the header dump Cardinal Mappings writes next to UE4SS with HOOKS on, or the one in DIR.
+                network calls always fire a hook, native commands when run from the console, and native plain
+                functions only when Blueprints call them. Blueprint functions, the paths starting /Game/, always fire.
+                Native code comes from the header dump Cardinal Mappings writes next to UE4SS with HOOKS on, or
+                the one in DIR; Blueprints come from the game's files.
           find handlers DELEGATE [--headers DIR]
                 Functions whose parameters match a delegate's or dispatcher's, type for type, so they are very
-                likely what runs when it fires. A hint, not proof: the headers don't say who listens to what.
+                likely what runs when it fires, its own Blueprint or module first. DELEGATE is a name, or the path
+                find hooks prints when the name means several. A hint, not proof: nothing says who listens to what.
           used-by TABLE ROW
           used-by VALUE
                 Every table row and script step that refers to a row, or to a value such as a text key, a character's
@@ -167,8 +169,8 @@ static class Cli
                 2 when Word(0) == "list" && Word(1) == "floors" => WithGame(options, (game, _) => Lines(FloorMap.Floors(game))),
                 3 when Word(0) == "list" && Word(1) == "layers" => WithGame(options, (game, _) => ListLayers(game, w[2])),
                 2 when Word(0) == "list" && Word(1) == "cultures" => WithGame(options, (game, _) => ListCultures(game)),
-                >= 3 when Word(0) == "find" && Word(1) == "hooks" => Guarded(() => FindHooks(options, string.Join(' ', w.Skip(2)))),
-                3 when Word(0) == "find" && Word(1) == "handlers" => Guarded(() => FindHandlers(options, w[2])),
+                >= 3 when Word(0) == "find" && Word(1) == "hooks" => WithGame(options, (game, settings) => FindHooks(Hooks(game, settings, options), options, string.Join(' ', w.Skip(2)))),
+                3 when Word(0) == "find" && Word(1) == "handlers" => WithGame(options, (game, settings) => FindHandlers(Hooks(game, settings, options), w[2])),
                 >= 3 when Word(0) == "find" && Word(1) == "steps" => WithGame(options, (game, _) => FindSteps(game, string.Join(' ', w.Skip(2)), options.Has("real-names"))),
                 4 when Word(0) == "text" && Word(1) == "get" => WithGame(options, (game, _) => GetText(game, w[2], w[3])),
                 7 when Word(0) == "text" && Word(1) == "set" => WithUnmoddedGame(options, (game, _) => SetText(game, w[2], w[3], w[4], w[5], w[6])),
@@ -324,25 +326,26 @@ static class Cli
             : $"{s.Source.Folder}/{s.Source.Name}	line	{s.TextKey}	{s.Text(names)}"));
     }
 
-    static HookIndex Hooks(Options options)
+    static HookIndex Hooks(Game game, Settings settings, Options options)
     {
-        var folder = options.Value("headers") ?? HookIndex.Find(options.Apply(Settings.Load()).PaksFolder)
-            ?? throw new SetupException("There's no header dump next to UE4SS. Set HOOKS = true in Cardinal Mappings' config.lua and start the game once, or give one with --headers.");
-        return HookIndex.Load(folder);
+        var folder = options.Value("headers") ?? HookIndex.Find(settings.PaksFolder);
+        if (folder is null)
+            Console.Error.WriteLine("There's no header dump next to UE4SS, so only Blueprints are searched. For native code too, set HOOKS = true in Cardinal Mappings' config.lua and start the game once, or give one with --headers.");
+        return HookIndex.Load(folder, game);
     }
 
-    static int FindHooks(Options options, string query)
+    static int FindHooks(HookIndex hooks, Options options, string query)
     {
         HookKind? kind = null;
         if (options.Value("kind") is { } name)
             kind = Enum.GetValues<HookKind>().Cast<HookKind?>().FirstOrDefault(k => k.ToString()!.Equals(name, StringComparison.OrdinalIgnoreCase))
                    ?? throw new ArgumentException($"There's no hook kind called {name}.");
-        return Lines(Hooks(options).Find(query, kind).Select(h => $"{h.KindName}\t{h.Path}\t{h.Signature}"));
+        return Lines(hooks.Find(query, kind).Select(h => $"{h.KindName}\t{h.Path}\t{h.Signature}"));
     }
 
-    static int FindHandlers(Options options, string name)
+    static int FindHandlers(HookIndex hooks, string name)
     {
-        var handlers = Hooks(options).Handlers(name);
+        var handlers = hooks.Handlers(name);
         return handlers.Count == 0
             ? Print($"No function takes the same parameters as {name}.")
             : Lines(handlers.Select(h => $"{h.KindName}\t{h.Path}\t{h.Signature}"));

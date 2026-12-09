@@ -530,10 +530,11 @@
             <TabItem Header="Hooks" x:Name="HooksTab" IsEnabled="False">
                 <DockPanel Margin="12">
                     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,8">
-                        Functions, events and delegates in the game's code, for UE4SS mods to hook, with the path RegisterHook takes.
-                        Events and network calls always fire a hook, console commands when they're run from the console, and plain
-                        functions and getters only when Blueprints call them, never when the game's C++ calls them straight.
-                        Right-click a delegate or dispatcher to find the functions that most likely run when it fires.
+                        Functions, events and delegates in the game's code and its Blueprints, for UE4SS mods to hook, with the path
+                        RegisterHook takes. Blueprint hooks (paths starting /Game/) always fire. Native events and network calls do too,
+                        console commands when they're run from the console, and plain functions and getters only when Blueprints call
+                        them, never when the game's C++ calls them straight. Native code needs the header dump that Cardinal Mappings
+                        writes with HOOKS on. Right-click a delegate or dispatcher to find the functions that most likely run when it fires.
                     </TextBlock>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <TextBlock DockPanel.Dock="Left" Text="Kind" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -552,7 +553,7 @@
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Kind" Binding="{Binding KindName}" Width="90" />
-                            <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="460" />
+                            <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="*" />
                             <DataGridTextColumn Header="Signature" Binding="{Binding Signature}" Width="*" />
                         </DataGrid.Columns>
                     </DataGrid>

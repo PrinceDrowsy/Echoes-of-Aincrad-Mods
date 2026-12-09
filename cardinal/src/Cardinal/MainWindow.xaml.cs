@@ -72,8 +72,7 @@ public partial class MainWindow : Window
     // The last comparison on the Game updates tab; null until one is made.
     IReadOnlyList<GameChange>? changes;
 
-    // The header dump, read the first time the Hooks tab opens. Still null when there's no dump, so turning
-    // HOOKS on in Cardinal Mappings and starting the game shows up without restarting Cardinal.
+    // Every hook, read the first time the Hooks tab opens.
     HookIndex? hooks;
 
     ModProject project = new();
@@ -215,6 +214,8 @@ public partial class MainWindow : Window
         stepText = null;
         scriptIndex = null;
         usedBy = null;
+        hooks = null;
+        HookGrid.ItemsSource = null;
         UsesGrid.ItemsSource = null;
         UsesPanel.Visibility = Visibility.Collapsed;
         FloorBox.ItemsSource = opened.Floors;
@@ -572,16 +573,17 @@ public partial class MainWindow : Window
 
     async Task ShowHooks()
     {
-        if (HookIndex.Find(settings.PaksFolder) is not { } folder)
-        {
-            HooksInfo.Text = "There's no header dump yet. Set HOOKS = true in Cardinal Mappings' config.lua and start the game once. "
-                             + "The game freezes for about a minute at the title screen while UE4SS writes it.";
+        if (game is not { } current)
             return;
-        }
-        if (await Run("Reading the header dump...", () => HookIndex.Load(folder)) is not { } read)
+        var folder = HookIndex.Find(settings.PaksFolder);
+        if (await Run("Reading the hooks...", () => HookIndex.Load(folder, current)) is not { } read)
+            return;
+        if (current != game)
             return;
         hooks = read;
-        Status.Text = $"Read {hooks.Hooks.Count:N0} hooks from {folder}";
+        Status.Text = folder is null
+            ? $"Read {hooks.Hooks.Count:N0} Blueprint hooks. Native code needs the header dump: set HOOKS = true in Cardinal Mappings' config.lua and start the game once."
+            : $"Read {hooks.Hooks.Count:N0} hooks, native ones from {folder}";
         FilterHooks();
     }
 
