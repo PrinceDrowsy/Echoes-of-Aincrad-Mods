@@ -137,6 +137,9 @@ public sealed class SkillActions(Game game)
                 continue;
             var start = notify.GetTime();
             var values = JObject.Parse(JsonConvert.SerializeObject(settings))["Properties"] as JObject ?? [];
+            // CUE4Parse writes a quaternion's handy extras too; they're worked out, not stored, so they go.
+            foreach (var extra in values.Descendants().OfType<JProperty>().Where(p => p.Name is "IsNormalized" or "Size" or "SizeSquared" && p.Parent is JObject parent && parent.ContainsKey("W")).ToList())
+                extra.Remove();
             windows.Add(new SkillWindow(kind, Round(start), Round(start + notify.Duration), values));
         }
 
