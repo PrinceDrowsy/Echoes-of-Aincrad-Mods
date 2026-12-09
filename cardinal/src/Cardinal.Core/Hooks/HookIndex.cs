@@ -78,8 +78,11 @@ public sealed class HookIndex
         hooks.RemoveAll(h => h.Class is not null && h.Kind is not (HookKind.Delegate or HookKind.Dispatcher)
                              && bases.TryGetValue(h.Class, out var list)
                              && list.Any(b => interfaces.TryGetValue(b, out var names) && names.Contains(h.Name)));
-        return new HookIndex(hooks.OrderBy(h => h.Path, StringComparer.OrdinalIgnoreCase).ToList());
+        return new HookIndex(hooks.OrderBy(h => !IsGame(h.Module)).ThenBy(h => h.Path, StringComparer.OrdinalIgnoreCase).ToList());
     }
+
+    // The game's own modules (ROD, RODLoadingScreen, RODMassEntity) go before the engine's, since that's what people hunt for.
+    static bool IsGame(string module) => module.StartsWith("ROD", StringComparison.Ordinal);
 
     /// <summary>The hooks where every word appears in the name, class, module, signature or kind, ignoring case.</summary>
     public IEnumerable<Hook> Find(string query, HookKind? kind = null)

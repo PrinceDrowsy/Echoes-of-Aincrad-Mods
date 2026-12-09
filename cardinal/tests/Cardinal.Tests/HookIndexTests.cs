@@ -159,6 +159,8 @@ public sealed class HookIndexTests : IDisposable
         Assert.Equal(new[] { "FParryDelegate", "OnOwnerParry", "ServerParry" }, index.Find("parry hitresult").Select(h => h.Name));
         Assert.Equal(new[] { "OnOwnerParry" }, index.Find("parry hitresult", HookKind.Function).Select(h => h.Name));
         Assert.Equal(new[] { "SetWeather" }, index.Find("command").Select(h => h.Name));
+        Assert.Equal("ROD", index.Hooks[0].Module);
+        Assert.Equal("Engine", index.Hooks[^1].Module);
         Assert.Empty(index.Find("   "));
     }
 }
