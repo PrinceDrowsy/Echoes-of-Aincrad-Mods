@@ -12,6 +12,10 @@ Copy the `CardinalMappings` folder into `EchoesofAincrad/Binaries/Win64/ue4ss/Mo
 
 On later launches it does nothing unless the game has updated. It spots updates by Steam's build number, so even an update that only adds new game files counts. To force a new file, delete `dumped.txt` in the mod's folder.
 
+## Header dump for hook search
+
+Making UE4SS mods? Set `HOOKS = true` in `Scripts/config.lua` and the mod also writes UE4SS's header dump, which Cardinal's `find hooks` and `find handlers` search. The game freezes for about a minute at the title screen while it writes, once per game update, and the dump takes about 60 MB. Delete `headers-dumped.txt` to force a new one.
+
 ## Uninstalling
 
 Delete the `CardinalMappings` folder. It never touches your save.
