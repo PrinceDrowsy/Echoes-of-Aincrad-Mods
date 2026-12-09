@@ -1,8 +1,9 @@
 namespace Cardinal.Hooks;
 
 /// <summary>
-/// What a hook is, from its UFUNCTION flags. Events, commands and network calls always go through ProcessEvent,
-/// so a UE4SS hook on them always fires; a plain function only fires when Blueprints or reflection call it.
+/// What a hook is, from its UFUNCTION flags. Events and network calls always go through ProcessEvent, so a UE4SS
+/// hook on them always fires. Commands and plain functions only fire when the console, Blueprints or reflection
+/// call them: C++ calling them straight walks right past the hook.
 /// </summary>
 public enum HookKind { Function, Getter, Event, Command, Server, Client, Multicast, Delegate, Dispatcher }
 
