@@ -57,6 +57,10 @@ public sealed class AssetRegistry
         return assetIndex.FirstOrDefault(p => assets[p.Value].AssetName == wanted).Key;
     }
 
+    /// <summary>Every package whose asset's class name passes the test, such as every kind of Blueprint, by package path.</summary>
+    public IEnumerable<string> OfClass(Func<string, bool> className) =>
+        assetIndex.Where(p => className(Text(assets[p.Value].ClassName))).Select(p => p.Key);
+
     /// <summary>
     /// Adds an entry for package (such as /Game/ROD/DataAssets/Town/Town_011), cloned from an existing one: it keeps that
     /// asset's class, tags and chunk, and only takes its own name as its PrimaryAssetName.
