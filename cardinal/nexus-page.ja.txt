@@ -91,7 +91,7 @@ Cardinalがセーブデータやゲーム本体のファイルに触れること
 
 Cardinalにはコード署名がありません。署名用の証明書は有料で、無料のツールにそのお金はかけたくないので。そのため、初めて起動するときにWindows SmartScreenやウイルス対策ソフトが警告を出すことがありますが、中身は安全です。(´・ω・`) 確かめたいときは、ダウンロードしたファイルが下のSHA-256と一致するか確認するか、[url=https://github.com/PrinceDrowsy/Echoes-of-Aincrad-Mods]GitHubのソースコード[/url]を読んで自分でビルドしてください。Modツールを動かすためだけにセキュリティソフトを切るのは、絶対にやめてくださいね！
 
-Cardinal.exe（0.7.0）のSHA-256：66D125B43383C7B01951F183BBCCD831EC6ADE183F6B868EFEB48A5BDA6BE46A
+Cardinal.exe（0.7.1）のSHA-256：ED2CCC2EA4CD3FF967A44225A3E508D3EC848E62C7844BBE16025BEEABD23286
 
 Cardinalには自動アップデートも、テレメトリも、バックグラウンド通信もありません。インターネットにつなぐのは、Oodleのダウンロードボタンを押したときと、初めてModをビルドするときだけです。
 

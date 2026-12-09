@@ -79,7 +79,7 @@ Cardinal never touches your saves or the game's own files. The only things it ev
 
 Cardinal isn't signed, since signing certificates cost money I'd rather not spend on a free tool. That means Windows SmartScreen or your antivirus might warn you the first time you run it, even though it's clean. (´・ω・`) If you want to be sure, check that your download matches the SHA-256 below, or read the [source code on GitHub](https://github.com/PrinceDrowsy/Echoes-of-Aincrad-Mods) and build it yourself. Please never turn off your security software just to run a mod tool!
 
-SHA-256 of Cardinal.exe (0.7.0): 66D125B43383C7B01951F183BBCCD831EC6ADE183F6B868EFEB48A5BDA6BE46A
+SHA-256 of Cardinal.exe (0.7.1): ED2CCC2EA4CD3FF967A44225A3E508D3EC848E62C7844BBE16025BEEABD23286
 
 Cardinal has no auto-updater, no telemetry and no background connection. It only goes online when you press the Oodle download button, or the first time you build a mod.
 
