@@ -20,6 +20,10 @@ Cardinal builds mods with [retoc](https://github.com/trumank/retoc) by Truman Ki
 
 Cardinal packs text mods with [repak](https://github.com/trumank/repak) by Truman Kilen and spuds, licensed under the MIT License or the Apache License 2.0 at your choice (`licenses/repak-LICENSE-MIT.txt`, `licenses/repak-LICENSE-APACHE.txt`). It ships unchanged as `repak.exe` beside `Cardinal.exe`, which runs it as a separate program, and only packs uncompressed files, so it never needs Oodle.
 
+## CUE4Parse-Natives, ACL and RTM
+
+Cardinal decodes the game's animation with CUE4Parse's native library, `CUE4Parse-Natives.dll`, which ships unchanged beside `Cardinal.exe`. It's built from CUE4Parse's own source (Apache License 2.0, as above) at the commit Cardinal's CUE4Parse package was made from, with only its ACL part, using Zig's clang (`build.ps1 natives`). Inside it are the [Animation Compression Library](https://github.com/nfrechette/acl) (`licenses/acl-LICENSE.txt`) and [Realtime Math](https://github.com/nfrechette/rtm) (`licenses/rtm-LICENSE.txt`) by Nicholas Frechette and contributors, both under the MIT License, plus the C++ runtime support Zig links in from LLVM (Apache License 2.0 with LLVM exception) and mingw-w64 (public domain and Zope Public License 2.1).
+
 ## Other libraries
 
 | Library | License | Copyright |
