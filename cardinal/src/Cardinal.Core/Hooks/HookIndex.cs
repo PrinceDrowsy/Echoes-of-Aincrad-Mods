@@ -2,28 +2,36 @@ namespace Cardinal.Hooks;
 
 /// <summary>
 /// What a hook is, from its UFUNCTION flags. Events and network calls always go through ProcessEvent, so a UE4SS
-/// hook on them always fires. Commands and plain functions only fire when the console, Blueprints or reflection
-/// call them: C++ calling them straight walks right past the hook.
+/// hook on them always fires. Native commands and plain functions only fire when the console, Blueprints or
+/// reflection call them: C++ calling them straight walks right past the hook. Blueprint functions always run
+/// through the script machine, so whatever their kind, their hooks fire.
 /// </summary>
 public enum HookKind { Function, Getter, Event, Command, Server, Client, Multicast, Delegate, Dispatcher }
 
 /// <summary>
-/// One function, delegate or dispatcher from UE4SS's header dump. Types are the parameter types without const or
-/// references, which is what handler matching compares. Class is null for a delegate declared outside a class.
+/// One function, delegate or dispatcher, from UE4SS's header dump or a Blueprint in the game's files. Module is the
+/// native module, such as ROD, or a Blueprint's package, such as /Game/ROD/.../GA_SwordSkill_ChainAngler. Types are
+/// the parameter types without const or references, which is what handler matching compares. Class is null for a
+/// native delegate declared outside a class.
 /// </summary>
 public sealed record Hook(HookKind Kind, string Module, string? Class, string Name, string Signature, IReadOnlyList<string> Types)
 {
     public string KindName => Kind.ToString().ToLowerInvariant();
 
+    public bool Blueprint => Module.StartsWith('/');
+
     /// <summary>
     /// The object path RegisterHook wants, like /Script/ROD.RODAT_WaitParry:OnOwnerParry. Unreal drops the U, A or
-    /// I in front of a class name, and an interface's functions live on its U twin, so I goes too. A delegate is
-    /// really a function named after it, minus the F, plus __DelegateSignature.
+    /// I in front of a native class name, and an interface's functions live on its U twin, so I goes too. A native
+    /// delegate is really a function named after it, minus the F, plus __DelegateSignature. Blueprints keep their
+    /// names as they are: ABP_ExtendedWeapon_C really starts with that A.
     /// </summary>
     public string Path
     {
         get
         {
+            if (Blueprint)
+                return $"{Module}.{Class}:{Name}";
             var name = Kind == HookKind.Delegate ? (Name.StartsWith('F') ? Name[1..] : Name) + "__DelegateSignature" : Name;
             return Class is null ? $"/Script/{Module}.{name}" : $"/Script/{Module}.{Bare(Class)}:{name}";
         }
@@ -37,8 +45,8 @@ public sealed record Hook(HookKind Kind, string Module, string? Class, string Na
 }
 
 /// <summary>
-/// Every hookable thing in the game's native code, read from the UHTHeaderDump folder UE4SS writes. Blueprint-only
-/// functions aren't in it: those live in the cooked assets, not in the exe.
+/// Every hookable thing in the game: native code from the UHTHeaderDump folder UE4SS writes, and Blueprints from the
+/// game's own files, which the dump can't see. Either one alone works too.
 /// </summary>
 public sealed class HookIndex
 {
@@ -58,31 +66,38 @@ public sealed class HookIndex
             .FirstOrDefault(Directory.Exists);
     }
 
-    public static HookIndex Load(string folder)
+    /// <summary>Reads the header dump in headers, the game's Blueprints, or both.</summary>
+    public static HookIndex Load(string? headers, Game? game)
     {
-        if (!Directory.Exists(folder))
-            throw new SetupException($"There's no header dump at {folder}.");
         var hooks = new List<Hook>();
         var bases = new Dictionary<string, string[]>();
-        foreach (var module in Directory.EnumerateDirectories(folder))
+        if (headers is not null)
         {
-            var name = Path.GetFileName(module);
-            foreach (var file in Directory.EnumerateFiles(module, "*.h", SearchOption.AllDirectories))
-                Read(name, File.ReadLines(file), hooks, bases);
-        }
+            if (!Directory.Exists(headers))
+                throw new SetupException($"There's no header dump at {headers}.");
+            foreach (var module in Directory.EnumerateDirectories(headers))
+            {
+                var name = Path.GetFileName(module);
+                foreach (var file in Directory.EnumerateFiles(module, "*.h", SearchOption.AllDirectories))
+                    Read(name, File.ReadLines(file), hooks, bases);
+            }
 
-        // UE4SS repeats an interface's functions in every class that implements it, but the function object
-        // only exists on the interface, so those copies would show a path nothing answers to.
-        var interfaces = hooks.Where(h => h.Class is ['I', ..] && h.Kind is not (HookKind.Delegate or HookKind.Dispatcher))
-            .GroupBy(h => h.Class!).ToDictionary(g => g.Key, g => g.Select(h => h.Name).ToHashSet());
-        hooks.RemoveAll(h => h.Class is not null && h.Kind is not (HookKind.Delegate or HookKind.Dispatcher)
-                             && bases.TryGetValue(h.Class, out var list)
-                             && list.Any(b => interfaces.TryGetValue(b, out var names) && names.Contains(h.Name)));
+            // UE4SS repeats an interface's functions in every class that implements it, but the function object
+            // only exists on the interface, so those copies would show a path nothing answers to.
+            var interfaces = hooks.Where(h => h.Class is ['I', ..] && h.Kind is not (HookKind.Delegate or HookKind.Dispatcher))
+                .GroupBy(h => h.Class!).ToDictionary(g => g.Key, g => g.Select(h => h.Name).ToHashSet());
+            hooks.RemoveAll(h => h.Class is not null && h.Kind is not (HookKind.Delegate or HookKind.Dispatcher)
+                                 && bases.TryGetValue(h.Class, out var list)
+                                 && list.Any(b => interfaces.TryGetValue(b, out var names) && names.Contains(h.Name)));
+        }
+        if (game is not null)
+            // The dump's class names carry their U or A, which Blueprint types need to match native signatures.
+            hooks.AddRange(BlueprintHooks.Read(game, bases.Keys.DistinctBy(Hook.Bare).ToDictionary(Hook.Bare)));
         return new HookIndex(hooks.OrderBy(h => !IsGame(h.Module)).ThenBy(h => h.Path, StringComparer.OrdinalIgnoreCase).ToList());
     }
 
-    // The game's own modules (ROD, RODLoadingScreen, RODMassEntity) go before the engine's, since that's what people hunt for.
-    static bool IsGame(string module) => module.StartsWith("ROD", StringComparison.Ordinal);
+    // The game's own code (ROD, RODLoadingScreen, RODMassEntity and /Game/ROD) goes before the engine's, since that's what people hunt for.
+    static bool IsGame(string module) => module.StartsWith("ROD", StringComparison.Ordinal) || module.StartsWith("/Game/ROD/", StringComparison.Ordinal);
 
     /// <summary>The hooks where every word appears in the name, class, module, signature or kind, ignoring case.</summary>
     public IEnumerable<Hook> Find(string query, HookKind? kind = null)
@@ -102,28 +117,33 @@ public sealed class HookIndex
         var types = Signature(hook);
         if (types.Count == 0)
             return [];
-        return Hooks.Where(h => h.Kind is not (HookKind.Delegate or HookKind.Dispatcher) && h.Types.SequenceEqual(types)).ToList();
+        // The delegate's own Blueprint or module first: with a signature as plain as (double, double), that's where
+        // the real handler usually is.
+        return Hooks.Where(h => h.Kind is not (HookKind.Delegate or HookKind.Dispatcher) && h.Types.SequenceEqual(types))
+            .OrderBy(h => h.Module != hook.Module).ToList();
     }
 
     /// <summary>
-    /// Handlers of the delegate or dispatcher with that name. Dispatcher names repeat across classes (plenty of
-    /// things have an OnDeath), so a name that means different signatures is refused rather than guessed.
+    /// Handlers of the delegate or dispatcher with that name or path. Names repeat across classes (plenty of things
+    /// have an OnDeath), so a name that means different signatures is refused rather than guessed; a path never repeats.
     /// </summary>
     public IReadOnlyList<Hook> Handlers(string name)
     {
-        var named = Hooks.Where(h => h.Kind is HookKind.Delegate or HookKind.Dispatcher && h.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var named = Hooks.Where(h => h.Kind is HookKind.Delegate or HookKind.Dispatcher
+                                     && (h.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || h.Path.Equals(name, StringComparison.OrdinalIgnoreCase))).ToList();
         if (named.Count == 0)
             throw new ArgumentException($"The header dump has no delegate or dispatcher named {name}.");
         var signatures = named.Select(Signature).DistinctBy(types => string.Join(",", types)).Count();
         if (signatures > 1)
-            throw new ArgumentException($"{name} means {named.Count} dispatchers with different parameters. Use the delegate's name instead: "
-                                        + string.Join(", ", named.Select(h => h.Signature).Distinct()) + ".");
+            throw new ArgumentException($"{name} means {named.Count} delegates or dispatchers with different parameters. Give one's path instead, such as "
+                                        + named[0].Path + ", from find hooks.");
         return Handlers(named[0]);
     }
 
-    // A dispatcher only names its delegate type, so its parameters are that delegate's.
+    // A dispatcher only names its delegate type, so its parameters are that delegate's. Blueprints each declare their
+    // own, and plenty share a name (OnClicked__DelegateSignature), so a Blueprint's is looked up in its own package.
     IReadOnlyList<string> Signature(Hook hook) => hook.Kind == HookKind.Dispatcher
-        ? Hooks.FirstOrDefault(h => h.Kind == HookKind.Delegate && h.Name == hook.Signature)?.Types ?? []
+        ? Hooks.FirstOrDefault(h => h.Kind == HookKind.Delegate && h.Name == hook.Signature && (!hook.Blueprint || h.Module == hook.Module))?.Types ?? []
         : hook.Types;
 
     // UE4SS writes one declaration per line, every time, so a line scanner does the job without a C++ parser.
@@ -222,7 +242,7 @@ public sealed class HookIndex
         return Plain(declaration[..(split + 1)]);
     }
 
-    static string Plain(string type) =>
+    internal static string Plain(string type) =>
         type.Replace("const ", "").Replace("&", "").Replace(" ", "");
 
     static HashSet<string> Specifiers(string macro)

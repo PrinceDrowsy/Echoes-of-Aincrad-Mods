@@ -84,7 +84,7 @@ public sealed class HookIndexTests : IDisposable
                 void Finish(int32 Code);
             };
             """);
-        index = HookIndex.Load(folder);
+        index = HookIndex.Load(folder, null);
     }
 
     void Write(string module, string name, string text)
@@ -151,6 +151,7 @@ public sealed class HookIndexTests : IDisposable
         Assert.Throws<ArgumentException>(() => index.Handlers("OnDone"));
         var hero = Assert.Single(index.Hooks, h => h.Name == "OnDone" && h.Class == "ARODHero");
         Assert.Equal(new[] { "Finish" }, index.Handlers(hero).Select(h => h.Name));
+        Assert.Equal(new[] { "Finish" }, index.Handlers(hero.Path).Select(h => h.Name));
     }
 
     [Fact]
