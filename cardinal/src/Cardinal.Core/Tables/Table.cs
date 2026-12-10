@@ -102,7 +102,7 @@ public sealed partial class Table
     };
 
     // Asset references come out as little objects; a plain path reads much better in a cell.
-    static string? Reference(JObject obj)
+    internal static string? Reference(JObject obj)
     {
         if (obj.Count == 2 && obj["ObjectPath"] is JValue objectPath)
             return objectPath.ToString();

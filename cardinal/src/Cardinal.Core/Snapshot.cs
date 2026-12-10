@@ -149,13 +149,18 @@ public sealed partial class Snapshot
         old.Keys.Union(now.Keys).Order(StringComparer.Ordinal);
 
     // Each value at its own path, as in RecipeItems[1].ItemId; an empty list or struct stays in, so emptying one still shows up.
-    static Dictionary<string, string> Flatten(JObject fields)
+    // Snapshots split an asset reference into its two parts, and saved ones depend on that; asEdits keeps it whole, at the
+    // path an edit sets it by.
+    internal static Dictionary<string, string> Flatten(JObject fields, bool asEdits = false)
     {
         var values = new Dictionary<string, string>();
         void Walk(JToken token, string path)
         {
             switch (token)
             {
+                case JObject reference when asEdits && Table.Reference(reference) is { } target:
+                    values[path] = target;
+                    break;
                 case JObject { Count: > 0 } obj:
                     foreach (var (name, child) in obj)
                         Walk(child!, path.Length == 0 ? name : $"{path}.{name}");
