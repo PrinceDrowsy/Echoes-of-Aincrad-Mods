@@ -222,9 +222,13 @@ public sealed class EditableAsset
         var copy = Copy(list.Value[entry.From]);
         foreach (var (field, text) in entry.Fields)
         {
-            if (copy is not StructPropertyData fields)
-                throw new EditException($"{entry.List} holds plain values, which have no fields to set.");
-            SetField(fields.Value, field, text, true);
+            // The empty path is the entry itself, for lists of plain values such as names.
+            if (field.Length == 0)
+                SetValue(copy, text, true);
+            else if (copy is not StructPropertyData fields)
+                throw new EditException($"{entry.List} holds plain values, which have no fields to set. Set the value itself with an empty path.");
+            else
+                SetField(fields.Value, field, text, true);
         }
         if (commit)
             list.Value = [.. list.Value, copy];

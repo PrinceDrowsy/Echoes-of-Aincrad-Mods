@@ -233,7 +233,7 @@ public static class ModBuilder
             var asset = Asset(target.File);
             if (project.Edits.Any(e => e.Table == entry.Table && e.Row == entry.Row && e.Field == entry.List && e.Value.Trim() == "[]"))
                 problems.Add(new EditProblem(entry, "the mod empties this list, so there's nothing left to copy. Change its entries instead."));
-            else if (asset.Check(target, entry) is { } problem)
+            else if (asset.Check(target, Checkable(project, entry)) is { } problem)
                 problems.Add(new EditProblem(entry, problem));
             else
                 plan.Steps.Add(() => asset.Apply(target, entry));
@@ -372,6 +372,13 @@ public static class ModBuilder
     }
 
     static readonly string[] Extensions = [".utoc", ".ucas", ".pak"];
+
+    /// <summary>
+    /// The entry as it can be checked before anything is built. A row the project adds doesn't exist until then, so an
+    /// entry on one is checked on the row it copies, whose lists the new row starts out with.
+    /// </summary>
+    public static ListEntry Checkable(ModProject project, ListEntry entry) =>
+        project.FindRow(entry.Table, entry.Row) is { } added ? entry with { Row = added.From } : entry;
 
     public static string ModsFolder(Settings settings) => Path.Combine(settings.PaksFolder!, "~mods");
 

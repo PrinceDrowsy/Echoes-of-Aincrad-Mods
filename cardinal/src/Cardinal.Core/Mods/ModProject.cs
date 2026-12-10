@@ -146,8 +146,9 @@ public sealed record ListItem(string Asset, string Field, string Value)
 
 /// <summary>
 /// An entry the mod adds to the end of a list in a table row, such as a new drop in a reward list: a copy of the list's
-/// entry at From, with Fields set like edits, by paths inside the entry (Item.ItemId, Weight). List is the list's path
-/// in the row, as in RewardParams[1].RewardLotParams.
+/// entry at From, with Fields set like edits, by paths inside the entry (Item.ItemId, Weight), or by the empty path for the
+/// value itself in a list of plain values such as names. List is the list's path in the row, as in
+/// RewardParams[1].RewardLotParams. On a row the project adds, From counts in the lists that row copied.
 /// </summary>
 public sealed record ListEntry(string Table, string Row, string List, int From, Dictionary<string, string> Fields)
 {
