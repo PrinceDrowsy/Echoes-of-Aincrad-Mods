@@ -48,6 +48,7 @@ function Publish {
     if (-not (Test-Path "$out\retoc.exe")) { Write-Warning 'retoc.exe was not found (tools\retoc, or set RetocExe), so this build cannot make mods.' }
     if (-not (Test-Path "$out\repak.exe")) { Write-Warning 'repak.exe was not found (tools\repak, or set RepakExe), so this build cannot make text mods.' }
     if (-not (Test-Path "$out\CUE4Parse-Natives.dll")) { Write-Warning 'CUE4Parse-Natives.dll was not found (.\build.ps1 natives, or set NativesDll), so this build cannot read animations.' }
+    if (-not (Test-Path "$out\vgmstream\vgmstream-cli.exe")) { Write-Warning 'vgmstream was not found (tools\vgmstream, or set VgmstreamDir), so this build cannot decode voices.' }
     # retoc drops Oodle right beside itself whenever it runs. A copy left over from testing must never, ever ship.
     Get-ChildItem $out -Filter 'oo2core*.dll' | Remove-Item
     New-Item -ItemType Directory -Force "$out\licenses" | Out-Null
@@ -62,7 +63,7 @@ function Publish {
 # One folder per zip: players unzip Cardinal wherever they like and drop CardinalMappings straight into ue4ss\Mods.
 function Release {
     Publish
-    foreach ($required in 'retoc.exe', 'repak.exe', 'CUE4Parse-Natives.dll', 'LICENSE') {
+    foreach ($required in 'retoc.exe', 'repak.exe', 'CUE4Parse-Natives.dll', 'vgmstream\vgmstream-cli.exe', 'LICENSE') {
         if (-not (Test-Path "$out\$required")) { throw "A release needs $required in $out." }
     }
     if ($bad = Get-ChildItem $out -Recurse -File | Where-Object { $_.Extension -in '.usmap', '.pdb', '.locres', '.uasset', '.utoc', '.ucas' -or $_.Name -like 'oo2core*' }) {
