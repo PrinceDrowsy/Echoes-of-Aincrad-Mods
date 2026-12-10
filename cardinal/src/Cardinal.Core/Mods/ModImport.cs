@@ -1,0 +1,317 @@
+using System.Text.RegularExpressions;
+using Cardinal.Tables;
+using Cardinal.Text;
+using CUE4Parse.Encryption.Aes;
+using CUE4Parse.FileProvider;
+using CUE4Parse.UE4.Objects.Core.Misc;
+using CUE4Parse.UE4.Versions;
+using UAssetAPI.Unversioned;
+
+namespace Cardinal.Mods;
+
+/// <summary>
+/// What importing a mod made: the project, what couldn't become a change and why, and the mod's other files, split into
+/// game files it replaces whole and files of its own.
+/// </summary>
+public sealed record ModImportResult(ModProject Project, IReadOnlyList<string> Skipped, IReadOnlyList<string> Replaced,
+    IReadOnlyList<string> Added);
+
+/// <summary>
+/// Turns a mod made with any tool into a Cardinal project, so it can be merged and rebuilt after game updates: every
+/// table it ships is compared with the game's, and each difference becomes the change a project would make, checked the
+/// way a build checks it. Files that aren't tables or text can't become changes, so the mod stays installed for those,
+/// and the project outranks it so its tables are the ones that count.
+/// </summary>
+public static partial class ModImport
+{
+    public static ModImportResult Import(Settings settings, string folder, string name)
+    {
+        using var plain = Game.Open(settings);
+        using var modded = Game.Open(settings, mod: folder);
+        var files = Files(settings, folder);
+        var project = new ModProject
+        {
+            Name = name,
+            Description = $"Imported by Cardinal from {Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)))}",
+            // A pak ships whole tables, so the mod's own copies would hide every change here if it ranked higher.
+            Priority = Math.Min(ModProject.MaxPriority, Game.Containers(folder)
+                .Select(c => Priority().Match(Path.GetFileName(c)))
+                .Where(m => m.Success)
+                .Select(m => int.Parse(m.Groups[1].Value) + 1)
+                .Append(ModProject.DefaultPriority)
+                .Max()),
+        };
+        var skipped = new List<string>();
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var mappings = new Usmap(settings.MappingsFile!);
+        var assets = new Dictionary<string, EditableAsset>(StringComparer.OrdinalIgnoreCase);
+        EditableAsset Asset(string file) =>
+            assets.TryGetValue(file, out var asset) ? asset : assets[file] = EditableAsset.Load(settings, mappings, file);
+
+        var games = TableCatalog.Discover(plain).ToDictionary(s => s.Id);
+        foreach (var source in TableCatalog.Discover(modded))
+        {
+            if (source.Target is not { } target || !files.Contains(target.File) || !games.TryGetValue(source.Id, out var original))
+                continue;
+            used.Add(target.File);
+            var table = new RowDiff(source.Id, Rows(original.Load(plain)), Rows(source.Load(modded)));
+            table.Compare(project, skipped, change => change switch
+            {
+                ModEdit edit => Asset(target.File).Check(target, edit),
+                RowAddition row => Asset(target.File).Check(target, row),
+                ListEntry entry => Asset(target.File).Check(target, entry),
+                _ => throw new ArgumentException("Not a table change.", nameof(change)),
+            });
+        }
+
+        ImportText(plain, modded, files, used, project, skipped);
+
+        var mine = files.Where(f => !used.Contains(f)).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        return new ModImportResult(project, skipped,
+            mine.Where(f => plain.Provider.Files.ContainsKey(f)).ToList(),
+            mine.Where(f => !plain.Provider.Files.ContainsKey(f)).ToList());
+    }
+
+    static Dictionary<string, Dictionary<string, string>> Rows(Table table) =>
+        table.Rows.ToDictionary(r => r.Key, r => Snapshot.Flatten(r.Fields, asEdits: true));
+
+    // Every file in the mod's own containers, mounted alone so nothing of the game's sneaks in.
+    static HashSet<string> Files(Settings settings, string folder)
+    {
+        using var provider = new DefaultFileProvider(folder, SearchOption.AllDirectories, new VersionContainer(EGame.GAME_UE5_3));
+        provider.Initialize();
+        provider.SubmitKey(new FGuid(), new FAesKey(settings.HexKey()));
+        return provider.Files.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    // The main string table's new keys become added text, and each language's changed lines text edits. A line only
+    // counts as the player sees it, so a string table edit hidden behind the game's own English line is left out.
+    static void ImportText(Game plain, Game modded, HashSet<string> files, HashSet<string> used, ModProject project, List<string> skipped)
+    {
+        var added = new Dictionary<string, Dictionary<string, string>>();
+        if (files.Contains(Game.TextTablePath))
+        {
+            used.Add(Game.TextTablePath);
+            foreach (var key in modded.TextKeys.Where(k => !plain.HasText(k)))
+                added[key] = new() { [GameText.English] = modded.SourceText(key)! };
+        }
+
+        var englishLines = GameText.Load(plain, GameText.English);
+        foreach (var key in modded.TextKeys.Where(k => plain.HasText(k) && plain.SourceText(k) != modded.SourceText(k)
+                                                       && englishLines.Get(Game.TextNamespace, k) is null))
+            project.SetText(new TextEdit(GameText.English, Game.TextNamespace, key, modded.SourceText(key)!, plain.SourceText(key)));
+
+        foreach (var culture in GameText.Cultures(modded))
+        {
+            var file = GameText.FilePath(culture);
+            if (!files.Contains(file))
+                continue;
+            used.Add(file);
+            var before = GameText.Load(plain, culture);
+            var after = GameText.Load(modded, culture);
+            foreach (var line in after.Lines)
+            {
+                var was = before.Get(line.Namespace, line.Key);
+                if (line.Namespace == Game.TextNamespace && added.TryGetValue(line.Key, out var lines))
+                    lines[culture] = line.Text;
+                else if (was != line.Text)
+                    project.SetText(new TextEdit(culture, line.Namespace, line.Key, line.Text, was));
+            }
+            var removed = before.Lines.Count(l => after.Get(l.Namespace, l.Key) is null);
+            if (removed > 0)
+                skipped.Add($"{culture}: {removed} lines the mod's text leaves out show in English or as their key, which a project can't do.");
+        }
+
+        foreach (var (key, lines) in added)
+            project.SetAddedText(new AddedText(Game.TextNamespace, key, lines));
+    }
+
+    [GeneratedRegex(@"_(\d+)_P\.(pak|utoc)$", RegexOptions.IgnoreCase)]
+    private static partial Regex Priority();
+
+    // One table's rows before and after the mod, each a field path to its value as Snapshot flattens them.
+    sealed class RowDiff(string id, Dictionary<string, Dictionary<string, string>> before, Dictionary<string, Dictionary<string, string>> after)
+    {
+        public void Compare(ModProject project, List<string> skipped, Func<object, string?> check)
+        {
+            void Add(object change, string label, Action set)
+            {
+                if (check(change) is { } problem)
+                    skipped.Add($"{label}: {problem}");
+                else
+                    set();
+            }
+
+            foreach (var (key, values) in after)
+            {
+                if (!before.TryGetValue(key, out var was))
+                {
+                    var (from, fields, missing) = Closest(before.Select(r => (r.Key, r.Value)), values);
+                    if (from is null || missing.Count > 0)
+                        skipped.Add($"{id} / {key}: no row of the game's is close enough to copy" + (missing.Count > 0 ? $" ({Paths(missing)} would differ)." : "."));
+                    else
+                    {
+                        var row = new RowAddition(id, key, from, fields);
+                        Add(row, $"{id} / {key}", () => project.SetRow(row));
+                    }
+                    continue;
+                }
+                CompareRow(key, was, values, project, skipped, Add);
+            }
+            foreach (var key in before.Keys.Where(k => !after.ContainsKey(k)))
+                skipped.Add($"{id} / {key}: the mod removes this row, which a project can't do.");
+        }
+
+        void CompareRow(string key, Dictionary<string, string> was, Dictionary<string, string> now, ModProject project,
+            List<string> skipped, Action<object, string, Action> add)
+        {
+            var label = $"{id} / {key}";
+            var existing = Prefixes(was.Keys);
+            var entries = new SortedDictionary<string, Dictionary<string, string>>(Comparer<string>.Create(EntryOrder));
+            var emptied = now.Where(v => v.Value == "[]" && was.Keys.Any(k => k.StartsWith(v.Key + "["))).Select(v => v.Key).ToList();
+
+            foreach (var (path, value) in now)
+            {
+                if (NewEntry(path, existing) is { } entry)
+                {
+                    if (!entries.TryGetValue(entry, out var fields))
+                        entries[entry] = fields = [];
+                    fields[path[entry.Length..].TrimStart('.')] = value;
+                }
+                else if (was.GetValueOrDefault(path) is var old && (old is null || !ModEdit.Same(value, old)))
+                {
+                    var edit = new ModEdit(id, key, path, value, old);
+                    add(edit, $"{label} / {path}", () => project.Set(edit));
+                }
+            }
+
+            // A list the game left empty shows as [] before, so filling it isn't dropping anything.
+            var kept = Prefixes(now.Keys);
+            foreach (var (path, old) in was.Where(v => !now.ContainsKey(v.Key) && !emptied.Any(e => v.Key.StartsWith(e + "["))
+                                                       && !(v.Value == "[]" && now.Keys.Any(k => k.StartsWith(v.Key + "[")))))
+            {
+                if (Default(old) is { } value && !IsNewEntry(path, kept))
+                {
+                    var edit = new ModEdit(id, key, path, value, old);
+                    add(edit, $"{label} / {path}", () => project.Set(edit));
+                }
+                else
+                    skipped.Add($"{label} / {path}: the mod drops this value or shortens its list, which a project can't do.");
+            }
+
+            foreach (var (entry, fields) in entries)
+            {
+                var list = entry[..entry.LastIndexOf('[')];
+                var copies = was.Keys.Select(k => EntryOf(k, list)).OfType<string>().Distinct()
+                    .Select(e => (Key: e, Values: Within(was, e)));
+                var (from, set, missing) = Closest(copies, fields);
+                if (from is null)
+                    skipped.Add($"{label} / {entry}: the game's {list} is empty, so there's no entry to copy.");
+                else if (missing.Count > 0 || set.ContainsKey(""))
+                    skipped.Add($"{label} / {entry}: no entry of the game's is close enough to copy.");
+                else
+                {
+                    var copy = new ListEntry(id, key, list, int.Parse(from[(from.LastIndexOf('[') + 1)..^1]), set);
+                    add(copy, $"{label} / {entry}", () => project.SetListEntry(copy));
+                }
+            }
+        }
+    }
+
+    // The existing row or entry that needs the fewest values set to become the wanted one. Values it has that the wanted
+    // one doesn't would leak into the copy: a number or a switch can be set back to its default, anything else can't.
+    // A value it leaves at its default isn't stored at all, and setting one of those is a long shot, so a row that stores
+    // the field with another value is the much better copy.
+    static (string? From, Dictionary<string, string> Fields, List<string> Missing) Closest(
+        IEnumerable<(string Key, Dictionary<string, string> Values)> candidates, Dictionary<string, string> wanted)
+    {
+        var wantedPrefixes = Prefixes(wanted.Keys);
+        (string? From, Dictionary<string, string> Fields, List<string> Missing) best = (null, [], []);
+        var bestScore = int.MaxValue;
+        foreach (var (key, values) in candidates)
+        {
+            var prefixes = Prefixes(values.Keys);
+            var fields = new Dictionary<string, string>();
+            var missing = new List<string>();
+            var unstored = 0;
+            foreach (var (path, value) in wanted)
+            {
+                if (IsNewEntry(path, prefixes))
+                    missing.Add(path);
+                else if (!values.TryGetValue(path, out var has))
+                    (fields[path], unstored) = (value, unstored + 1);
+                else if (!ModEdit.Same(value, has))
+                    fields[path] = value;
+            }
+            foreach (var (path, value) in values.Where(v => !wanted.ContainsKey(v.Key)))
+            {
+                if (Default(value) is { } reset && !IsNewEntry(path, wantedPrefixes))
+                    fields[path] = reset;
+                else
+                    missing.Add(path);
+            }
+            var score = missing.Count * 1000 + unstored * 10 + fields.Count;
+            if (score < bestScore)
+                (best, bestScore) = ((key, fields, missing), score);
+        }
+        return best;
+    }
+
+    // Cooked assets leave values at their defaults out, so a value that vanished was set back to its default. Numbers and
+    // switches have an obvious one; an enum's or a name's isn't knowable from here.
+    static string? Default(string value) =>
+        value is "True" or "False" ? "False"
+        : double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _) ? "0"
+        : null;
+
+    // Every path and every list entry inside it, as in A[1] and A[1].B[0] for A[1].B[0].C.
+    static HashSet<string> Prefixes(IEnumerable<string> paths)
+    {
+        var prefixes = new HashSet<string>();
+        foreach (var path in paths)
+        {
+            prefixes.Add(path);
+            for (var at = path.IndexOf(']'); at >= 0; at = path.IndexOf(']', at + 1))
+                prefixes.Add(path[..(at + 1)]);
+        }
+        return prefixes;
+    }
+
+    // The first list entry along a path that the other side doesn't have, or null when every one exists.
+    static string? NewEntry(string path, HashSet<string> existing)
+    {
+        for (var at = path.IndexOf(']'); at >= 0; at = path.IndexOf(']', at + 1))
+            if (!existing.Contains(path[..(at + 1)]))
+                return path[..(at + 1)];
+        return null;
+    }
+
+    static bool IsNewEntry(string path, HashSet<string> existing) => NewEntry(path, existing) is not null;
+
+    // The entry of list a path is in, as in Drops[2] for Drops[2].Weight, or null when it isn't in that list.
+    static string? EntryOf(string path, string list)
+    {
+        if (!path.StartsWith(list + "["))
+            return null;
+        var close = path.IndexOf(']', list.Length);
+        return path[..(close + 1)];
+    }
+
+    // An entry's values by their paths inside it; a list of plain values has one, at the empty path.
+    static Dictionary<string, string> Within(Dictionary<string, string> values, string entry) =>
+        values.Where(v => v.Key == entry || v.Key.StartsWith(entry + ".") || v.Key.StartsWith(entry + "["))
+            .ToDictionary(v => v.Key[entry.Length..].TrimStart('.'), v => v.Value);
+
+    // New entries go on in the mod's order, so Drops[10] comes after Drops[9], not after Drops[1].
+    static int EntryOrder(string a, string b)
+    {
+        var (listA, listB) = (a[..a.LastIndexOf('[')], b[..b.LastIndexOf('[')]);
+        var byList = string.CompareOrdinal(listA, listB);
+        return byList != 0 ? byList : Index(a).CompareTo(Index(b));
+    }
+
+    static int Index(string entry) => int.Parse(entry[(entry.LastIndexOf('[') + 1)..^1]);
+
+    static string Paths(List<string> paths) => string.Join(", ", paths.Take(3)) + (paths.Count > 3 ? $" and {paths.Count - 3} more" : "");
+}
