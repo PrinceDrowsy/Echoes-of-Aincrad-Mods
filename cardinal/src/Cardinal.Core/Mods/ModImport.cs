@@ -60,7 +60,7 @@ public static partial class ModImport
             {
                 ModEdit edit => Asset(target.File).Check(target, edit),
                 RowAddition row => Asset(target.File).Check(target, row),
-                ListEntry entry => Asset(target.File).Check(target, entry),
+                ListEntry entry => Asset(target.File).Check(target, ModBuilder.Checkable(project, entry)),
                 _ => throw new ArgumentException("Not a table change.", nameof(change)),
             });
         }
@@ -147,13 +147,21 @@ public static partial class ModImport
             {
                 if (!before.TryGetValue(key, out var was))
                 {
-                    var (from, fields, missing) = Closest(before.Select(r => (r.Key, r.Value)), values);
+                    // Its lists can run longer than the copy's: the extra entries go on after the row is added.
+                    var (from, fields, missing, entries) = Closest(before.Select(r => (r.Key, r.Value)), values, growLists: true);
                     if (from is null || missing.Count > 0)
                         skipped.Add($"{id} / {key}: no row of the game's is close enough to copy" + (missing.Count > 0 ? $" ({Paths(missing)} would differ)." : "."));
                     else
                     {
                         var row = new RowAddition(id, key, from, fields);
-                        Add(row, $"{id} / {key}", () => project.SetRow(row));
+                        var copied = new Dictionary<string, string>(before[from]);
+                        foreach (var (path, value) in fields)
+                            copied[path] = value;
+                        Add(row, $"{id} / {key}", () =>
+                        {
+                            project.SetRow(row);
+                            AddEntries(key, copied, entries, project, skipped, Add);
+                        });
                     }
                     continue;
                 }
@@ -168,7 +176,7 @@ public static partial class ModImport
         {
             var label = $"{id} / {key}";
             var existing = Prefixes(was.Keys);
-            var entries = new SortedDictionary<string, Dictionary<string, string>>(Comparer<string>.Create(EntryOrder));
+            var entries = Entries();
             var emptied = now.Where(v => v.Value == "[]" && was.Keys.Any(k => k.StartsWith(v.Key + "["))).Select(v => v.Key).ToList();
 
             foreach (var (path, value) in now)
@@ -200,19 +208,28 @@ public static partial class ModImport
                     skipped.Add($"{label} / {path}: the mod drops this value or shortens its list, which a project can't do.");
             }
 
+            // A build appends entries after the edits, so a new entry copies an entry as the mod left it, not as the game had it.
+            AddEntries(key, now.Where(v => !IsNewEntry(v.Key, existing)).ToDictionary(), entries, project, skipped, add);
+        }
+
+        // New entries on the end of a row's lists, each a copy of the row's closest entry in the same list.
+        void AddEntries(string key, Dictionary<string, string> was, IDictionary<string, Dictionary<string, string>> entries,
+            ModProject project, List<string> skipped, Action<object, string, Action> add)
+        {
+            var label = $"{id} / {key}";
             foreach (var (entry, fields) in entries)
             {
                 var list = entry[..entry.LastIndexOf('[')];
                 var copies = was.Keys.Select(k => EntryOf(k, list)).OfType<string>().Distinct()
                     .Select(e => (Key: e, Values: Within(was, e)));
-                var (from, set, missing) = Closest(copies, fields);
+                var (from, set, missing, _) = Closest(copies, fields);
                 if (from is null)
                     skipped.Add($"{label} / {entry}: the game's {list} is empty, so there's no entry to copy.");
-                else if (missing.Count > 0 || set.ContainsKey(""))
+                else if (missing.Count > 0)
                     skipped.Add($"{label} / {entry}: no entry of the game's is close enough to copy.");
                 else
                 {
-                    var copy = new ListEntry(id, key, list, int.Parse(from[(from.LastIndexOf('[') + 1)..^1]), set);
+                    var copy = new ListEntry(id, key, list, Index(from), set);
                     add(copy, $"{label} / {entry}", () => project.SetListEntry(copy));
                 }
             }
@@ -222,23 +239,34 @@ public static partial class ModImport
     // The existing row or entry that needs the fewest values set to become the wanted one. Values it has that the wanted
     // one doesn't would leak into the copy: a number or a switch can be set back to its default, anything else can't.
     // A value it leaves at its default isn't stored at all, and setting one of those is a long shot, so a row that stores
-    // the field with another value is the much better copy.
-    static (string? From, Dictionary<string, string> Fields, List<string> Missing) Closest(
-        IEnumerable<(string Key, Dictionary<string, string> Values)> candidates, Dictionary<string, string> wanted)
+    // the field with another value is the much better copy. With growLists, entries past the end of the copy's lists come
+    // back to be added after it, as long as each list has an entry to copy.
+    static (string? From, Dictionary<string, string> Fields, List<string> Missing, SortedDictionary<string, Dictionary<string, string>> Entries) Closest(
+        IEnumerable<(string Key, Dictionary<string, string> Values)> candidates, Dictionary<string, string> wanted, bool growLists = false)
     {
         var wantedPrefixes = Prefixes(wanted.Keys);
-        (string? From, Dictionary<string, string> Fields, List<string> Missing) best = (null, [], []);
+        (string? From, Dictionary<string, string> Fields, List<string> Missing, SortedDictionary<string, Dictionary<string, string>> Entries) best = (null, [], [], Entries());
         var bestScore = int.MaxValue;
         foreach (var (key, values) in candidates)
         {
             var prefixes = Prefixes(values.Keys);
             var fields = new Dictionary<string, string>();
             var missing = new List<string>();
+            var entries = Entries();
             var unstored = 0;
             foreach (var (path, value) in wanted)
             {
-                if (IsNewEntry(path, prefixes))
-                    missing.Add(path);
+                if (NewEntry(path, prefixes) is { } entry)
+                {
+                    if (growLists && prefixes.Contains(entry[..entry.LastIndexOf('[')] + "[0]"))
+                    {
+                        if (!entries.TryGetValue(entry, out var entryFields))
+                            entries[entry] = entryFields = [];
+                        entryFields[path[entry.Length..].TrimStart('.')] = value;
+                    }
+                    else
+                        missing.Add(path);
+                }
                 else if (!values.TryGetValue(path, out var has))
                     (fields[path], unstored) = (value, unstored + 1);
                 else if (!ModEdit.Same(value, has))
@@ -251,9 +279,9 @@ public static partial class ModImport
                 else
                     missing.Add(path);
             }
-            var score = missing.Count * 1000 + unstored * 10 + fields.Count;
+            var score = missing.Count * 1000 + entries.Count * 20 + unstored * 10 + fields.Count;
             if (score < bestScore)
-                (best, bestScore) = ((key, fields, missing), score);
+                (best, bestScore) = ((key, fields, missing, entries), score);
         }
         return best;
     }
@@ -310,6 +338,8 @@ public static partial class ModImport
         var byList = string.CompareOrdinal(listA, listB);
         return byList != 0 ? byList : Index(a).CompareTo(Index(b));
     }
+
+    static SortedDictionary<string, Dictionary<string, string>> Entries() => new(Comparer<string>.Create(EntryOrder));
 
     static int Index(string entry) => int.Parse(entry[(entry.LastIndexOf('[') + 1)..^1]);
 
