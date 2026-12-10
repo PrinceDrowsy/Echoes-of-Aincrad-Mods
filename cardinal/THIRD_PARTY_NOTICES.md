@@ -24,6 +24,14 @@ Cardinal packs text mods with [repak](https://github.com/trumank/repak) by Truma
 
 Cardinal decodes the game's animation with CUE4Parse's native library, `CUE4Parse-Natives.dll`, which ships unchanged beside `Cardinal.exe`. It's built from CUE4Parse's own source (Apache License 2.0, as above) at the commit Cardinal's CUE4Parse package was made from, with only its ACL part, using Zig's clang (`build.ps1 natives`). Inside it are the [Animation Compression Library](https://github.com/nfrechette/acl) (`licenses/acl-LICENSE.txt`) and [Realtime Math](https://github.com/nfrechette/rtm) (`licenses/rtm-LICENSE.txt`) by Nicholas Frechette and contributors, both under the MIT License, plus the C++ runtime support Zig links in from LLVM (Apache License 2.0 with LLVM exception) and mingw-w64 (public domain and Zope Public License 2.1).
 
+## vgmstream
+
+Cardinal decodes the game's voices with [vgmstream](https://github.com/vgmstream/vgmstream) by Adam Gashlin, bnnm and contributors, shipped unchanged from its r2168 Windows release in the `vgmstream` folder beside `Cardinal.exe`, which runs it as a separate program. Its own licence is permissive (`licenses/vgmstream-COPYING.txt`). The libraries that come with it are separate DLLs in the same folder, so they can be swapped for other builds:
+
+- **FFmpeg** (`avcodec`, `avformat`, `avutil` and `swresample`, built for vgmstream without any GPL parts and with Opus) under the GNU Lesser General Public License 2.1 or later (`licenses/LGPL-2.1.txt`). Source: [ffmpeg.org](https://ffmpeg.org/download.html); vgmstream's build settings are in its repository.
+- **mpg123** under the GNU Lesser General Public License 2.1 (`licenses/LGPL-2.1.txt`). Source: [mpg123.de](https://www.mpg123.de/download.shtml).
+- **Opus** (inside FFmpeg's DLL), **libvorbis** and **Speex** by the Xiph.Org Foundation and contributors, and **CELT** by Jean-Marc Valin and contributors, under BSD-style licences (`licenses/opus-COPYING.txt`, `licenses/vorbis-COPYING.txt`, `licenses/speex-COPYING.txt`, `licenses/celt-COPYING.txt`).
+
 ## Other libraries
 
 | Library | License | Copyright |
