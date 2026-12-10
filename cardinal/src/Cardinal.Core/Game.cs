@@ -43,9 +43,9 @@ public sealed partial class Game : IDisposable
     /// Opens the unmodded game by default. With installed mods included, files in Paks\~mods override the
     /// originals as they do in game: lovely for poking around, but never what an edit should start from.
     /// </summary>
-    public static Game Open(Settings settings, bool withMods = false)
+    public static Game Open(Settings settings, bool withMods = false, string? mod = null)
     {
-        var provider = Mount(settings, withMods);
+        var provider = Mount(settings, withMods, mod: mod);
         var source = provider.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Internationalization.UStringTable>(ObjectPath(TextTablePath))
             .StringTable.KeysToEntries.ToDictionary(e => e.Key, e => e.Value);
         // Only the copy the game really loads. CUE4Parse's LoadLocalization merges every copy, and the game's own can beat a mod's.
@@ -57,9 +57,10 @@ public sealed partial class Game : IDisposable
 
     /// <summary>
     /// Mounts the game's containers, and with withMods everything under Paks too, without reading any text. Without
-    /// mappings the files can be copied but no table or asset can be read.
+    /// mappings the files can be copied but no table or asset can be read. A mod folder goes on top as if it were the
+    /// only mod installed, wherever it sits on disk.
     /// </summary>
-    public static DefaultFileProvider Mount(Settings settings, bool withMods, bool mappings = true)
+    public static DefaultFileProvider Mount(Settings settings, bool withMods, bool mappings = true, string? mod = null)
     {
         var problems = settings.Problems(mappings).ToList();
         if (problems.Count > 0)
@@ -72,6 +73,9 @@ public sealed partial class Game : IDisposable
         if (mappings)
             provider.MappingsContainer = new FileUsmapTypeMappingsProvider(settings.MappingsFile!);
         provider.Initialize();
+        if (mod is not null)
+            foreach (var container in Containers(mod))
+                provider.RegisterVfs(container);
         provider.SubmitKey(new FGuid(), new FAesKey(settings.HexKey()));
         provider.PostMount();
 
@@ -82,6 +86,11 @@ public sealed partial class Game : IDisposable
         }
         return provider;
     }
+
+    /// <summary>A mod folder's .pak and .utoc files, in any subfolder, since mods often split into optional pieces.</summary>
+    public static IEnumerable<string> Containers(string mod) =>
+        Directory.EnumerateFiles(mod, "*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".pak", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".utoc", StringComparison.OrdinalIgnoreCase));
 
     // CUE4Parse is picky: Folder/Name.Name, not a file name with its extension.
     static string ObjectPath(string file)
@@ -104,6 +113,9 @@ public sealed partial class Game : IDisposable
     private static partial System.Text.RegularExpressions.Regex Replacement();
 
     public bool HasText(string key) => sourceText.ContainsKey(key);
+
+    /// <summary>Every key in the main string table.</summary>
+    public IEnumerable<string> TextKeys => sourceText.Keys;
 
     /// <summary>A main string table key's own English, before any language's line replaces it.</summary>
     public string? SourceText(string key) => sourceText.GetValueOrDefault(key);
