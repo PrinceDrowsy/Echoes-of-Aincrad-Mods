@@ -43,6 +43,9 @@ static class Cli
                 Functions whose parameters match a delegate's or dispatcher's, type for type, so they are very
                 likely what runs when it fires, its own Blueprint or module first. DELEGATE is a name, or the path
                 find hooks prints when the name means several. A hint, not proof: nothing says who listens to what.
+          voice get KEY --out DIR
+                The recordings behind a voiced line of text, such as Main_gev_07_01_02_00805, decoded to WAV in DIR
+                as KEY_en.wav, KEY_ja.wav and so on: language, Wwise media ID, file. Needs vgmstream beside Cardinal.exe.
           used-by TABLE ROW
           used-by VALUE
                 Every table row and script step that refers to a row, or to a value such as a text key, a character's
@@ -177,6 +180,7 @@ static class Cli
                 3 when Word(0) == "text" && Word(1) == "export" => WithGame(options, (game, _) => ExportText(game, w[2], options)),
                 5 when Word(0) == "text" && Word(1) == "import" => WithUnmoddedGame(options, (game, _) => ImportText(game, w[2], w[3], w[4])),
                 5 when Word(0) == "import" && Word(1) == "table" => WithUnmoddedGame(options, (game, settings) => ImportTable(game, settings, w[2], w[3], w[4])),
+                3 when Word(0) == "voice" && Word(1) == "get" => WithGame(options, (game, settings) => GetVoice(game, settings, w[2], options.Required("out"))),
                 2 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, null, w[1])),
                 3 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, w[1], w[2])),
                 1 when Word(0) == "snapshot" => WithGame(options, (game, settings) => TakeSnapshot(game, settings, options.Required("out"), options.Has("with-mods"))),
@@ -349,6 +353,20 @@ static class Cli
         return handlers.Count == 0
             ? Print($"No function takes the same parameters as {name}.")
             : Lines(handlers.Select(h => $"{h.KindName}\t{h.Path}\t{h.Signature}"));
+    }
+
+    static int GetVoice(Game game, Settings settings, string key, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var lines = new List<string>();
+        foreach (var recording in new Audio.VoiceLines(game, settings).Recordings(key))
+        {
+            var language = recording.Language switch { "English(US)" => "en", "Japanese(JP)" => "ja", var other => other };
+            var wav = Path.Combine(folder, $"{key}_{language}.wav");
+            Audio.VoiceLines.Decode(recording, wav);
+            lines.Add($"{recording.Language}\t{recording.MediaId}\t{wav}");
+        }
+        return Lines(lines);
     }
 
     static int FindUses(Game game, string? table, string what)
