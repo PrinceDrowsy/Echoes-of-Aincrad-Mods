@@ -703,8 +703,13 @@ public sealed class EditableAsset
                 break;
             case EnumPropertyData enumeration:
                 var value = EnumValue(enumeration.EnumType?.ToString(), text, property);
-                // A byte-backed enum is written as its index in the mappings, which name values without the type.
-                if (commit) enumeration.Value = Name(enumeration.InnerType?.ToString() == "ByteProperty" ? value[(value.IndexOf("::") + 2)..] : value);
+                // A byte-backed enum is written as its index in the mappings, which name values without the type; others
+                // as the full EType::Value name. The value already held says which, even inside a list, where the inner
+                // type can claim a byte while the game really stores names. Sneaky! (・_・;)
+                var byIndex = enumeration.Value?.ToString() is { } held
+                    ? !held.Contains("::")
+                    : enumeration.InnerType?.ToString() == "ByteProperty";
+                if (commit) enumeration.Value = Name(byIndex ? value[(value.IndexOf("::") + 2)..] : value);
                 break;
             case BytePropertyData { ByteType: BytePropertyType.FName } byteEnum:
                 var byteValue = EnumValue(byteEnum.EnumType?.ToString(), text, property);

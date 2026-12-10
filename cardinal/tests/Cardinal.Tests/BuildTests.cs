@@ -252,6 +252,29 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void EnumsInsideListsReadBackLikeTheGamesOwn()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string table = "Items/OneHandedSwordWeaponEnhancement", row = "7", ranks = "AbilityCorrectionRankDEX";
+        var before = TableCatalog.Discover(game).Single(s => s.Id == table).Load(game);
+        var fields = before.Rows.Single(r => r.Key == row).Fields;
+        var values = ((JArray)fields[ranks]!).Select(v => v.ToString()).ToList();
+        var other = values.FindIndex(v => v != values[0]);
+        Assert.True(other > 0, "the row needs two different ranks");
+        var project = new ModProject { Name = "Ranks" };
+        project.Set(new ModEdit(table, row, $"{ranks}[0]", values[other]));
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        using var modded = Game.Open(fixture.Settings, true);
+        var after = TableCatalog.Discover(modded).Single(s => s.Id == table).Load(modded).Rows.Single(r => r.Key == row).Fields;
+        var expected = (JObject)fields.DeepClone();
+        ((JArray)expected[ranks]!)[0] = values[other];
+        Assert.Equal(expected.ToString(), after.ToString());
+    }
+
+    [Fact]
     public void EntriesGoOnTheEndOfARowsList()
     {
         var game = fixture.Require();
