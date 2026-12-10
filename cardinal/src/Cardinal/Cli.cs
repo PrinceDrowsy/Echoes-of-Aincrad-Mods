@@ -119,6 +119,11 @@ static class Cli
                 Reads a table's CSV from export tables back into the project: every value that differs from the
                 game becomes a change, as set would make it. Lists rows and columns the game doesn't have, and
                 values that can't be set. Text columns are left out; change text with text set or text import.
+          import mod FOLDER PROJECT
+                Turns a mod made with any tool, the .pak, .utoc and .ucas files in FOLDER, into a new project: every
+                table value, row, list entry and line of text it changes becomes a change, so it can be merged and
+                rebuilt after game updates. Lists what can't become a change, the game files it replaces whole,
+                and how many files of its own it has, which stay with the mod: keep it installed for those.
           clean PROJECT
                 Removes changes that set a value or line of text to what the unmodded game already has, as a game
                 update or an import can leave behind, and lists them. They change nothing, but each still puts its
@@ -183,6 +188,9 @@ static class Cli
                 7 when Word(0) == "text" && Word(1) == "set" => WithUnmoddedGame(options, (game, _) => SetText(game, w[2], w[3], w[4], w[5], w[6])),
                 3 when Word(0) == "text" && Word(1) == "export" => WithGame(options, (game, _) => ExportText(game, w[2], options)),
                 5 when Word(0) == "text" && Word(1) == "import" => WithUnmoddedGame(options, (game, _) => ImportText(game, w[2], w[3], w[4])),
+                4 when Word(0) == "import" && Word(1) == "mod" => options.Has("with-mods")
+                    ? Fail(Usage, "This command always works from the unmodded game, so it can't take --with-mods.")
+                    : Guarded(() => ImportMod(options.Apply(Settings.Load()), w[2], w[3])),
                 5 when Word(0) == "import" && Word(1) == "table" => WithUnmoddedGame(options, (game, settings) => ImportTable(game, settings, w[2], w[3], w[4])),
                 >= 4 when Word(0) == "voice" && Word(1) == "splice" => WithGame(options, (game, settings) => SpliceVoice(game, settings, w[2], w.Skip(3).ToList())),
                 3 when Word(0) == "voice" && Word(1) == "get" => WithGame(options, (game, settings) => GetVoice(game, settings, w[2], options.Required("out"))),
@@ -522,6 +530,27 @@ static class Cli
         Console.WriteLine($"Imported {result.Changed} changed values into {projectPath}. " +
                           $"Not in the game: {result.Missing.Count}. Can't be set: {result.Problems.Count}.");
         return result.Missing.Count + result.Problems.Count == 0 ? Ok : Found;
+    }
+
+    static int ImportMod(Settings settings, string folder, string projectPath)
+    {
+        if (!Directory.Exists(folder))
+            throw new ArgumentException($"No folder at {folder}.");
+        if (!Game.Containers(folder).Any())
+            throw new ArgumentException($"{folder} has no .pak or .utoc files.");
+        if (File.Exists(projectPath))
+            throw new ArgumentException($"{projectPath} already exists. Import into a new project, then merge it with others.");
+        var result = ModImport.Import(settings, folder, Path.GetFileNameWithoutExtension(projectPath));
+        result.Project.Save(projectPath);
+        foreach (var skipped in result.Skipped)
+            Console.WriteLine($"can't import  {skipped}");
+        foreach (var file in result.Replaced)
+            Console.WriteLine($"replaces      {file}");
+        foreach (var group in result.Added.GroupBy(f => Path.GetDirectoryName(f)!.Replace('\\', '/')))
+            Console.WriteLine($"its own       {group.Key}/ ({group.Count()} files)");
+        Console.WriteLine($"Imported {result.Project.Changes} changes into {projectPath}, at priority {result.Project.Priority} so they outrank the mod's own tables. " +
+                          $"Can't import: {result.Skipped.Count}. Game files it replaces whole: {result.Replaced.Count}. Files of its own: {result.Added.Count}.");
+        return result.Skipped.Count == 0 ? Ok : Found;
     }
 
     static int SetRule(Game game, Settings settings, string projectPath, string tableId, string field, string change, string? where)
