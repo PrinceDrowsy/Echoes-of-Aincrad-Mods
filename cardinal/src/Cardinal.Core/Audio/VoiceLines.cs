@@ -1,0 +1,98 @@
+using System.Buffers.Binary;
+using System.Text.RegularExpressions;
+using Cardinal.Mods;
+using CUE4Parse.UE4.Assets.Exports.Wwise;
+using CUE4Parse.UE4.Wwise;
+
+namespace Cardinal.Audio;
+
+/// <summary>One recording of a voice line: its language as Wwise names it, such as English(US), and its Wwise media ID.</summary>
+public sealed record VoiceRecording(string Language, uint MediaId, byte[] Wem);
+
+/// <summary>
+/// Finds the recordings behind a line of text. Every voiced line has a Wwise event named after its text key
+/// (VO_Main_gev_07_01_02_00805 plays Main_gev_07_01_02_00805), and the event knows each language's soundbank.
+/// </summary>
+public sealed partial class VoiceLines(Game game, Settings settings)
+{
+    const string Events = "/WwiseAudio/Events/VO/";
+
+    // Setting up CUE4Parse's Wwise reader opens every soundbank once (about two seconds), so it waits until it's needed.
+    WwiseProvider? wwise;
+    Dictionary<string, string>? events;
+    readonly Dictionary<string, HashSet<uint>> bankMedia = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The voice event file for a text key, or null when the line isn't voiced.</summary>
+    public string? Event(string textKey)
+    {
+        events ??= game.Provider.Files.Keys
+            .Where(k => k.Contains(Events, StringComparison.OrdinalIgnoreCase) && k.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase))
+            .Select(k => (Key: EventKey().Replace(Path.GetFileNameWithoutExtension(k), ""), Path: k))
+            .DistinctBy(e => e.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(e => e.Key, e => e.Path, StringComparer.OrdinalIgnoreCase);
+        return events.GetValueOrDefault(textKey);
+    }
+
+    /// <summary>Every language's recording of a line. Which language is which comes from the bank that holds it.</summary>
+    public IReadOnlyList<VoiceRecording> Recordings(string textKey)
+    {
+        var path = Event(textKey) ?? throw new ArgumentException($"{textKey} has no voice line. Voiced lines have keys like Main_gev_07_01_02_00805.");
+        var voiceEvent = game.Load<UAkAudioEvent>(path);
+        wwise ??= new WwiseProvider(game.Provider, settings.PaksFolder!);
+
+        var languages = new List<(string Language, HashSet<uint> Media)>();
+        foreach (var (language, data) in voiceEvent.EventCookedData?.EventLanguageMap ?? [])
+            if (data is { } cooked)
+                languages.Add((language.LanguageName.Text, cooked.SoundBanks.SelectMany(b => Media(b.SoundBankPathName.Text)).ToHashSet()));
+
+        var recordings = new List<VoiceRecording>();
+        foreach (var sound in wwise.ExtractAudioEventSounds(voiceEvent).DistinctBy(s => s.OutputPath))
+        {
+            var id = uint.Parse(MediaId().Match(sound.OutputPath).Groups[1].Value);
+            var language = languages.FirstOrDefault(l => l.Media.Contains(id)).Language ?? "Unknown";
+            recordings.Add(new VoiceRecording(language, id, sound.GetData()));
+        }
+        return recordings;
+    }
+
+    // A soundbank's DIDX chunk indexes the media it carries: ID, offset and size, twelve bytes each.
+    HashSet<uint> Media(string bank)
+    {
+        if (bankMedia.TryGetValue(bank, out var cached))
+            return cached;
+        var data = game.Provider.SaveAsset(game.Spelling($"{game.Provider.ProjectName}/Content/WwiseAudio/{bank}"));
+        var ids = new HashSet<uint>();
+        for (var at = 0; at + 8 <= data.Length;)
+        {
+            var size = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(at + 4));
+            if (data.AsSpan(at, 4).SequenceEqual("DIDX"u8))
+                for (var entry = at + 8; entry + 12 <= at + 8 + size; entry += 12)
+                    ids.Add(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(entry)));
+            at += 8 + size;
+        }
+        return bankMedia[bank] = ids;
+    }
+
+    /// <summary>Decodes a recording to a 16-bit WAV file with vgmstream, which ships in Cardinal's vgmstream folder.</summary>
+    public static void Decode(VoiceRecording recording, string wav)
+    {
+        var wem = Path.Combine(Path.GetTempPath(), $"cardinal-{recording.MediaId}.wem");
+        File.WriteAllBytes(wem, recording.Wem);
+        try
+        {
+            var (ok, output) = Tools.Run(Path.Combine("vgmstream", "vgmstream-cli.exe"), "-o", Path.GetFullPath(wav), wem);
+            if (!ok || !File.Exists(wav))
+                throw new GameReadException($"vgmstream couldn't decode recording {recording.MediaId}. {output}".Trim());
+        }
+        finally
+        {
+            File.Delete(wem);
+        }
+    }
+
+    [GeneratedRegex(@"^V[oO]_", RegexOptions.IgnoreCase)]
+    private static partial Regex EventKey();
+
+    [GeneratedRegex(@"\((\d+)\)$")]
+    private static partial Regex MediaId();
+}
