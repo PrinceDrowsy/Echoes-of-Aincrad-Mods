@@ -46,6 +46,10 @@ static class Cli
           voice get KEY --out DIR
                 The recordings behind a voiced line of text, such as Main_gev_07_01_02_00805, decoded to WAV in DIR
                 as KEY_en.wav, KEY_ja.wav and so on: language, Wwise media ID, file. Needs vgmstream beside Cardinal.exe.
+          voice splice OUT.wav PART PART...
+                Joins pieces of voiced lines into one WAV. A PART is KEY:LANGUAGE:START-END in seconds, such as
+                Main_gev_07_01_02_00805:en:0.00-1.20, or pause:MS for a pause in the speaker's own room tone.
+                Pieces are levelled to each other and each join is lined up and crossfaded; pitch is left alone.
           used-by TABLE ROW
           used-by VALUE
                 Every table row and script step that refers to a row, or to a value such as a text key, a character's
@@ -180,6 +184,7 @@ static class Cli
                 3 when Word(0) == "text" && Word(1) == "export" => WithGame(options, (game, _) => ExportText(game, w[2], options)),
                 5 when Word(0) == "text" && Word(1) == "import" => WithUnmoddedGame(options, (game, _) => ImportText(game, w[2], w[3], w[4])),
                 5 when Word(0) == "import" && Word(1) == "table" => WithUnmoddedGame(options, (game, settings) => ImportTable(game, settings, w[2], w[3], w[4])),
+                >= 4 when Word(0) == "voice" && Word(1) == "splice" => WithGame(options, (game, settings) => SpliceVoice(game, settings, w[2], w.Skip(3).ToList())),
                 3 when Word(0) == "voice" && Word(1) == "get" => WithGame(options, (game, settings) => GetVoice(game, settings, w[2], options.Required("out"))),
                 2 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, null, w[1])),
                 3 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, w[1], w[2])),
@@ -367,6 +372,41 @@ static class Cli
             lines.Add($"{recording.Language}\t{recording.MediaId}\t{wav}");
         }
         return Lines(lines);
+    }
+
+    static int SpliceVoice(Game game, Settings settings, string output, IReadOnlyList<string> specs)
+    {
+        var voices = new Audio.VoiceLines(game, settings);
+        var clips = new Dictionary<string, Audio.Clip>();
+        var parts = new List<Audio.SplicePart>();
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        foreach (var spec in specs)
+        {
+            var fields = spec.Split(':');
+            if (fields is ["pause", var ms] && double.TryParse(ms, invariant, out var pause))
+            {
+                parts.Add(new Audio.SplicePause(pause / 1000));
+                continue;
+            }
+            var range = fields.Length == 3 ? fields[2].Split('-') : [];
+            if (range.Length != 2 || !double.TryParse(range[0], invariant, out var start) || !double.TryParse(range[1], invariant, out var end) || end <= start)
+                throw new ArgumentException($"{spec} isn't a part. Write KEY:LANGUAGE:START-END in seconds, such as Main_gev_07_01_02_00805:en:0.00-1.20, or pause:MS.");
+            var id = $"{fields[0]}:{fields[1]}";
+            if (!clips.TryGetValue(id, out var clip))
+            {
+                var language = fields[1].ToLowerInvariant() switch { "en" => "English(US)", "ja" => "Japanese(JP)", var other => other };
+                var recording = voices.Recordings(fields[0]).FirstOrDefault(r => r.Language.Equals(language, StringComparison.OrdinalIgnoreCase))
+                                ?? throw new ArgumentException($"{fields[0]} has no {fields[1]} recording.");
+                var wav = Path.Combine(Path.GetTempPath(), $"cardinal-{recording.MediaId}.wav");
+                Audio.VoiceLines.Decode(recording, wav);
+                clips[id] = clip = Audio.Clip.Read(wav);
+                File.Delete(wav);
+            }
+            parts.Add(new Audio.SplicePiece(clip, id, start, end));
+        }
+        var line = Audio.Splice.Join(parts);
+        line.Write(output);
+        return Print($"Wrote {line.Seconds:0.00} s to {output}");
     }
 
     static int FindUses(Game game, string? table, string what)
