@@ -27,4 +27,14 @@
     <None Include="$(NativesDll)" Link="CUE4Parse-Natives.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
+  <!-- vgmstream (ISC-style; its FFmpeg and mpg123 DLLs are LGPL, CELT, Speex and libvorbis BSD-style) decodes the game's
+       Wwise voices. It lives in tools\vgmstream and is copied into a vgmstream folder beside the exe. Published builds
+       leave it out until THIRD_PARTY_NOTICES carries every one of those licences. -->
+  <PropertyGroup>
+    <VgmstreamDir Condition="'$(VgmstreamDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\tools\vgmstream\</VgmstreamDir>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(VgmstreamDir)vgmstream-cli.exe')">
+    <None Include="$(VgmstreamDir)*.exe;$(VgmstreamDir)*.dll" Link="vgmstream\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
 </Project>
