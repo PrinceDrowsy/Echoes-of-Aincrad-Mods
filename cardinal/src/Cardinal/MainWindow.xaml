@@ -411,6 +411,8 @@
                     </TextBlock>
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Button Content="Add projects..." Padding="8,2" Margin="0,0,4,4" Click="AddMergeProjects" />
+                        <Button Content="Import a mod..." Padding="8,2" Margin="0,0,4,4" Click="ImportMod"
+                                ToolTip="Turns a mod made with any tool into a project, so it can be merged and rebuilt after game updates too." />
                         <Button Content="Remove" Padding="8,2" Margin="0,0,4,4" Click="RemoveMergeProject" />
                         <Button Content="Move up" Padding="8,2" Margin="0,0,4,4" Click="MoveMergeUp" />
                         <Button Content="Move down" Padding="8,2" Margin="0,0,16,4" Click="MoveMergeDown" />

@@ -1470,6 +1470,29 @@ public partial class MainWindow : Window
         ShowMergeList();
     }
 
+    async void ImportMod(object sender, RoutedEventArgs e)
+    {
+        if (ChooseFolder("The mod's folder, with its .pak, .utoc and .ucas files") is not { } folder)
+            return;
+        if (!Game.Containers(folder).Any())
+        {
+            Status.Text = $"{folder} has no .pak or .utoc files.";
+            return;
+        }
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
+        if (await Run("Importing the mod, which takes about half a minute...", () => ModImport.Import(settings, folder, name)) is not { } result)
+            return;
+        Status.Text = $"Found {result.Project.Changes} changes in {name}.";
+        var window = new ImportModWindow(result, name) { Owner = this };
+        if (window.ShowDialog() != true || window.SavedTo is not { } saved)
+            return;
+        if (!settings.MergeProjects.Contains(saved, StringComparer.OrdinalIgnoreCase))
+            settings.MergeProjects.Add(saved);
+        settings.Save();
+        ShowMergeList();
+        Status.Text = $"Saved {Path.GetFileName(saved)} and added it to the merge list.";
+    }
+
     void RemoveMergeProject(object sender, RoutedEventArgs e) => ChangeMergeList(i => settings.MergeProjects.RemoveAt(i), -1);
 
     void MoveMergeUp(object sender, RoutedEventArgs e) => ChangeMergeList(i => Swap(i, i - 1), -1);
