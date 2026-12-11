@@ -53,6 +53,32 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void NewTextGoesInTheStringTableItNames()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // A scene's own table, which is where its Talk steps read their lines.
+        const string scene = "ST_MAIN_PEV_01_01_17", key = "Cardinal_BuildTest_Scene";
+        var project = new ModProject { Name = "SceneText" };
+        project.SetAddedText(new AddedText(scene, key, new() { ["en"] = "Hello from Cardinal", ["ja-JP"] = "カーディナルより" }));
+        project.SetAddedText(new AddedText("ST_NoSuchTable", "Cardinal_BuildTest_Nowhere", new() { ["en"] = "Lost" }));
+        Assert.Contains("no string table called ST_NoSuchTable", Assert.Single(ModBuilder.Check(game, fixture.Settings, project)).Problem);
+        project.RemoveAddedText("ST_NoSuchTable", "Cardinal_BuildTest_Nowhere");
+
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        using var modded = Game.Open(fixture.Settings, true);
+        var path = modded.StringTablePath(scene)!;
+        var table = modded.Provider.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Internationalization.UStringTable>(
+            path[..path.LastIndexOf('.')] + "." + scene).StringTable;
+        Assert.Equal(scene, table.TableNamespace);
+        Assert.Equal("Hello from Cardinal", table.KeysToEntries[key]);
+        // The scene's own lines are all still there.
+        Assert.Contains("Main_pev_01_01_17_00100", table.KeysToEntries.Keys);
+        Assert.Equal("カーディナルより", GameText.Load(modded, "ja-JP").Get(scene, key));
+    }
+
+    [Fact]
     public void ValueRulesChangeEveryMatchingRowButLeaveHandEditsAlone()
     {
         var game = fixture.Require();

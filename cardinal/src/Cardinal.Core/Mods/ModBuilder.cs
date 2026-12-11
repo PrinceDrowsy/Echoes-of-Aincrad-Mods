@@ -302,13 +302,13 @@ public static class ModBuilder
 
         foreach (var text in project.AddedText)
         {
-            if (text.Namespace != Game.TextNamespace)
-                problems.Add(new EditProblem(text, $"new text can only go in {Game.TextNamespace}, the game's main string table."));
-            else if (string.IsNullOrWhiteSpace(text.English))
+            if (string.IsNullOrWhiteSpace(text.English))
                 problems.Add(new EditProblem(text, "it has no English text. Every language without its own falls back to the English."));
+            else if (game.StringTablePath(text.Namespace) is not { } path)
+                problems.Add(new EditProblem(text, $"the game has no string table called {text.Namespace}."));
             else
             {
-                var table = Asset(Game.TextTablePath);
+                var table = Asset(path);
                 if (table.HasText(text.Key))
                     problems.Add(new EditProblem(text, "the game already has text with this key, so the mod would hide the game's own."));
                 else

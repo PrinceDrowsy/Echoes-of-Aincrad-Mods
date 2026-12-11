@@ -129,6 +129,14 @@ public sealed partial class Game : IDisposable
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The string table whose namespace is ns, or null. Each table is named after its namespace, wherever it sits:
+    /// the main one at the top, every scene's own in StringTable/Event.
+    /// </summary>
+    public string? StringTablePath(string ns) =>
+        FindFiles("ROD/DataAssets/StringTable/", ".uasset")
+            .FirstOrDefault(path => Path.GetFileNameWithoutExtension(path).Equals(ns, StringComparison.OrdinalIgnoreCase));
+
     public IPackage Package(string path) => Provider.LoadPackage(path);
 
     // Built the first time a path misses, which is rare enough that most runs never pay for it.

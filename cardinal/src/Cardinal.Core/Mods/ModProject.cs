@@ -48,8 +48,9 @@ public sealed record RowAddition(string Table, string Key, string From, Dictiona
 }
 
 /// <summary>
-/// A line of text the mod adds, for a new key that rows can point at. Text holds the line per language code and must
-/// have English; every language without its own line shows the English, as the game does for its own untranslated lines.
+/// A line of text the mod adds, for a new key that rows or Talk steps can point at, in the string table Namespace names.
+/// Text holds the line per language code and must have English; every language without its own line shows the English,
+/// as the game does for its own untranslated lines.
 /// </summary>
 public sealed record AddedText(string Namespace, string Key, Dictionary<string, string> Text)
 {
