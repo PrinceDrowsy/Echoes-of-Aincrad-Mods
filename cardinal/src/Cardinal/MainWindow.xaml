@@ -218,6 +218,8 @@
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
                                     <MenuItem Header="Edit this line in the Text tab" Click="EditLine" />
+                                    <MenuItem Header="Add a line after this one..." Click="AddLine" />
+                                    <MenuItem Header="Remove this line" Click="RemoveLine" />
                                     <MenuItem Header="Copy step id" Click="CopyStepId" />
                                 </ContextMenu>
                             </DataGrid.ContextMenu>

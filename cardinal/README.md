@@ -1,6 +1,6 @@
 # Cardinal - The Cardinal System
 
-A modding tool for Echoes of Aincrad, in the spirit of Skyrim's Creation Kit. It reads the game, builds data and text mods from your changes, adds new items, towns and creator parts, makes textures with The Seed, and merges mods that change the same files.
+A modding tool for Echoes of Aincrad, in the spirit of Skyrim's Creation Kit. It reads the game, builds data and text mods from your changes, adds new items, towns, creator parts and lines of dialogue, makes textures with The Seed, and merges mods that change the same files.
 
 - **Tables:** browse the game's items, recipes, enemies, skills, quests and every other data table, with English text next to each text key. Search, export to CSV or JSON, and import a CSV you've edited in a spreadsheet back as changes.
 - **Used by:** right-click a row or value to see everything in the game that refers to it: the shops, drops, recipes, quests and scripts that hand out or ask for an item, or every row and script step with a text key, a character's ID or an asset path. Double-click one to go there.
@@ -10,6 +10,7 @@ A modding tool for Echoes of Aincrad, in the spirit of Skyrim's Creation Kit. It
 - **Value rules:** one rule instead of hundreds of single changes, such as every blunt weapon's attack x1.2 or every price -20%. It's worked out again at each build, so it also reaches rows a game update adds, and values you change by hand keep your value.
 - **New items:** add an item that starts as a copy of an existing one, with its own ID, name and description in any language.
 - **New towns and assets:** add a town with its own name in the warp list, or a copy of any game asset under its own name, and keep every installed mod's new assets findable by the game with one registry patch.
+- **Dialogue:** add new lines to the game's scenes. Right-click a line in the Scripts tab to add one after it, said by the same character, and see the scene as your mod leaves it.
 - **Merging and conflicts:** combine several mods into one merged patch so they all work, and see which installed mods, made with Cardinal or not, replace the same game files and which copy the game loads.
 - **Map:** see each floor from above, cell by cell, colored by region, plus the HLOD grids the game draws in the distance. Switch on the developer layers the level designers left in the game, such as combat area circles with their sizes, treasure chest spots, barriers and size references. Hover for details, and switch on the cells installed mods replace.
 - **Hooks:** for UE4SS mods, search every function, event and delegate in the game's code and its Blueprints, with the exact path `RegisterHook` takes and whether a hook on it will fire. Right-click a delegate to find the functions that most likely run when it fires.
@@ -90,6 +91,12 @@ New pupils, eyebrows, eyelines, noses and jaws go in as new options at the end o
 `new part` adds all of it. It starts the new part as a copy of an existing one, mesh included, so it works in game straight away, and takes the next free ID: the game ships meshes for some numbers it doesn't offer, such as pupils 17 to 29, so those are skipped. To give a part a mesh of your own, ship it under the part's name on the game's head skeleton and add the part with `--own-mesh`, which leaves out the copy. The thumbnail starts as the copied part's; set `ThumbnailTexture` in its parts row to change it.
 
 Every part mod changes the same creator files, so two part mods replace each other's copies of them. Merge them to keep both: their meshes all go into the lists, since list items never clash. Hair is built differently and isn't covered yet.
+
+## Adding dialogue
+
+In the Scripts tab, right-click a line of dialogue and pick **Add a line after this one...**, or use `new line` on the command line. The new line is said right after it by the same character, before the scene carries on, and shows in the scene highlighted with your other changes. Add another after it to write several in a row, and right-click an added line to remove it again, which joins the scene back up as it was. Translate a new line on the Text tab like any other.
+
+A line on screen is three things: its text, an entry in the scene's talk data (`DA_Main_pev_01_01_17`) and a Talk step in the scene's script, and Cardinal adds all three. The game only shows a line whose key is named like its scene's own (`Main_pev_01_01_17_*`) and that lives in the scene's own string table, so Cardinal names it for you, counting from `_90000` to stay clear of the game's numbers. The text starts with the speaker's label, `{Rep_PartnerName_IOM}: ` for Iori, unless you give it one of your own, like `Kirito: `. New lines are unvoiced for now.
 
 ## Textures with The Seed
 

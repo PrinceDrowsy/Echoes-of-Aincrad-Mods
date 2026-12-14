@@ -494,17 +494,21 @@ public partial class MainWindow : Window
     {
         if (script is null || stepText is null)
             return;
+        // The scene as the project leaves it, so new lines show where they'll play.
+        var scene = script.With(game!, project);
         var technical = TechnicalBox.IsChecked == true;
         // The names switch only changes rows where Cardinal names a character itself, which are staging rows.
         NamesBox.IsEnabled = StagingBox.IsChecked == true && !technical;
-        stepText.Edits = project.TextEdits.Where(t => t.Culture == game!.Language).ToDictionary(t => t.Key, t => t.Value);
-        var sentences = stepText.Describe(script, RealNames);
+        stepText.Edits = project.TextEdits.Where(t => t.Culture == game!.Language).Select(t => (t.Key, t.Value))
+            .Concat(project.AddedText.Select(t => (t.Key, Value: t.Text.GetValueOrDefault(game!.Language, t.English))))
+            .ToDictionary(t => t.Key, t => t.Value);
+        var sentences = stepText.Describe(scene, RealNames);
         var words = FindingInside ? ScriptIndex.Words(ScriptSearchBox.Text) : [];
         bool Match(ScriptStep step) => words.Length > 0
             && ScriptIndex.Matches(words, sentences[step.Id].Text, Script.KindName(step.Kind), Script.Settings(step), step.Id, sentences[step.Id].TextKey);
         // A matching step shows even when it only stages the scene, so Find never points at a hidden row.
         bool Shown(ScriptStep step) => technical || StagingBox.IsChecked == true || !sentences[step.Id].Staging || Match(step);
-        var shown = script.Steps.Where(Shown).ToList();
+        var shown = scene.Steps.Where(Shown).ToList();
         // Shown steps are numbered 1, 2, 3 as listed, so "then" points at a row that's on screen.
         var numbers = shown.Select((s, i) => (s.Id, i + 1)).ToDictionary();
         int Number(ScriptStep step) => technical ? step.Number : numbers[step.Id];
@@ -514,8 +518,8 @@ public partial class MainWindow : Window
         foreach (var s in shown)
         {
             var sentence = sentences[s.Id];
-            rows.Add(new StepRow(Number(s).ToString(), OneLine(sentence.Text), script.Then(s, Shown, Number), Script.KindName(s.Kind),
-                Script.Settings(s), script.Leads(s), s.Id, sentence.TextKey, Edited(sentence.TextKey), Match(s)));
+            rows.Add(new StepRow(Number(s).ToString(), OneLine(sentence.Text), scene.Then(s, Shown, Number), Script.KindName(s.Kind),
+                Script.Settings(s), scene.Leads(s), s.Id, sentence.TextKey, Edited(sentence.TextKey) || Changed(s.Id), Match(s)));
             // With one cutscene the event's lines are its dialogue; with several, there's no telling who says what (´・ω・`)
             if (cutscenes is [var only] && only == s)
                 rows.AddRange(eventLines.Select(line =>
@@ -527,9 +531,9 @@ public partial class MainWindow : Window
             column.Visibility = technical ? Visibility.Collapsed : Visibility.Visible;
         foreach (var column in new[] { KindColumn, SettingsColumn, LeadsColumn, IdColumn })
             column.Visibility = technical ? Visibility.Visible : Visibility.Collapsed;
-        ScriptInfo.Text = (shown.Count == script.Steps.Count
-            ? $"{script.Source.Package}: {script.Steps.Count} steps."
-            : $"{script.Source.Package}: {shown.Count} of {script.Steps.Count} steps; the rest only stage the scene.")
+        ScriptInfo.Text = (shown.Count == scene.Steps.Count
+            ? $"{scene.Source.Package}: {scene.Steps.Count} steps."
+            : $"{scene.Source.Package}: {shown.Count} of {scene.Steps.Count} steps; the rest only stage the scene.")
             + (cutscenes.Count > 1 && eventLines.Count > 0 ? $" Its {cutscenes.Count} cutscenes share {eventLines.Count} lines of dialogue." : "")
             + (words.Length > 0 ? $" Find marks {Rows(rows.Count(r => r.Match))}." : "");
     }
@@ -540,6 +544,9 @@ public partial class MainWindow : Window
     static string OneLine(string text) => text.Replace("\r\n", " ").Replace('\n', ' ');
 
     bool Edited(string? key) => key is not null && project.TextEdits.Any(t => t.Culture == game!.Language && t.Key == key);
+
+    bool Changed(string step) =>
+        project.FindNode(script!.Source.Package, step) is not null || project.FindAddedNode(script.Source.Package, step) is not null;
 
     // Dialogue is edited where all the text lives, so a line changed here and in the Text tab is one change, not two
     // fighting ones, in every language.
@@ -553,6 +560,48 @@ public partial class MainWindow : Window
         TextSearchBox.Text = key;
         Tabs.SelectedItem = TextTab;
         Status.Text = $"{key}: double-click its text to change it, then come back to Scripts to see it in the scene.";
+    }
+
+    // The window writes lines through the same template as new line on the command line, so the two can't drift apart.
+    async void AddLine(object sender, RoutedEventArgs e)
+    {
+        if (game is null || script is null || StepGrid.SelectedItem is not StepRow { Id.Length: > 0 } row)
+        {
+            Status.Text = "Pick a line of dialogue to add one after.";
+            return;
+        }
+        var dialog = new NewLineWindow(row.Text.Trim()) { Owner = this };
+        if (dialog.ShowDialog() != true)
+            return;
+        var (current, adding, line) = (game, project, new NewLine(script.Source.Package, row.Id, dialog.Line));
+        if (await Run("Adding the line...", () => LineTemplate.Add(current, adding, line)) is not { } key)
+            return;
+        MarkDirty();
+        ShowSteps();
+        ShowText();
+        Status.Text = $"Added {key}, highlighted in the scene. Translate it on the Text tab like any other line.";
+    }
+
+    void RemoveLine(object sender, RoutedEventArgs e)
+    {
+        if (script is null || StepGrid.SelectedItem is not StepRow row || project.FindAddedNode(script.Source.Package, row.Id) is null)
+        {
+            Status.Text = "Pick a line your mod added to remove it.";
+            return;
+        }
+        try
+        {
+            LineTemplate.Remove(script, project, row.Id);
+        }
+        catch (EditException ex)
+        {
+            Status.Text = ex.Message;
+            return;
+        }
+        MarkDirty();
+        ShowSteps();
+        ShowText();
+        Status.Text = "Removed the line. The scene runs on as it did before it.";
     }
 
     async void TabChanged(object sender, SelectionChangedEventArgs e)
