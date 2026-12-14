@@ -241,7 +241,8 @@ public static class ModBuilder
 
         EditableAsset? Package(string package, Action<string> fail)
         {
-            var file = package.StartsWith("/Game/") ? AssetCopier.File(package) : null;
+            // Scripts name assets in their own case, which isn't always the files' (EventTalk/Pev for EventTalk/PEV).
+            var file = package.StartsWith("/Game/") ? game.Spelling(AssetCopier.File(package)) : null;
             if (file is not null && game.Provider.Files.ContainsKey(file))
                 return Asset(file);
             fail("no such asset. Write it as a /Game path, as in /Game/ROD/Flow/FlowGraphs/Tutorial/Flow_Tutorial_Chest.");
