@@ -741,6 +741,15 @@ public sealed class EditableAsset
             case NamePropertyData name:
                 if (commit) name.Value = Name(text);
                 break;
+            // Places and turns, such as where an NPC stands, as three numbers: X Y Z, or pitch, yaw and roll.
+            case VectorPropertyData or StructPropertyData { Value: [VectorPropertyData] }:
+                var (x, y, z) = Three(text, property);
+                if (commit) Inner<VectorPropertyData>(property).Value = new FVector(x, y, z);
+                break;
+            case RotatorPropertyData or StructPropertyData { Value: [RotatorPropertyData] }:
+                var (pitch, yaw, roll) = Three(text, property);
+                if (commit) Inner<RotatorPropertyData>(property).Value = new FRotator(pitch, yaw, roll);
+                break;
             case StrPropertyData str:
                 if (commit) str.Value = new FString(text);
                 break;
@@ -785,6 +794,19 @@ public sealed class EditableAsset
             default:
                 throw new EditException($"{property.Name} is a {property.PropertyType} field, which Cardinal can't edit yet.");
         }
+    }
+
+    // A vector or rotator sits either on its own or wrapped in a struct of the same name, as RootData's Location is.
+    static T Inner<T>(PropertyData property) where T : PropertyData =>
+        property as T ?? (T)((StructPropertyData)property).Value[0];
+
+    static (double, double, double) Three(string text, PropertyData property)
+    {
+        var parts = text.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
+        var numbers = parts.Select(p => double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : double.NaN).ToArray();
+        return numbers.Length == 3 && !numbers.Any(double.IsNaN)
+            ? (numbers[0], numbers[1], numbers[2])
+            : throw Expected("three numbers, as in -71650 150700 24100", property);
     }
 
     FName Name(string text)
