@@ -86,6 +86,40 @@ public static partial class LineTemplate
         return key;
     }
 
+    /// <summary>
+    /// Takes a line the project added back out of the game's script: its text, its talk data entry and its step, with
+    /// the step before it leading on to the step after it again. A relink left that the game already has goes too.
+    /// </summary>
+    public static void Remove(Script script, ModProject project, string id)
+    {
+        var graph = script.Source.Package;
+        var line = project.FindAddedNode(graph, id) is { Kind: Talk } found
+            ? found
+            : throw new EditException($"Step {id} isn't a line the project added.");
+        var key = line.Fields["TextID"];
+        var next = line.Links.GetValueOrDefault(Out, "");
+
+        if (project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && n.Links.GetValueOrDefault(Out) == id) is { } before)
+            project.SetAddedNode(before with { Links = new(before.Links) { [Out] = next } });
+        else if (project.NodeChanges.FirstOrDefault(c => c.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && c.Links?.GetValueOrDefault(Out) == id) is { } change)
+        {
+            var links = new Dictionary<string, string>(change.Links!) { [Out] = next };
+            var original = script.Steps.First(s => s.Id == change.Node).Links.FirstOrDefault(l => l.Output == Out)?.To;
+            if (next == original)
+                links.Remove(Out);
+            if (change is { Kind: null, Fields.Count: 0, Outputs.Count: 0 } && links.Count == 0)
+                project.RemoveNode(graph, change.Node);
+            else
+                project.SetNode(change with { Links = links });
+        }
+
+        project.RemoveAddedNode(graph, id);
+        if (project.AddedText.FirstOrDefault(t => t.Key == key) is { } text)
+            project.RemoveAddedText(text.Namespace, text.Key);
+        if (project.AddedListEntries.FirstOrDefault(e => e.Row.Length == 0 && e.List == TalkInfo && e.Fields.GetValueOrDefault("TextID") == key) is { } entry)
+            project.RemoveListEntry(entry.Label);
+    }
+
     static ScriptSource Find(Game game, string name)
     {
         var matches = Script.List(game).Where(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)

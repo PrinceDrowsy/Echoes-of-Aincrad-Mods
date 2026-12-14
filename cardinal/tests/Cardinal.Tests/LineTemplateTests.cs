@@ -49,6 +49,28 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
         Assert.Equal(Shape(script), Shape(planned));
     }
 
+    [Fact]
+    public void RemovingLinesStitchesTheSceneBackUp()
+    {
+        var game = fixture.Require();
+        var script = Script.Load(game, Script.List(game).Single(s => s.Name == Scene));
+        var project = new ModProject();
+        LineTemplate.Add(game, project, new NewLine(Scene, "2", "One."));
+        var one = project.AddedNodes[0].Node;
+        LineTemplate.Add(game, project, new NewLine(Scene, one, "Two."));
+        var two = project.AddedNodes.Single(n => n.Node != one).Node;
+
+        LineTemplate.Remove(script, project, one);
+        var scene = script.With(game, project);
+        Assert.Equal(two, Assert.Single(scene.Steps.Single(s => s.Id == Iori).Links).To);
+        Assert.Equal(Next, Assert.Single(scene.Steps.Single(s => s.Id == two).Links).To);
+        Assert.Equal(["Main_pev_01_01_17_90010"], project.AddedText.Select(t => t.Key));
+
+        LineTemplate.Remove(script, project, two);
+        Assert.Equal(0, project.Changes);
+        Assert.Throws<EditException>(() => LineTemplate.Remove(script, project, Iori));
+    }
+
     [Theory]
     [InlineData(Scene, "1", "not a line")]
     [InlineData(Scene, "99", "has no step")]
