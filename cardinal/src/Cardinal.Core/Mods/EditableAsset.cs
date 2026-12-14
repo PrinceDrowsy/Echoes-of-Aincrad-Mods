@@ -508,12 +508,15 @@ public sealed class EditableAsset
         }
     }
 
-    // The kind's class and its default object, imported from the module the mappings list for it.
+    // The kind's class and its default object, imported from the module the mappings list for it. A step made in
+    // Blueprint, like Talk, lives in its own /Game package, and its class is a BlueprintGeneratedClass, as the game's own
+    // graphs import it.
     (FPackageIndex Class, FPackageIndex Template) KindImports(string kind)
     {
         var module = Schema(kind).ModulePath;
         var package = FindOrAddImport("/Script/CoreUObject", "Package", FPackageIndex.FromRawIndex(0), module);
-        return (FindOrAddImport("/Script/CoreUObject", "Class", package, kind),
+        var (classPackage, className) = module.StartsWith("/Game/") ? ("/Script/Engine", "BlueprintGeneratedClass") : ("/Script/CoreUObject", "Class");
+        return (FindOrAddImport(classPackage, className, package, kind),
             FindOrAddImport(module, kind, package, "Default__" + kind));
     }
 
