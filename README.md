@@ -1,18 +1,33 @@
 # Echoes of Aincrad modding
 
-Mods and modding tools for Echoes of Aincrad (Steam, UE 5.3.2 custom branch, Denuvo). Never patch the exe; all changes happen through paks or at runtime.
+Welcome to my workshop! ヽ(・∀・)ﾉ This is where all my Echoes of Aincrad mods and modding tools live, from the first idea to the release. The big dream: make Aincrad feel more like the one from the books, and make modding this game easy enough that anyone can join in.
+
+## What's here
+
+- **[Cardinal](cardinal)**, the Cardinal System: a modding tool in the spirit of Skyrim's Creation Kit. Browse the game's data, change it, add new items, towns, creator parts, NPCs and dialogue, and build it all into a mod with one button. No Unreal knowledge needed!
+- **[Beta Grace](mods/BetaGrace)**: in Death Game mode, dying during the beta won't delete your save anymore, just like in the books.
+- **[Smooth Sailing](mods/SmoothSailing)**: chores out, challenge in. Shorter Death Game warning, no repeat notices, tutorials that don't pause the game.
+- **[Cardinal's Errand](mods/CardinalsErrand)**: lets the NPCs that mods add actually talk to you, on old saves too.
+- **[Cardinal Mappings](mods/CardinalMappings)**: Cardinal's helper that keeps its mappings fresh after every game update.
+- **[Hand Mirror](https://github.com/PrinceDrowsy/Hand-Mirror)** has a home of its own: a character creator in the spirit of RaceMenu, made together with summonxp.
+
+And there's lots more on the way, VR included. It's a long list! (๑•̀ㅂ•́)و✧
+
+One rule for all of it: **never patch the exe.** Every change happens through paks or at runtime, so removing a mod always undoes it.
+
+Everything below is for working on the mods themselves.
 
 ## Local layout
 
-None of these folders are committed. They hold third-party binaries, the AES key and data derived from the game.
+None of these folders are committed. They hold third-party binaries, the AES key and data pulled from the game, none of which belong on GitHub.
 
-- `tools/` - retoc, repak, FModel, UAssetGUI, UEVR, AESDumpster and the UE4SS build. The key is in `tools/_private/aes-key.txt`.
-- `dumps/` - per-build `.usmap`, UE4SS object dump, UHT headers and the full asset list.
-- `backups/` - saves and config from before modding started.
+- `tools/`: retoc, repak, FModel, UAssetGUI, UEVR, AESDumpster and the UE4SS build. The key lives in `tools/_private/aes-key.txt`.
+- `dumps/`: the `.usmap`, UE4SS object dump, UHT headers and full asset list, one set per game build.
+- `backups/`: saves and config from before modding started.
 
 ## Testing
 
-`dev.ps1` deploys mods, snapshots and restores saves, launches the game and keeps old UE4SS logs. The header of the script lists its commands. Launch with `.\dev.ps1 play`, since launching from Steam directly overwrites the last log.
+`dev.ps1` deploys mods, snapshots and restores saves, launches the game and keeps old UE4SS logs; the top of the script lists every command. Launch with `.\dev.ps1 play`, because launching from Steam directly overwrites the last log. (ノ_<)
 
 No-Intro (Nexus mod 3) stays in `~mods` during testing to skip the start-up logos.
 
@@ -38,21 +53,21 @@ No-Intro (Nexus mod 3) stays in `~mods` during testing to skip the start-up logo
 | Ctrl+Shift+8 | Set the side story in `SET_SIDE_STORY` to its progress step, as a quest giver's conversation would. Throwaway saves only |
 | Ctrl+Shift+9 | Jump the main story to the hand mirror scene. Load the save again to play it and reach the character creator. Throwaway saves only |
 
-The cheats write to the save and are for solo play only, since the game has anti-cheat for online play.
+The cheats write to the save and are for solo play only. The game has anti-cheat for online play, so keep them far away from it!
 
-`shared/` holds code every mod uses. `dev.ps1 deploy` copies it into the mod's `Scripts` folder, so each mod installs on its own.
+`shared/` holds the code every mod uses. `dev.ps1 deploy` copies it into the mod's `Scripts` folder, so each mod still installs on its own.
 
 ## Docs
 
-- `docs/performance-notes.md` - performance measurements
+- `docs/performance-notes.md`: performance measurements
 
 ## Game install
 
-UE4SS is eluwave's build from Nexus (mod 7), the one the rest of the scene targets. The official build is reported to fail its startup scan on this game (RE-UE4SS#1283). Its LoadMap hook is deliberately disabled. To remove it, delete `dwmapi.dll` and `ue4ss/` from `EchoesofAincrad/Binaries/Win64`. Pak mods go in `EchoesofAincrad/Content/Paks/~mods`.
+UE4SS is eluwave's build from Nexus (mod 7), the one the rest of the scene targets. The official build is reported to fail its startup scan on this game (RE-UE4SS#1283). Its LoadMap hook is switched off on purpose. To remove UE4SS, delete `dwmapi.dll` and `ue4ss/` from `EchoesofAincrad/Binaries/Win64`. Pak mods go in `EchoesofAincrad/Content/Paks/~mods`.
 
 ## After a game update
 
-Re-run AESDumpster in case the key changed, then regenerate the mappings and dumps into a new `dumps/` folder. Calling `DumpUSMAP()` and `GenerateUHTCompatibleHeaders()` from a UE4SS Lua mod produces them.
+Run AESDumpster again in case the key changed, then make fresh mappings and dumps in a new `dumps/` folder. Calling `DumpUSMAP()` and `GenerateUHTCompatibleHeaders()` from a UE4SS Lua mod produces them.
 
 ## FModel
 
