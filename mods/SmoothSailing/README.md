@@ -1,18 +1,18 @@
 # Smooth Sailing
 
-Small fixes that take chores out of Echoes of Aincrad without changing its challenge. Each one has its own setting, so you can keep the ones you like.
+Are you tired of closing the same notice every single time you start the game? Of scrolling through the whole Death Game speech again for your fifth character? (´-ω-`) Smooth Sailing takes chores like those out of Echoes of Aincrad, without touching its challenge. Each fix has its own switch, so you keep the ones you like.
 
 ## What it changes
 
-**Shorter Death Game warning.** The first time you choose Death Game mode, you get the game's full warning, but it scrolls three times faster. Once you've read it, later characters get a short version instead: the game's own "Are you sure you wish to play on Death Game mode?" line and the warning box about lost saves and system stability, with no long tips to scroll through. The choice still can't be undone, so the important part stays.
+**Short Death Game warning.** Instead of the long explanation, you get the game's own "Are you sure you wish to play on Death Game mode?" line plus the warning box about lost saves and system stability. No long tips to scroll through, but the choice still can't be undone, so the important part stays! If you'd rather keep the full warning, switch this off and it scrolls three times faster instead.
 
-**Skip notices you've read.** The autosave notice at every startup and the "Enter the player character's name" notice before every new character's name entry get closed for you, once you've closed each of them yourself. The autosave icon in the corner stays, since it's the actual warning not to quit mid-save.
+**No more autosave and name notices.** The autosave notice at every startup and the "Enter the player character's name" notice before every new character get closed for you. The little autosave icon in the corner stays, since that one's the real warning not to quit mid-save.
 
-Everything shown is the game's own text, so it works in every language the game has.
+**Tutorials that don't stop the game.** Tutorial windows don't pop up and pause everything anymore. Each one becomes the game's own quiet hint instead: its short guide text shows for 6 seconds, and the full tutorial still lands in the tutorial library in the menu, so nothing is lost. ( •̀ ω •́ )✧ This part is a pak built with [Cardinal](../../cardinal) from `SmoothSailing.json`, and it covers 30 of the game's 42 tutorial steps so far. The other 12 show several tutorials at once and need a Cardinal feature that isn't done yet.
 
-The mod remembers what you've read in its own folder, in `read.txt`. Delete that file to see everything again. A fresh install shows them again too.
+Everything you see is the game's own text, so it works in every language the game has.
 
-More fixes are planned.
+More fixes are on the way!
 
 ## Requirements
 
@@ -25,22 +25,22 @@ Copy the `SmoothSailing` folder into `EchoesofAincrad/Binaries/Win64/ue4ss/Mods/
 
 ## Settings
 
-With Mod Menu, the settings change live, no restart needed. Without it, edit `SmoothSailing/Scripts/config.lua`.
+With Mod Menu, the settings change live, no restart needed. Without it, they're in `SmoothSailing/Scripts/config.lua`.
 
 - **Smooth Sailing on** (`ENABLED`, on by default). Turns every change off at once.
-- **Short Death Game warning once read** (`SHORT_DEATH_GAME_WARNING`, on by default).
-- **Skip notices you've read** (`SKIP_READ_NOTICES`, on by default).
-- **Death Game warning scroll speed** (`WARNING_SCROLL_SPEED`, 60 by default). The game's own speed is 20.
+- **Short Death Game warning** (`SHORT_DEATH_GAME_WARNING`, on by default).
+- **Skip the autosave and name notices** (`SKIP_NOTICES`, on by default).
+- **Full Death Game warning scroll speed** (`WARNING_SCROLL_SPEED`, 60 by default). The game's own speed is 20, so it's slooow.
 - **Extra logging** (`DEBUG_LOGS`, off by default). Only useful for bug reports.
 
 ## Compatibility
 
-It only changes these windows while they're open, so it should work alongside most mods. If a game update changes the warning window, the mod turns itself off and says so in the UE4SS log, and you get the full warning as usual. A notice that doesn't close is left for you to close.
+It only touches these windows while they're open, so it should get along with most mods. If a game update changes the warning window, the mod turns itself off, says so in the UE4SS log, and you simply get the full warning as usual. A notice that refuses to close is left for you to close.
 
 ## Uninstalling
 
-Delete the `SmoothSailing` folder. It never writes to your save, so removing it is safe at any point.
+Delete the `SmoothSailing` folder. It never writes to your save, so you can remove it at any point.
 
 ## License
 
-MIT. The source is on GitHub.
+MIT, and the source is right here on GitHub.
