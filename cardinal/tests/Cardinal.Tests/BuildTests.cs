@@ -504,6 +504,42 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ConversationStepsCanBeAdded()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // A second line for Iori right after her first, as a Talk step of its own: a copy of her first, so it keeps who
+        // speaks and the talk data.
+        const string graph = "/Game/ROD/Flow/FlowGraphs/Event/PEV/pev_01_01_17/Flow_pev_01_01_17";
+        const string talk = "A7552243-4FA62A8B-5E0018B7-EC268813", next = "E9FC9F38-4355D340-8DF9C38A-8CFCCB83";
+        const string tutorial = "2DB3554C-4DB8679E-01354D89-95299F90", line = "C0DE0002-00000000-00000000-00000001";
+        var copy = new AddedNode(graph, line, "FlowNode_Talk_C", new() { ["TextID"] = "Main_pev_01_01_17_00200" },
+            new() { ["Completed"] = next }) { From = talk };
+
+        var wrong = new ModProject { Name = "Wrong" };
+        wrong.SetAddedNode(copy with { From = null });
+        wrong.SetAddedNode(copy with { Node = "C0DE0002-00000000-00000000-00000002", From = tutorial });
+        wrong.SetAddedNode(copy with { Node = "C0DE0002-00000000-00000000-00000003", From = "C0DE0002-00000000-00000000-00000009" });
+        Assert.Equal(3, ModBuilder.Check(game, fixture.Settings, wrong).Count(p => p.Blocks));
+
+        var project = new ModProject { Name = "TalkAdded" };
+        project.SetNode(new NodeChange(graph, talk, null, [], [], new() { ["Completed"] = line }));
+        project.SetAddedNode(copy);
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        var script = Script.Load(modded, Script.List(modded).Single(s => s.Package.Equals(graph, StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(line, Assert.Single(script.Steps.Single(s => s.Id == talk).Links).To);
+        var added = script.Steps.Single(s => s.Id == line);
+        Assert.Equal("FlowNode_Talk_C", added.Kind);
+        Assert.Equal("Main_pev_01_01_17_00200", (string?)added.Fields["TextID"]);
+        Assert.Equal("EFlowTarget::Partner", (string?)added.Fields["Target"]!["Target"]);
+        Assert.EndsWith("DA_Main_pev_01_01_17.0", (string?)added.Fields["EventTalkData"]!["ObjectPath"]);
+        Assert.Equal(next, Assert.Single(added.Links).To);
+    }
+
+    [Fact]
     public void StepRulesChangeEveryMatchingStep()
     {
         var game = fixture.Require();

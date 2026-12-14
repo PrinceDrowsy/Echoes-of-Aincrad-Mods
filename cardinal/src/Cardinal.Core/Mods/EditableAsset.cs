@@ -415,14 +415,20 @@ public sealed class EditableAsset
     readonly HashSet<Guid> reserved = [];
 
     // A brand-new export inside the graph, dressed like the game's own steps: the graph is its outer, the graph's map of
-    // steps points to it, and the graph lists it among the exports to create before the graph itself is read.
+    // steps points to it, and the graph lists it among the exports to create before the graph itself is read. A copy
+    // takes everything but its id and links from the step it copies, the objects it must load first included.
     void Add(AddedNode added, bool commit)
     {
         var (graphIndex, graph) = Graph();
         var steps = (MapPropertyData)graph.Data.First(p => p.Name.ToString() == "Nodes");
-        var sibling = asset.Exports.OfType<NormalExport>().First(e => NodeGuid(e) is not null);
+        var source = added.From is { } from ? Copied(from, added.Kind)
+            : Schema(added.Kind).ModulePath.StartsWith("/Game/")
+                ? throw new EditException($"{added.Kind} is made in Blueprint, so a new one starts as a copy: set from to one in the graph.")
+                : null;
+        var sibling = source ?? asset.Exports.OfType<NormalExport>().First(e => NodeGuid(e) is not null);
         var fields = StepFields(added.Kind);
-        var data = new List<PropertyData>();
+        var data = source?.Data.Where(p => p.Name.ToString() is not ("NodeGuid" or "Connections"))
+            .Select(p => (PropertyData)p.Clone()).ToList() ?? [];
         SetFields(data, added.Kind, fields, added.Fields, true);
         var links = Targets(added.Links);
         if (!commit)
@@ -434,7 +440,7 @@ public sealed class EditableAsset
         data.Add(guid);
         Link(data, links);
 
-        var (classIndex, templateIndex) = KindImports(added.Kind);
+        var (classIndex, templateIndex) = source is null ? KindImports(added.Kind) : (source.ClassIndex, source.TemplateIndex);
         var export = new NormalExport(asset, sibling.Extras.ToArray())
         {
             ObjectName = UniqueName(added.Kind),
@@ -445,8 +451,8 @@ public sealed class EditableAsset
             ObjectFlags = sibling.ObjectFlags,
             PackageGuid = sibling.PackageGuid,
             Data = data,
-            SerializationBeforeSerializationDependencies = [],
-            CreateBeforeSerializationDependencies = [],
+            SerializationBeforeSerializationDependencies = [.. source?.SerializationBeforeSerializationDependencies ?? []],
+            CreateBeforeSerializationDependencies = [.. source?.CreateBeforeSerializationDependencies ?? []],
             SerializationBeforeCreateDependencies = [classIndex, templateIndex],
             CreateBeforeCreateDependencies = [FPackageIndex.FromExport(graphIndex)],
         };
@@ -460,6 +466,15 @@ public sealed class EditableAsset
         newValue.Value = index;
         steps.Value.Add(newKey, newValue);
         graph.CreateBeforeSerializationDependencies.Add(index);
+    }
+
+    NormalExport Copied(string from, string kind)
+    {
+        var guid = UnrealGuid(from);
+        var step = asset.Exports.OfType<NormalExport>().FirstOrDefault(e => NodeGuid(e) == guid)
+                   ?? throw new EditException($"There's no step {from} to copy in {Path.GetFileName(File)}.");
+        var stepKind = Import(step.ClassIndex).ObjectName.ToString();
+        return stepKind == kind ? step : throw new EditException($"Step {from} is a {stepKind}, not a {kind}.");
     }
 
     (int Index, NormalExport Graph) Graph()

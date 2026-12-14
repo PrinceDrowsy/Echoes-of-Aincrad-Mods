@@ -126,11 +126,15 @@ public sealed record ValueRule(string Table, string Field, Dictionary<string, st
 /// <summary>
 /// A new step in a Flow graph. Node is the id it gets, written like any step's NodeGuid, which links from other steps
 /// use. Links maps each of its outputs to the step it leads to: a step id arrives at that step's In pin, and
-/// "id:Pin" at another one.
+/// "id:Pin" at another one. From, when set, is a step of the same kind in the graph that the new one starts as a copy
+/// of, all but its id and links. That's how a step made in Blueprint, like Talk, keeps fields Cardinal can't write yet,
+/// such as who speaks and the talk data.
 /// </summary>
 public sealed record AddedNode(string Asset, string Node, string Kind, Dictionary<string, string> Fields,
     Dictionary<string, string> Links)
 {
+    public string? From { get; init; }
+
     [JsonIgnore]
     public string Label => $"{Asset} / {Node}";
 }
@@ -163,11 +167,11 @@ public sealed record ListEntry(string Table, string Row, string List, int From, 
 /// The format is documented in the README; keep it stable and bump FormatVersion if it ever has to change.
 /// Format 2 added text edits, format 3 added rows and text, format 4 copied assets, format 5 changed Flow steps,
 /// format 6 added Flow steps, links and step rules, format 7 list items, format 8 fields on copied assets, format 9
-/// value rules, and format 10 list entries in table rows; older files load unchanged.
+/// value rules, format 10 list entries in table rows, and format 11 new steps copied from others; older files load unchanged.
 /// </summary>
 public sealed partial class ModProject
 {
-    public const int CurrentFormat = 10;
+    public const int CurrentFormat = 11;
 
     // The patch number in the built file name, which Unreal uses to rank mods: higher wins when two replace the same file.
     // The merged patch takes the top number, so it wins over every mod it was merged from.
