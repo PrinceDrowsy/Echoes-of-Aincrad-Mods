@@ -2,7 +2,7 @@
 
 Lets the new NPCs that mods add actually talk to you! (｀・ω・´)
 
-In Echoes of Aincrad, a townsperson only has something to say while their side story is running, and only main story scenes start side stories. So a mod's new NPC would stand there forever on any save that's already past those scenes, which is most of them. Cardinal's Errand starts the mods' side stories for you, so their NPCs get a "Talk" prompt on old saves and new ones alike.
+In Echoes of Aincrad, a townsperson only has something to say while their side story is running, and only main story scenes start side stories. So a mod's new NPC would just stand there forever, staring into space, on any save that's already past those scenes. Which is most of them. (´・ω・`) Cardinal's Errand starts the mods' side stories for you, so their NPCs get a "Talk" prompt on old saves and new ones alike.
 
 You only need it if a mod asks for it. On its own it does nothing at all.
 
@@ -20,8 +20,8 @@ Copy the `CardinalsErrand` folder into `EchoesofAincrad/Binaries/Win64/ue4ss/Mod
 
 ## Uninstalling
 
-Delete the folder. Your save keeps a note of the stories it started, which the game simply ignores once the mods that added them are gone.
+Delete the folder. Your save keeps a little note of the stories it started, which the game simply ignores once the mods that added them are gone.
 
 ## For mod authors
 
-Give your NPC's side story an ID from 90000, with the first step where talking to them should start, and list Cardinal's Errand as a requirement on your mod page. That's it, no Lua needed. A new NPC template in [Cardinal](https://github.com/PrinceDrowsy/Echoes-of-Aincrad-Mods/tree/main/cardinal) that builds the whole NPC is on its way.
+Give your NPC's side story an ID from 90000 up, with the first step where talking to them should start, and list Cardinal's Errand as a requirement on your mod page. That's it, no Lua needed! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧ A new NPC template in [Cardinal](https://github.com/PrinceDrowsy/Echoes-of-Aincrad-Mods/tree/main/cardinal) that builds the whole NPC is on its way.
