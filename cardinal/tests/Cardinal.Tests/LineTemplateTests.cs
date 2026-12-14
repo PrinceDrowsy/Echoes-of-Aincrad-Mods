@@ -26,6 +26,7 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
         Assert.Equal("{Rep_PartnerName_IOM}: Mind the shield, too.", project.FindAddedText("ST_MAIN_PEV_01_01_17", first)!.English);
         Assert.Equal("Kirito: Got it.", project.FindAddedText("ST_MAIN_PEV_01_01_17", second)!.English);
         Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        var planned = Script.Load(game, Script.List(game).Single(s => s.Name == Scene)).With(game, project);
         ModBuilder.Install(game, fixture.Settings, project, false);
 
         using var modded = Game.Open(fixture.Settings, true);
@@ -41,6 +42,11 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
         var lines = JArray.FromObject(data.Properties.Single(p => p.Name.Text == "TalkInfoArray").Tag!.GenericValue!);
         Assert.Equal([first, second], lines.Skip(1).Select(l => (string?)l["TextID"]));
         Assert.All(lines.Skip(1), l => Assert.Equal(JTokenType.Null, l["Voice"]!.Type));
+
+        // The scene as the project leaves it, read before building, is the scene the build makes.
+        static string Shape(Script s) => string.Join("\n", s.Steps.Select(step =>
+            $"{step.Number} {step.Kind} {step.Id} {step.Fields["TextID"]} {string.Join(",", step.Links.Select(l => $"{l.Output}>{l.To}:{l.Input}").Order())}"));
+        Assert.Equal(Shape(script), Shape(planned));
     }
 
     [Theory]

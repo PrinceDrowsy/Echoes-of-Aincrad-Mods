@@ -1,3 +1,4 @@
+using Cardinal.Mods;
 using Cardinal.Tables;
 using CUE4Parse.UE4.Assets.Exports;
 using Newtonsoft.Json;
@@ -62,7 +63,56 @@ public sealed class Script
             var fields = new JObject(properties.Properties().Where(p => !Bookkeeping.Contains(p.Name)));
             found.Add((export.ExportType, id, fields, links));
         }
+        return Ordered(game, source, found);
+    }
 
+    /// <summary>
+    /// The script as a project leaves it: its new steps in place, with their links and the fields they copy or set, and
+    /// the steps it changes by hand. Step rules aren't applied, and a step turned into another kind keeps the fields it had.
+    /// </summary>
+    public Script With(Game game, ModProject project)
+    {
+        bool Here(string asset) => asset.Equals(Source.Package, StringComparison.OrdinalIgnoreCase);
+        var steps = Steps.Select(s => (Kind: s.Kind, s.Id, Fields: (JObject)s.Fields.DeepClone(), Links: s.Links.ToList())).ToList();
+        foreach (var added in project.AddedNodes.Where(n => Here(n.Asset)))
+        {
+            var copied = added.From is { } from ? Steps.FirstOrDefault(s => s.Id == from)?.Fields.DeepClone() as JObject : null;
+            steps.Add((added.Kind, added.Node, copied ?? [], []));
+            Change(steps[^1], added.Fields, [], added.Links);
+        }
+        foreach (var change in project.NodeChanges.Where(c => Here(c.Asset)))
+        {
+            var at = steps.FindIndex(s => s.Id == change.Node);
+            if (at < 0)
+                continue;
+            if (change.Kind is { } kind)
+                steps[at] = steps[at] with { Kind = kind };
+            Change(steps[at], change.Fields, change.Outputs, change.Links);
+        }
+        return Ordered(game, Source, steps);
+    }
+
+    // Links are "id" or "id:Pin" as projects write them, and an empty one cuts the output loose.
+    static void Change((string Kind, string Id, JObject Fields, List<ScriptLink> Links) step, Dictionary<string, string> fields,
+        Dictionary<string, string> outputs, Dictionary<string, string>? links)
+    {
+        foreach (var (name, value) in fields)
+            step.Fields[name] = value;
+        for (var i = 0; i < step.Links.Count; i++)
+            if (outputs.TryGetValue(step.Links[i].Output, out var renamed))
+                step.Links[i] = step.Links[i] with { Output = renamed };
+        foreach (var (output, to) in links ?? [])
+        {
+            step.Links.RemoveAll(l => l.Output == output);
+            if (to.Length == 0)
+                continue;
+            var cut = to.IndexOf(':');
+            step.Links.Add(cut < 0 ? new ScriptLink(output, to, "In") : new ScriptLink(output, to[..cut], to[(cut + 1)..]));
+        }
+    }
+
+    static Script Ordered(Game game, ScriptSource source, List<(string Kind, string Id, JObject Fields, List<ScriptLink> Links)> found)
+    {
         // Story order: breadth first from the start steps along their links, then the orphans nothing leads to.
         var byId = found.ToDictionary(s => s.Id);
         var order = new List<string>();
