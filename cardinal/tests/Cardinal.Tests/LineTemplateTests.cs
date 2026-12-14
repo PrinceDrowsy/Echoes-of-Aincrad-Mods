@@ -11,15 +11,17 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
 
     const string Scene = "Flow_pev_01_01_17", Graph = "/Game/ROD/Flow/FlowGraphs/Event/PEV/pev_01_01_17/Flow_pev_01_01_17";
     const string Iori = "A7552243-4FA62A8B-5E0018B7-EC268813", Next = "E9FC9F38-4355D340-8DF9C38A-8CFCCB83";
+    const string Bark = "Npc_gev_IOM_00_16000_00100";
 
     [Fact]
     public void LinesFollowIoriInARow()
     {
         var game = fixture.Require();
         fixture.ClearMods();
-        // Iori's spear tip is step 2 of her beta scene. Two new lines after it, the second after the first.
+        // Iori's spear tip is step 2 of her beta scene. Two new lines after it, the second after the first, and the first
+        // borrows his "Hey!" from his partner chatter.
         var project = new ModProject { Name = "Lines" };
-        var first = LineTemplate.Add(game, project, new NewLine(Scene, "2", "Mind the shield, too."));
+        var first = LineTemplate.Add(game, project, new NewLine(Scene, "2", "Mind the shield, too.", Bark));
         var second = LineTemplate.Add(game, project, new NewLine(Scene, project.AddedNodes[0].Node, "Kirito: Got it."));
         Assert.Equal("Main_pev_01_01_17_90000", first);
         Assert.Equal("Main_pev_01_01_17_90010", second);
@@ -41,7 +43,11 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
             .GetExports().First();
         var lines = JArray.FromObject(data.Properties.Single(p => p.Name.Text == "TalkInfoArray").Tag!.GenericValue!);
         Assert.Equal([first, second], lines.Skip(1).Select(l => (string?)l["TextID"]));
-        Assert.All(lines.Skip(1), l => Assert.Equal(JTokenType.Null, l["Voice"]!.Type));
+        Assert.EndsWith("/VO_" + Bark + ".0", (string?)lines[1]["Voice"]!["ObjectPath"]);
+        // Iori's lines here have no lip sync to swap, so the new one goes without, like them.
+        Assert.Equal(JTokenType.Null, lines[1]["LipSyncData_En"]!.Type);
+        Assert.NotEqual(true, (bool?)lines[1]["bNoVioce"]);
+        Assert.Equal(JTokenType.Null, lines[2]["Voice"]!.Type);
 
         // The scene as the project leaves it, read before building, is the scene the build makes.
         static string Shape(Script s) => string.Join("\n", s.Steps.Select(step =>
@@ -80,5 +86,13 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
         var game = fixture.Require();
         var e = Assert.Throws<EditException>(() => LineTemplate.Add(game, new ModProject(), new NewLine(scene, after, "Hi.")));
         Assert.Contains(problem, e.Message);
+    }
+
+    [Fact]
+    public void OnlyRealVoicesCanBeBorrowed()
+    {
+        var game = fixture.Require();
+        var e = Assert.Throws<EditException>(() => LineTemplate.Add(game, new ModProject(), new NewLine(Scene, "2", "Hi.", "Main_nope_00100")));
+        Assert.Contains("no voice line to borrow", e.Message);
     }
 }

@@ -8,8 +8,10 @@ namespace Cardinal.Mods;
 /// <summary>
 /// A new line of dialogue in Script, spoken right after its Talk step After (a step number or id) by the same speaker.
 /// After can also be a line the project added before, to write several in a row.
+/// Voice is the text key of a voiced line whose recording and lip sync it borrows, such as a short bark; without one it
+/// shows silently.
 /// </summary>
-public sealed record NewLine(string Script, string After, string Text);
+public sealed record NewLine(string Script, string After, string Text, string? Voice = null);
 
 /// <summary>
 /// The "new line" template. A line on screen is three things: its text in the scene's own string table, an entry in the
@@ -64,13 +66,17 @@ public static partial class LineTemplate
             ? $"{speaker}: {line.Text}"
             : line.Text;
 
-        // The copy keeps the speaker's table and settings but lets go of their recording, which says another line.
+        // The copy keeps the speaker's table and settings but lets go of their recording, which says another line, or
+        // swaps it for the borrowed one.
         var fields = new Dictionary<string, string> { ["TextID"] = key };
-        if ((bool?)entry["bNoVioce"] != true)
-            fields["bNoVioce"] = "true";
+        var voice = line.Voice is { } borrowed ? Recording(game, borrowed) : [];
+        if (line.Voice is not null && entry["Voice"] is null or { Type: JTokenType.Null })
+            throw new EditException($"Step {line.After}'s line isn't voiced, so a line copied from it has no voice to swap. Put the new line after a voiced one.");
+        if ((bool?)entry["bNoVioce"] != (line.Voice is null))
+            fields["bNoVioce"] = line.Voice is null ? "true" : "false";
         foreach (var name in new[] { "Voice", "LipSyncData_Ja", "LipSyncData_En" })
             if (entry[name] is { Type: not JTokenType.Null })
-                fields[name] = "";
+                fields[name] = voice.GetValueOrDefault(name, "");
 
         var id = NewId(script, project, graph);
         project.SetAddedText(new AddedText(ns, key, new() { [Text.GameText.English] = english }));
@@ -139,6 +145,25 @@ public static partial class LineTemplate
             ? script.Steps.FirstOrDefault(s => s.Number == number)
             : script.Steps.FirstOrDefault(s => s.Id.Equals(step, StringComparison.OrdinalIgnoreCase)))
         ?? throw new EditException($"{script.Source.Name} has no step {step}.");
+
+    // A voiced line's pieces are all named after its key: VO_<key> plays it, DA_LipSync_<key> moves the lips in an
+    // _EN and a _JP folder. Some lines have no English lip sync; theirs stays empty.
+    static Dictionary<string, string> Recording(Game game, string key)
+    {
+        string? Find(string folder, string name) => game.Provider.Files.Keys
+            .FirstOrDefault(f => f.Contains(folder, StringComparison.OrdinalIgnoreCase) && f.EndsWith($"/{name}.uasset", StringComparison.OrdinalIgnoreCase)) is { } file
+            ? "/Game/" + file[Game.ContentRoot.Length..^".uasset".Length]
+            : null;
+        var found = new Dictionary<string, string>
+        {
+            ["Voice"] = Find("/WwiseAudio/Events/VO/", "VO_" + key)
+                        ?? throw new EditException($"{key} has no voice line to borrow. Voiced lines have keys like Npc_gev_KLN_00_90000_00100."),
+        };
+        foreach (var (name, language) in new[] { ("LipSyncData_En", "EN"), ("LipSyncData_Ja", "JP") })
+            if (Find($"_{language}/", "DA_LipSync_" + key) is { } lips)
+                found[name] = lips;
+        return found;
+    }
 
     static List<JToken> TalkEntries(Game game, string data)
     {
