@@ -389,7 +389,7 @@ static class Cli
             var language = recording.Language switch { "English(US)" => "en", "Japanese(JP)" => "ja", var other => other };
             var wav = Path.Combine(folder, $"{key}_{language}.wav");
             Audio.VoiceLines.Decode(recording, wav);
-            lines.Add($"{recording.Language}\t{recording.MediaId}\t{wav}");
+            lines.Add($"{recording.Language}\t{recording.MediaId?.ToString() ?? "-"}\t{wav}");
         }
         return Lines(lines);
     }
@@ -417,7 +417,7 @@ static class Cli
                 var language = fields[1].ToLowerInvariant() switch { "en" => "English(US)", "ja" => "Japanese(JP)", var other => other };
                 var recording = voices.Recordings(fields[0]).FirstOrDefault(r => r.Language.Equals(language, StringComparison.OrdinalIgnoreCase))
                                 ?? throw new ArgumentException($"{fields[0]} has no {fields[1]} recording.");
-                var wav = Path.Combine(Path.GetTempPath(), $"cardinal-{recording.MediaId}.wav");
+                var wav = Path.Combine(Path.GetTempPath(), $"cardinal-{Guid.NewGuid():N}.wav");
                 Audio.VoiceLines.Decode(recording, wav);
                 clips[id] = clip = Audio.Clip.Read(wav);
                 File.Delete(wav);

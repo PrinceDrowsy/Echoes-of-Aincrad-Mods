@@ -16,6 +16,10 @@ public class VoiceLineTests(GameFixture fixture)
         var recordings = voices.Recordings(Argo);
         Assert.Equal(new[] { "English(US)", "Japanese(JP)" }, recordings.Select(r => r.Language).Order());
         Assert.Equal(1045556185u, recordings.Single(r => r.Language == "English(US)").MediaId);
+        // Argo's line just before it has no media ID in its name, only the language.
+        var named = voices.Recordings("Main_gev_07_01_02_00800");
+        Assert.Equal(new[] { "English(US)", "Japanese(JP)" }, named.Select(r => r.Language).Order());
+        Assert.All(named, r => Assert.Null(r.MediaId));
         Assert.Throws<ArgumentException>(() => voices.Recordings("NotAKey"));
     }
 

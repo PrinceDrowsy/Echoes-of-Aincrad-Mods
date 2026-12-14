@@ -6,8 +6,11 @@ using CUE4Parse.UE4.Wwise;
 
 namespace Cardinal.Audio;
 
-/// <summary>One recording of a voice line: its language as Wwise names it, such as English(US), and its Wwise media ID.</summary>
-public sealed record VoiceRecording(string Language, uint MediaId, byte[] Wem);
+/// <summary>
+/// One recording of a voice line: its language as Wwise names it, such as English(US), and its Wwise media ID, which
+/// some lines don't show (CUE4Parse names those by language only), so theirs is null.
+/// </summary>
+public sealed record VoiceRecording(string Language, uint? MediaId, byte[] Wem);
 
 /// <summary>
 /// Finds the recordings behind a line of text. Every voiced line has a Wwise event named after its text key
@@ -48,8 +51,11 @@ public sealed partial class VoiceLines(Game game, Settings settings)
         var recordings = new List<VoiceRecording>();
         foreach (var sound in wwise.ExtractAudioEventSounds(voiceEvent).DistinctBy(s => s.OutputPath))
         {
-            var id = uint.Parse(MediaId().Match(sound.OutputPath).Groups[1].Value);
-            var language = languages.FirstOrDefault(l => l.Media.Contains(id)).Language ?? "Unknown";
+            // CUE4Parse ends the name with the media ID, as in (808733678), or with only the
+            // language, as in (English(US)). Both kinds turn up in the same scene.
+            var tag = Tag().Match(sound.OutputPath).Groups[1].Value;
+            uint? id = uint.TryParse(tag, out var media) ? media : null;
+            var language = id is null ? tag : languages.FirstOrDefault(l => l.Media.Contains(media)).Language ?? "Unknown";
             recordings.Add(new VoiceRecording(language, id, sound.GetData()));
         }
         return recordings;
@@ -76,13 +82,13 @@ public sealed partial class VoiceLines(Game game, Settings settings)
     /// <summary>Decodes a recording to a 16-bit WAV file with vgmstream, which ships in Cardinal's vgmstream folder.</summary>
     public static void Decode(VoiceRecording recording, string wav)
     {
-        var wem = Path.Combine(Path.GetTempPath(), $"cardinal-{recording.MediaId}.wem");
+        var wem = Path.Combine(Path.GetTempPath(), $"cardinal-{Guid.NewGuid():N}.wem");
         File.WriteAllBytes(wem, recording.Wem);
         try
         {
             var (ok, output) = Tools.Run(Path.Combine("vgmstream", "vgmstream-cli.exe"), "-o", Path.GetFullPath(wav), wem);
             if (!ok || !File.Exists(wav))
-                throw new GameReadException($"vgmstream couldn't decode recording {recording.MediaId}. {output}".Trim());
+                throw new GameReadException($"vgmstream couldn't decode the {recording.Language} recording. {output}".Trim());
         }
         finally
         {
@@ -93,6 +99,6 @@ public sealed partial class VoiceLines(Game game, Settings settings)
     [GeneratedRegex(@"^V[oO]_", RegexOptions.IgnoreCase)]
     private static partial Regex EventKey();
 
-    [GeneratedRegex(@"\((\d+)\)$")]
-    private static partial Regex MediaId();
+    [GeneratedRegex(@"\(([^()]*(?:\([^()]*\))?)\)$")]
+    private static partial Regex Tag();
 }
