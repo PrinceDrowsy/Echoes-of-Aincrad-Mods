@@ -24,4 +24,4 @@ Delete the folder. Your save keeps a little note of the stories it started, whic
 
 ## For mod authors
 
-Give your NPC's side story an ID from 90000 up, with the first step where talking to them should start, and list Cardinal's Errand as a requirement on your mod page. That's it, no Lua needed! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧ A new NPC template in [Cardinal](https://github.com/PrinceDrowsy/Echoes-of-Aincrad-Mods/tree/main/cardinal) that builds the whole NPC is on its way.
+Give your NPC's side story an ID from 90000 up, with the first step where talking to them should start, and list Cardinal's Errand as a requirement on your mod page. That's it, no Lua needed! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧ Or let [Cardinal](https://github.com/PrinceDrowsy/Echoes-of-Aincrad-Mods/tree/main/cardinal)'s `new npc` build the whole NPC for you, side story and all.
