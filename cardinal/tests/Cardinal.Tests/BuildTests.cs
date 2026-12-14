@@ -575,6 +575,46 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void TownsTakeNewNpcs()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // A twin of side story 2004's giver, two metres along, with a side story of its own whose first step talks.
+        const string data = "/Game/ROD/DataAssets/Character/NPC/Data/002_Hornca/NPCData_", action = "/Game/ROD/DataAssets/Character/NPC/Action/002_Hornca/NPCAction_";
+        const string scene = "/Game/ROD/Flow/FlowGraphs/Event/PEV/pev_01_01_17/Flow_pev_01_01_17";
+        var place = new AssetCopy(action + "2004_1", action + "2900_1") { Fields = { ["RootData[0].Location"] = "-71450 150700 24100" } };
+        var project = new ModProject { Name = "Npc" };
+        project.SetRow(new RowAddition("Other/DT_NPC_002", "11", "5", new() { ["ID"] = "2900" }));
+        project.SetRow(new RowAddition("Story/SubStories", "2900", "2004", new()
+        {
+            ["ProgressInfo[0].Progress"] = "1000", ["ProgressInfo[0].TalkFlowGraph"] = scene,
+        }));
+        project.SetAsset(new AssetCopy(data + "2004", data + "2900")
+        {
+            Fields = { ["NameKey"] = "NPC2900", ["SubStoryID"] = "2900", ["SequenceData[0].Actions"] = action + "2900_1" },
+        });
+        project.SetAsset(place);
+
+        var wrong = new ModProject { Name = "Wrong" };
+        wrong.SetAsset(place with { Fields = new() { ["RootData[0].Location"] = "-71450 150700" } });
+        Assert.Single(ModBuilder.Check(game, fixture.Settings, wrong), p => p.Blocks);
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        Assert.Empty(RegistryPatch.Build(fixture.Settings).Problems);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        JObject Fields(string path) => JObject.FromObject(modded.Load<UObject>(modded.Spelling(AssetCopier.File(path))).Properties
+            .ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue));
+        Assert.Equal("NPC2900", (string?)Fields(data + "2900")["NameKey"]);
+        Assert.Equal(-71450, (double?)Fields(action + "2900_1")["RootData"]![0]!["Location"]!["X"]);
+        var tables = TableCatalog.Discover(modded);
+        Assert.Contains(tables.Single(t => t.Id == "Other/DT_NPC_002").Load(modded).Rows, r => r.Fields["ID"]?.ToString() == "2900");
+        var story = tables.Single(t => t.Id == "Story/SubStories").Load(modded).Rows.Single(r => r.Key == "2900");
+        Assert.Equal(1000, (int?)story.Fields["ProgressInfo"]![0]!["Progress"]);
+        Assert.StartsWith(scene, (string?)story.Fields["ProgressInfo"]![0]!["TalkFlowGraph"]!["AssetPathName"]);
+    }
+
+    [Fact]
     public void StepRulesChangeEveryMatchingStep()
     {
         var game = fixture.Require();

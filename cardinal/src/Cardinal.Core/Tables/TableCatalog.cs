@@ -26,6 +26,7 @@ public static class TableCatalog
     const string ItemDataAsset = Game.ContentRoot + DataAssets + "Items/ItemDataAsset.uasset";
     const string AvatarDataAsset = Game.ContentRoot + DataAssets + "AvatarParts/AvatarCustomize/AvatarCustomizeDataAsset.uasset";
     const string EnemyPackages = Game.ContentRoot + DataAssets + "Enemies/DA_EnemyPackageData.uasset";
+    const string SubStories = Game.ContentRoot + DataAssets + "Story/Sub/DA_SubStoryManage.uasset";
     const string QuestsSource = "/Game/" + DataAssets + "Quests/";
 
     static readonly JsonSerializer Json = JsonSerializer.CreateDefault();
@@ -43,11 +44,13 @@ public static class TableCatalog
             sources.Add(new TableSource(group, name, AssetPath(path), g => DataTable(g, path, name), new EditTarget(path, null)));
         }
 
+        void AddMap(string group, string name, string asset, string map) =>
+            sources.Add(new TableSource(group, name, AssetPath(asset), g => AssetMap(g, asset, name, map), new EditTarget(asset, map)));
+
         void AddMaps(string group, string asset)
         {
             foreach (var map in AssetMaps(game, asset))
-                sources.Add(new TableSource(group, map, AssetPath(asset), g => AssetMap(g, asset, map),
-                    new EditTarget(asset, map + "DataAsMap")));
+                AddMap(group, map[..^"DataAsMap".Length], asset, map);
         }
 
         AddMaps("Items", ItemDataAsset);
@@ -68,6 +71,9 @@ public static class TableCatalog
                 AddDataTable("Skills", path);
 
         sources.Add(new TableSource("Quests", "Quests", QuestsSource, Quests));
+        // Side stories by ID, each a list of steps by progress: where the giver stands and what talking to them plays.
+        if (game.Provider.Files.ContainsKey(SubStories))
+            AddMap("Story", "SubStories", SubStories, "Summaries");
 
         // The character creator's menus: parts, voices and color palettes.
         AddMaps("Avatar", AvatarDataAsset);
@@ -98,18 +104,17 @@ public static class TableCatalog
             return [];
         return game.Load<UObject>(asset).Properties
             .Select(p => p.Name.Text)
-            .Where(n => n.EndsWith("DataAsMap"))
-            .Select(n => n[..^"DataAsMap".Length]);
+            .Where(n => n.EndsWith("DataAsMap"));
     }
 
-    static Table AssetMap(Game game, string path, string map)
+    static Table AssetMap(Game game, string path, string name, string map)
     {
         var asset = ToJson(game.Load<UObject>(path));
-        var entries = asset["Properties"]?[map + "DataAsMap"] as JArray ?? [];
+        var entries = asset["Properties"]?[map] as JArray ?? [];
         var rows = entries.OfType<JObject>()
             .Select(e => Row(game, e["Key"]?.ToString() ?? "", e["Value"] as JObject ?? []))
             .ToList();
-        return new Table(map, AssetPath(path), rows);
+        return new Table(name, AssetPath(path), rows);
     }
 
     static Table EnemyBlueprints(Game game)
