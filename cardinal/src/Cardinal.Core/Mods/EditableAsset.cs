@@ -779,12 +779,19 @@ public sealed class EditableAsset
                 var structPath = AssetPath(text, property);
                 if (commit) softPath.Value = SoftPath(structPath);
                 break;
-            // Pointing at another object would need its class too, so for now a copy can only let go of one, such as a
-            // copied line's voice.
+            // An import needs the object's class as well as its path, so a field can only switch to another object of
+            // the kind it already holds: one voice event for another, one lip sync for another.
             case ObjectPropertyData reference:
-                if (text.Length > 0)
-                    throw Expected("an empty value to clear it, the only change Cardinal can make to an object field so far", property);
-                if (commit) reference.Value = FPackageIndex.FromRawIndex(0);
+                if (text.Length == 0)
+                {
+                    if (commit) reference.Value = FPackageIndex.FromRawIndex(0);
+                    break;
+                }
+                var target = AssetPath(text, property);
+                var kind = reference.Value.IsImport()
+                    ? reference.Value.ToImport(asset)
+                    : throw Expected("an empty value, since it holds nothing now and so has no kind of object to switch to", property);
+                if (commit) reference.Value = Point(reference.Value, kind, target);
                 break;
             // Cutting from the end only: a story step or an NPC's place is found by its index, so the ones kept stay put.
             case ArrayPropertyData list:
@@ -844,6 +851,18 @@ public sealed class EditableAsset
     }
 
     FSoftObjectPath SoftPath((string Package, string Name) path) => new(Name(path.Package), Name(path.Name), null);
+
+    // The new object gets the old one's class, and every export that waited on the old one loading waits on it too,
+    // or the game reads the field before its object exists.
+    FPackageIndex Point(FPackageIndex old, Import held, (string Package, string Name) target)
+    {
+        var package = FindOrAddImport("/Script/CoreUObject", "Package", FPackageIndex.FromRawIndex(0), target.Package);
+        var index = FindOrAddImport(held.ClassPackage.ToString(), held.ClassName.ToString(), package, target.Name);
+        foreach (var export in asset.Exports)
+            if (export.CreateBeforeSerializationDependencies.Any(d => d.Index == old.Index) && export.CreateBeforeSerializationDependencies.All(d => d.Index != index.Index))
+                export.CreateBeforeSerializationDependencies.Add(index);
+        return index;
+    }
 
     static EditException Expected(string what, PropertyData property) => new($"{property.Name} needs {what}.");
 }
