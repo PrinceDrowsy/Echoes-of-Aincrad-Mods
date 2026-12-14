@@ -227,7 +227,7 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
-    public void AWholeListCanOnlyBeEmptied()
+    public void AWholeListCanBeEmptiedOrCutDown()
     {
         var game = fixture.Require();
         fixture.ClearMods();
@@ -242,6 +242,10 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         var rejected = new ModProject { Name = "Pages" };
         rejected.Set(new ModEdit(tutorials, "7", "TutorialWindow", "[{}]"));
         Assert.True(Assert.Single(ModBuilder.Check(game, fixture.Settings, rejected)).Blocks);
+        rejected.Set(new ModEdit(tutorials, "7", "TutorialWindow", $"[..{Pages(game).Count + 1}]"));
+        Assert.Contains("can't keep", Assert.Single(ModBuilder.Check(game, fixture.Settings, rejected)).Problem);
+        rejected.Set(new ModEdit(tutorials, "7", "TutorialWindow", "[..1]"));
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, rejected));
 
         var project = new ModProject { Name = "Quiet" };
         project.Set(new ModEdit(tutorials, "7", "TutorialWindow", "[]"));
@@ -324,6 +328,10 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         emptied.Set(new ModEdit(chests, "TB_Forest1_1_04_2", "ItemLotParams", "[]"));
         emptied.SetListEntry(new ListEntry(chests, "TB_Forest1_1_04_2", "ItemLotParams", 0, []));
         Assert.True(Assert.Single(ModBuilder.Check(game, fixture.Settings, emptied)).Blocks);
+        var cut = new ModProject { Name = "Cut" };
+        cut.Set(new ModEdit(chests, "TB_Forest1_1_04_2", "ItemLotParams", "[..1]"));
+        cut.SetListEntry(new ListEntry(chests, "TB_Forest1_1_04_2", "ItemLotParams", 1, []));
+        Assert.Contains("first 1 entries", Assert.Single(ModBuilder.Check(game, fixture.Settings, cut)).Problem);
 
         ModBuilder.Install(game, fixture.Settings, project, false);
         using var modded = Game.Open(fixture.Settings, true);

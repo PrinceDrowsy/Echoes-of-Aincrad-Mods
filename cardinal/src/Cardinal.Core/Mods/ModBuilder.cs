@@ -241,8 +241,10 @@ public static class ModBuilder
             if (Target(entry.Table, p => problems.Add(new EditProblem(entry, p))) is not { } target)
                 continue;
             var asset = Asset(target.File);
-            if (project.Edits.Any(e => e.Table == entry.Table && e.Row == entry.Row && e.Field == entry.List && e.Value.Trim() == "[]"))
-                problems.Add(new EditProblem(entry, "the mod empties this list, so there's nothing left to copy. Change its entries instead."));
+            if (project.Edits.FirstOrDefault(e => e.Table == entry.Table && e.Row == entry.Row && e.Field == entry.List && ModEdit.Kept(e.Value) <= entry.From) is { } cut)
+                problems.Add(new EditProblem(entry, ModEdit.Kept(cut.Value) == 0
+                    ? "the mod empties this list, so there's nothing left to copy. Change its entries instead."
+                    : $"the mod keeps only the first {ModEdit.Kept(cut.Value)} entries of this list, so there's no [{entry.From}] left to copy."));
             else if (asset.Check(target, Checkable(project, entry)) is { } problem)
                 problems.Add(new EditProblem(entry, problem));
             else

@@ -25,6 +25,15 @@ public sealed record ModEdit(string Table, string Row, string Field, string Valu
             return p == q;
         return a == b;
     }
+
+    /// <summary>How many entries a list value keeps: 0 for [], N for [..N], which keeps the first N. Null for any other value.</summary>
+    public static int? Kept(string value) =>
+        value.Trim() switch
+        {
+            "[]" => 0,
+            ['[', '.', '.', .. var n, ']'] when int.TryParse(n, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count) => count,
+            _ => null,
+        };
 }
 
 /// <summary>

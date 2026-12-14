@@ -786,10 +786,12 @@ public sealed class EditableAsset
                     throw Expected("an empty value to clear it, the only change Cardinal can make to an object field so far", property);
                 if (commit) reference.Value = FPackageIndex.FromRawIndex(0);
                 break;
+            // Cutting from the end only: a story step or an NPC's place is found by its index, so the ones kept stay put.
             case ArrayPropertyData list:
-                if (text.Trim() != "[]")
-                    throw Expected("[] to empty it, the only change Cardinal can make to a list so far", property);
-                if (commit) list.Value = [];
+                var kept = ModEdit.Kept(text) ?? throw Expected("[] to empty it, or [..N] to keep its first N entries", property);
+                if (kept > list.Value.Length)
+                    throw new EditException($"{property.Name} has {list.Value.Length} entries, so it can't keep {kept}.");
+                if (commit) list.Value = list.Value[..kept];
                 break;
             default:
                 throw new EditException($"{property.Name} is a {property.PropertyType} field, which Cardinal can't edit yet.");

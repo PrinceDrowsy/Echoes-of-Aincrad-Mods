@@ -66,7 +66,7 @@ Many rows hold lists: a chest's `ItemLotParams` (what it gives), an enemy's `Rew
 
 In the window, right-click a cell holding a list in the Tables tab and choose **List entries**: pick the list (nested ones included) and an entry, give its fields new values, then **Change this entry** to edit it in place or **Add as a new entry** to put a copy on the end. Both land in the Mod tab with the rest.
 
-Entries are added after every edit, each copying an entry the game has, so a list the mod empties with `[]` can't take entries: change its entries instead. Indexes count from 0 in the game's list, so an update that reorders a list can move what an index points at; **Check against the game** shows values that changed under your edits.
+Entries are added after every edit, each copying an entry the game has, so a list the mod empties with `[]` can't take entries, and one cut down with `[..N]` only copies from the entries it keeps. Indexes count from 0 in the game's list, so an update that reorders a list can move what an index points at; **Check against the game** shows values that changed under your edits.
 
 ## New assets and the registry patch
 
@@ -263,7 +263,7 @@ A project is a small JSON file holding only the changes. Field names are stable 
 ```
 
 - `table`: a table id from `list tables`. `row`: the row key. `field`: the column name.
-- `value`: the new value as text. Enum values can be written with or without their type, as `Crystal02` or `EDropGimmick::Crystal02`. An asset path, like a thumbnail, is written as `/Game/Folder/Name` or as the table shows it, `/Game/Folder/Name.Name`. A list can be emptied with `[]`, and `field` can reach inside one by index, as in `ItemLotParams[0].Item.ItemId`; `addedListEntries` and `addedListItems` add to one. A field that holds another object, like a line's `Voice`, can only be cleared so far, with an empty value. A position or a turn is three numbers, X Y Z or pitch yaw roll, as in `-71450 150700 24100` for where an NPC stands.
+- `value`: the new value as text. Enum values can be written with or without their type, as `Crystal02` or `EDropGimmick::Crystal02`. An asset path, like a thumbnail, is written as `/Game/Folder/Name` or as the table shows it, `/Game/Folder/Name.Name`. A list can be emptied with `[]` or cut down to its first entries with `[..N]`, as in `[..1]`, and `field` can reach inside one by index, as in `ItemLotParams[0].Item.ItemId`; `addedListEntries` and `addedListItems` add to one. A field that holds another object, like a line's `Voice`, can only be cleared so far, with an empty value. A position or a turn is three numbers, X Y Z or pitch yaw roll, as in `-71450 150700 24100` for where an NPC stands.
 - `original`: the unmodded value when the change was made, for reference. Builds don't need it.
 - `textEdits`: `culture` is a code from `list cultures`, `namespace` and `key` identify the line, `value` is the new text and `original` the game's text when the change was made.
 - `addedRows`: a new row in `table` with the key `key`. It starts as a copy of the game's row `from` in the same table, and `fields` replaces single values of the copy by column name. A field the copied row leaves at its default can't be set yet. Rows are added before `edits` apply, so the copy is always of the game's own row.
