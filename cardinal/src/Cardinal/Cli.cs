@@ -107,6 +107,11 @@ static class Cli
                 copy of part ID, with its own ID (the next free one if left out), rows for its tile and its mesh
                 in the kind's mesh list. The mesh is a copy of the starting part's, or, with --own-mesh, one the
                 mod ships itself under the part's name.
+          new line PROJECT --script SCRIPT --after STEP --text TEXT
+                Adds a line of dialogue to SCRIPT (its name, or folder and name as find steps prints them), said
+                right after the line at STEP (a step number or id) by the same speaker. STEP can also be a line
+                added before, to write several in a row. The text takes the speaker's label, as in "Iori: ",
+                unless it starts with one of its own. Lines are unvoiced.
           new asset PROJECT FROM PACKAGE
                 Adds a copy of the game asset FROM as the new asset PACKAGE, both /Game paths, such as
                 /Game/ROD/DataAssets/Town/Town_004 and /Game/ROD/DataAssets/Town/Town_011.
@@ -205,6 +210,7 @@ static class Cli
                 3 when Word(0) == "new" && Word(1) == "item" => WithUnmoddedGame(options, (game, settings) => NewItem(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "town" => WithUnmoddedGame(options, (game, settings) => NewTown(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
+                3 when Word(0) == "new" && Word(1) == "line" => WithUnmoddedGame(options, (game, _) => NewLine(game, w[2], options)),
                 5 when Word(0) == "new" && Word(1) == "asset" => WithUnmoddedGame(options, (game, settings) => NewAsset(game, settings, w[2], w[3], w[4])),
                 3 when Word(0) == "seed" && Word(1) == "new" => Guarded(() => NewSeed(w[2])),
                 3 when Word(0) == "seed" && Word(1) == "build" => WithUnmoddedGame(options, (game, settings) => BuildSeed(game, settings, w[2], options)),
@@ -714,6 +720,15 @@ static class Cli
         return Lines(notes);
     }
 
+    static int NewLine(Game game, string projectPath, Options options)
+    {
+        var project = OpenOrNew(projectPath);
+        var line = new NewLine(options.Required("script"), options.Required("after"), options.Required("text"));
+        var key = LineTemplate.Add(game, project, line);
+        project.Save(projectPath);
+        return Print($"Added line {key} to {projectPath}. It shows its English in every language until it gets its own.");
+    }
+
     static int NewAsset(Game game, Settings settings, string projectPath, string from, string package)
     {
         var project = OpenOrNew(projectPath);
@@ -837,7 +852,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "text"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];

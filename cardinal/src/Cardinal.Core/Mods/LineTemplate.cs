@@ -1,0 +1,147 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Cardinal.Scripts;
+using Newtonsoft.Json.Linq;
+
+namespace Cardinal.Mods;
+
+/// <summary>
+/// A new line of dialogue in Script, spoken right after its Talk step After (a step number or id) by the same speaker.
+/// After can also be a line the project added before, to write several in a row.
+/// </summary>
+public sealed record NewLine(string Script, string After, string Text);
+
+/// <summary>
+/// The "new line" template. A line on screen is three things: its text in the scene's own string table, an entry in the
+/// scene's talk data, and a Talk step. A Talk step only shows a key named like its scene's lines (Main_pev_01_01_17_*)
+/// that lives in that scene's table, so the key is never the modder's to pick. The main table never shows, at all. (｀・ω・´)
+/// </summary>
+public static partial class LineTemplate
+{
+    const string Talk = "FlowNode_Talk_C", Out = "Completed", TalkInfo = "TalkInfoArray";
+
+    // New lines count up from here, far above the game's own numbers, so lines a game update adds can't take their keys.
+    const int First = 90000, Gap = 10;
+
+    /// <summary>Adds the line to the project and returns its text key. Throws EditException when it can't go where asked.</summary>
+    public static string Add(Game game, ModProject project, NewLine line)
+    {
+        if (string.IsNullOrWhiteSpace(line.Text))
+            throw new EditException("A new line needs its text.");
+        var source = Find(game, line.Script);
+        var script = Script.Load(game, source);
+        var graph = source.Package;
+
+        // After is the game's Talk step, or one the project added, which copies one of the game's.
+        var added = project.FindAddedNode(graph, line.After);
+        var copied = added?.From ?? Step(script, line.After).Id;
+        var talk = script.Steps.First(s => s.Id == copied);
+        if (talk.Kind != Talk)
+            throw new EditException($"Step {line.After} is a {Script.KindName(talk.Kind)}, not a line. A new line goes after one.");
+        var next = (added is not null
+                       ? added.Links.GetValueOrDefault(Out)
+                       : project.FindNode(graph, talk.Id)?.Links?.GetValueOrDefault(Out) ?? talk.Links.FirstOrDefault(l => l.Output == Out)?.To)
+                   ?? throw new EditException($"Step {line.After} leads nowhere, so there's no place after it to put a line.");
+
+        var textId = (string?)talk.Fields["TextID"] ?? throw new EditException($"Step {line.After} has no line.");
+        var prefix = KeyPrefix().Match(textId) is { Success: true } m
+            ? m.Groups[1].Value
+            : throw new EditException($"Step {line.After}'s line {textId} isn't named like a scene's lines, so there's no name to give a new one.");
+        var data = ((string?)talk.Fields["EventTalkData"]?["ObjectPath"])?.Split('.')[0]
+                   ?? throw new EditException($"Step {line.After} has no talk data.");
+        var entries = TalkEntries(game, data);
+        var from = entries.FindIndex(e => (string?)e["TextID"] == textId);
+        if (from < 0)
+            throw new EditException($"{data} has no entry for {textId} to copy.");
+        var entry = entries[from];
+        var table = ((string?)entry["StringTable"]?["ObjectPath"])?.Split('.')[0]
+                    ?? throw new EditException($"{data} doesn't say which string table {textId} is in.");
+        var ns = table[(table.LastIndexOf('/') + 1)..];
+
+        var lines = Text.GameText.Load(game, Text.GameText.English).Lines.Where(l => l.Namespace == ns).ToList();
+        var key = NextKey(lines, project, ns, prefix);
+        var english = Speaker(line.Text) is null && Speaker(lines.FirstOrDefault(l => l.Key == textId)?.Text) is { } speaker
+            ? $"{speaker}: {line.Text}"
+            : line.Text;
+
+        // The copy keeps the speaker's table and settings but lets go of their recording, which says another line.
+        var fields = new Dictionary<string, string> { ["TextID"] = key };
+        if ((bool?)entry["bNoVioce"] != true)
+            fields["bNoVioce"] = "true";
+        foreach (var name in new[] { "Voice", "LipSyncData_Ja", "LipSyncData_En" })
+            if (entry[name] is { Type: not JTokenType.Null })
+                fields[name] = "";
+
+        var id = NewId(script, project, graph);
+        project.SetAddedText(new AddedText(ns, key, new() { [Text.GameText.English] = english }));
+        project.SetListEntry(new ListEntry(data, "", TalkInfo, from, fields));
+        project.SetAddedNode(new AddedNode(graph, id, Talk, new() { ["TextID"] = key }, new() { [Out] = next }) { From = talk.Id });
+        if (added is not null)
+            project.SetAddedNode(added with { Links = new(added.Links) { [Out] = id } });
+        else
+        {
+            var change = project.FindNode(graph, talk.Id) ?? new NodeChange(graph, talk.Id, null, [], []);
+            project.SetNode(change with { Links = new(change.Links ?? []) { [Out] = id } });
+        }
+        return key;
+    }
+
+    static ScriptSource Find(Game game, string name)
+    {
+        var matches = Script.List(game).Where(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                                                    || $"{s.Folder}/{s.Name}".Equals(name, StringComparison.OrdinalIgnoreCase)
+                                                    || s.Package.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return matches.Count switch
+        {
+            1 => matches[0],
+            0 => throw new EditException($"There's no script {name}."),
+            _ => throw new EditException($"More than one script is called {name}; give its folder too, as find steps prints it."),
+        };
+    }
+
+    // By story-order number, as find steps prints it, or by id.
+    static ScriptStep Step(Script script, string step) =>
+        (int.TryParse(step, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            ? script.Steps.FirstOrDefault(s => s.Number == number)
+            : script.Steps.FirstOrDefault(s => s.Id.Equals(step, StringComparison.OrdinalIgnoreCase)))
+        ?? throw new EditException($"{script.Source.Name} has no step {step}.");
+
+    static List<JToken> TalkEntries(Game game, string data)
+    {
+        var file = game.Spelling(AssetCopier.File(data));
+        if (!game.Provider.Files.ContainsKey(file))
+            throw new EditException($"There's no talk data {data}.");
+        var asset = game.Provider.LoadPackage(file).GetExports().First();
+        var list = asset.Properties.FirstOrDefault(p => p.Name.Text == TalkInfo)?.Tag?.GenericValue
+                   ?? throw new EditException($"{data} has no {TalkInfo}.");
+        return JArray.FromObject(list).ToList();
+    }
+
+    static string NextKey(List<Text.TextLine> lines, ModProject project, string ns, string prefix)
+    {
+        var taken = lines.Select(l => l.Key)
+            .Concat(project.AddedText.Where(t => t.Namespace == ns).Select(t => t.Key))
+            .Select(k => KeyPrefix().Match(k)).Where(m => m.Success && m.Groups[1].Value == prefix)
+            .Select(m => int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
+        var number = Math.Max(First, taken.DefaultIfEmpty(0).Max() + Gap);
+        return $"{prefix}_{number.ToString("00000", CultureInfo.InvariantCulture)}";
+    }
+
+    // Step ids are four hex numbers; a fresh random one can't meet the game's or another mod's.
+    static string NewId(Script script, ModProject project, string graph)
+    {
+        while (true)
+        {
+            var id = string.Join("-", Enumerable.Range(0, 4).Select(_ => Random.Shared.Next().ToString("X8", CultureInfo.InvariantCulture)));
+            if (script.Steps.All(s => s.Id != id) && project.FindAddedNode(graph, id) is null)
+                return id;
+        }
+    }
+
+    // The speaker label a line starts with, as in "{Rep_PartnerName_IOM}: Spears, huh?", the way subtitles name who talks.
+    static string? Speaker(string? line) =>
+        line?.IndexOf(": ", StringComparison.Ordinal) is > 0 and < 40 and var colon && !line[..colon].Contains('\n') ? line[..colon] : null;
+
+    [GeneratedRegex(@"^(.+)_(\d+)$")]
+    private static partial Regex KeyPrefix();
+}

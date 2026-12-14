@@ -166,6 +166,7 @@ Cardinal.exe merge A.json B.json [C.json...] --out DIR
 Cardinal.exe merge A.json B.json [C.json...] --install [--force] [--remove-single-builds]
 Cardinal.exe new town PROJECT.json --from ROW --name TEXT [--id ID]
 Cardinal.exe new part PROJECT.json --kind KIND --from ID [--id ID] [--own-mesh]
+Cardinal.exe new line PROJECT.json --script SCRIPT --after STEP --text TEXT
 Cardinal.exe new asset PROJECT.json FROM PACKAGE
 Cardinal.exe seed new FOLDER
 Cardinal.exe seed build FOLDER --out DIR
@@ -202,8 +203,9 @@ Cardinal.exe help
 - `new asset` adds a copy of the game asset `FROM` as `PACKAGE`, both `/Game` paths; see [New assets and the registry patch](#new-assets-and-the-registry-patch). `patch` rebuilds the registry patch from every installed mod and lists each new asset; problems exit with 5.
 - `seed new` makes a Seed project in `FOLDER`, and `seed build` imports, cooks and packs its images; see [Replacing textures with The Seed](#textures-with-the-seed). Images that differ in size from the game's are listed as notes. `setup --unreal` sets Unreal Engine 5.3's folder when Cardinal doesn't find it.
 - `new part` adds a creator option of `KIND` (`pupil`, `eyebrow`, `eyeline`, `nose` or `jaw`) that starts as a copy of part `ID`; see [Adding creator parts](#adding-creator-parts). Without `--id` it takes the next free ID.
+- `new line` adds a line of dialogue right after the line at step `STEP` of `SCRIPT`, said by the same speaker: its text in the scene's own string table, an unvoiced entry in the scene's talk data and a Talk step. `STEP` is a number or id as `find steps` prints it, or a line added before. A Talk step only shows a line named like its scene's own (`Main_pev_01_01_17_*`) from that scene's table, so Cardinal names it, counting from `_90000` to stay clear of the game's numbers. The text takes the speaker's label, such as `{Rep_PartnerName_IOM}: `, unless it starts with one of its own.
 - `new item` adds an item to the project; see [Adding items](#adding-items). `--category` is the item table, such as `Items/UseItem`, and is needed when `ROW` is an ID in more than one. Without `--id` it takes the next free ID. `--own-mesh` gives a weapon or shield a mesh named for its ID. For text the project adds, `text set` sets one language's line, and empty text makes that language show the English again.
-- `set`, `text set`, `text import`, `new item`, `new part`, `check`, `build` and `merge` always work from the unmodded game and refuse `--with-mods`.
+- `set`, `text set`, `text import`, `new item`, `new part`, `new line`, `check`, `build` and `merge` always work from the unmodded game and refuse `--with-mods`.
 
 Output goes to stdout, errors to stderr. Exit codes:
 
