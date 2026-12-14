@@ -228,6 +228,16 @@ public static class ModBuilder
         // Entries go on the end after every edit. Each copies an entry the game has, so a list the mod empties has none to copy.
         foreach (var entry in project.AddedListEntries)
         {
+            if (entry.Row.Length == 0)
+            {
+                if (Package(entry.Table, p => problems.Add(new EditProblem(entry, p))) is not { } owner)
+                    continue;
+                if (owner.Check(entry) is { } problem)
+                    problems.Add(new EditProblem(entry, problem));
+                else
+                    plan.Steps.Add(() => owner.Apply(entry));
+                continue;
+            }
             if (Target(entry.Table, p => problems.Add(new EditProblem(entry, p))) is not { } target)
                 continue;
             var asset = Asset(target.File);

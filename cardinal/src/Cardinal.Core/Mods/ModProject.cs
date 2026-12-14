@@ -153,7 +153,8 @@ public sealed record ListItem(string Asset, string Field, string Value)
 /// An entry the mod adds to the end of a list in a table row, such as a new drop in a reward list: a copy of the list's
 /// entry at From, with Fields set like edits, by paths inside the entry (Item.ItemId, Weight), or by the empty path for the
 /// value itself in a list of plain values such as names. List is the list's path in the row, as in
-/// RewardParams[1].RewardLotParams. On a row the project adds, From counts in the lists that row copied.
+/// RewardParams[1].RewardLotParams. On a row the project adds, From counts in the lists that row copied. With an empty
+/// Row, Table is an asset's /Game path and the list one of its own fields, such as a scene's TalkInfoArray.
 /// </summary>
 public sealed record ListEntry(string Table, string Row, string List, int From, Dictionary<string, string> Fields)
 {
@@ -167,7 +168,7 @@ public sealed record ListEntry(string Table, string Row, string List, int From, 
 /// The format is documented in the README; keep it stable and bump FormatVersion if it ever has to change.
 /// Format 2 added text edits, format 3 added rows and text, format 4 copied assets, format 5 changed Flow steps,
 /// format 6 added Flow steps, links and step rules, format 7 list items, format 8 fields on copied assets, format 9
-/// value rules, format 10 list entries in table rows, and format 11 new steps copied from others; older files load unchanged.
+/// value rules, format 10 list entries in table rows, and format 11 new steps copied from others and list entries in assets; older files load unchanged.
 /// </summary>
 public sealed partial class ModProject
 {

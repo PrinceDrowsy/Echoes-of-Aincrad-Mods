@@ -208,16 +208,34 @@ public sealed class EditableAsset
 
     public void Apply(EditTarget target, ListEntry entry) => Add(target, entry, true);
 
+    /// <summary>Checks that an entry can be added to a list in the asset's own fields, for an entry without a row. Returns why not, or null.</summary>
+    public string? Check(ListEntry entry)
+    {
+        try
+        {
+            Add(null, entry, false);
+            return null;
+        }
+        catch (EditException e)
+        {
+            return e.Message;
+        }
+    }
+
+    public void Apply(ListEntry entry) => Add(null, entry, true);
+
     // The new entry starts as a deep copy of one the game already has, so its layout and every default it leaves out match.
-    void Add(EditTarget target, ListEntry entry, bool commit)
+    // Without a target, the list is one of the asset's own fields, like a scene's talk lines.
+    void Add(EditTarget? target, ListEntry entry, bool commit)
     {
         if (Problem is not null)
             throw new EditException(Problem);
-        if (Find(RowFields(target, entry.Row), entry.List) is not ArrayPropertyData list)
+        var owner = target is null ? MainFields() : RowFields(target, entry.Row);
+        if (Find(owner, entry.List) is not ArrayPropertyData list)
             throw new EditException($"{entry.List} isn't a list.");
         if (entry.From < 0 || entry.From >= list.Value.Length)
             throw new EditException(list.Value.Length == 0
-                ? $"{entry.List} is empty in this row, so there's no entry to copy."
+                ? $"{entry.List} is empty{(target is null ? "" : " in this row")}, so there's no entry to copy."
                 : $"{entry.List} has {list.Value.Length} entries, so there's no [{entry.From}] to copy.");
         var copy = Copy(list.Value[entry.From]);
         foreach (var (field, text) in entry.Fields)
@@ -267,16 +285,19 @@ public sealed class EditableAsset
 
     public void Apply(AssetCopy copy) => Set(copy, true);
 
-    // An asset's own fields are those of its one top-level export.
     void Set(AssetCopy copy, bool commit)
     {
         if (Problem is not null)
             throw new EditException(Problem);
-        var main = asset.Exports.OfType<NormalExport>().FirstOrDefault(e => e.OuterIndex.IsNull())
-                   ?? throw new EditException($"{Path.GetFileName(File)} has no fields Cardinal can set.");
+        var main = MainFields();
         foreach (var (field, value) in copy.Fields)
-            SetField(main.Data, field, value, commit);
+            SetField(main, field, value, commit);
     }
+
+    // An asset's own fields are those of its one top-level export.
+    List<PropertyData> MainFields() =>
+        asset.Exports.OfType<NormalExport>().FirstOrDefault(e => e.OuterIndex.IsNull())?.Data
+        ?? throw new EditException($"{Path.GetFileName(File)} has no fields Cardinal can set.");
 
     /// <summary>Checks that an item can be added to a list without changing anything. Returns why not, or null.</summary>
     public string? Check(ListItem item)
@@ -748,6 +769,13 @@ public sealed class EditableAsset
             case StructPropertyData { Value: [SoftObjectPathPropertyData softPath] }:
                 var structPath = AssetPath(text, property);
                 if (commit) softPath.Value = SoftPath(structPath);
+                break;
+            // Pointing at another object would need its class too, so for now a copy can only let go of one, such as a
+            // copied line's voice.
+            case ObjectPropertyData reference:
+                if (text.Length > 0)
+                    throw Expected("an empty value to clear it, the only change Cardinal can make to an object field so far", property);
+                if (commit) reference.Value = FPackageIndex.FromRawIndex(0);
                 break;
             case ArrayPropertyData list:
                 if (text.Trim() != "[]")

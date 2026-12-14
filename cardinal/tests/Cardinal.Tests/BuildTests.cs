@@ -540,6 +540,41 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void TalkDataTakesNewLines()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // A Talk step only plays a line its scene's talk data lists, so a new line gets an entry of its own: a copy of
+        // Iori's first, without her recording.
+        const string talk = "/Game/ROD/DataAssets/EventTalk/Pev/DA_Main_pev_01_01_17";
+        var entry = new ListEntry(talk, "", "TalkInfoArray", 0, new()
+        {
+            ["TextID"] = "Main_pev_01_01_17_09900", ["bNoVioce"] = "true", ["Voice"] = "", ["LipSyncData_Ja"] = "", ["LipSyncData_En"] = "",
+        });
+
+        var wrong = new ModProject { Name = "Wrong" };
+        wrong.SetListEntry(entry with { From = 1 });
+        wrong.SetListEntry(entry with { List = "TalkInfo" });
+        wrong.SetListEntry(entry with { Fields = new() { ["Voice"] = "/Game/WwiseAudio/Events/VO/Nope" } });
+        wrong.SetListEntry(entry with { Table = talk + "x" });
+        Assert.Equal(4, ModBuilder.Check(game, fixture.Settings, wrong).Count(p => p.Blocks));
+
+        var project = new ModProject { Name = "TalkLine" };
+        project.SetListEntry(entry);
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        var data = modded.Provider.LoadPackage(modded.Spelling(Cardinal.Mods.AssetCopier.File(talk))).GetExports().First();
+        var lines = JArray.FromObject(data.Properties.Single(p => p.Name.Text == "TalkInfoArray").Tag!.GenericValue!);
+        Assert.Equal(2, lines.Count);
+        Assert.Equal("Main_pev_01_01_17_09900", (string?)lines[1]["TextID"]);
+        Assert.True((bool?)lines[1]["bNoVioce"]);
+        Assert.EndsWith("ST_MAIN_PEV_01_01_17.0", (string?)lines[1]["StringTable"]!["ObjectPath"]);
+        Assert.Equal(JTokenType.Null, lines[1]["Voice"]!.Type);
+    }
+
+    [Fact]
     public void StepRulesChangeEveryMatchingStep()
     {
         var game = fixture.Require();
