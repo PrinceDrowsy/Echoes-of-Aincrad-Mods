@@ -24,6 +24,10 @@ public static class TownTemplate
 
     static int Number(string? text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
 
+    /// <summary>The name a town shows in game, such as Horunka, by its three-digit ID.</summary>
+    public static string? Shown(Game game, Table towns, string id) =>
+        towns.Rows.FirstOrDefault(r => r.Fields["ID"]?.ToString() == id) is { } row ? game.Text(TitlePrefix + row.Fields["Name"]) : null;
+
     /// <summary>
     /// Adds the town to the project, after checking it against the unmodded game. Returns notes for the modder about
     /// what the copy shares. Throws EditException when the town can't be added as given.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using Cardinal.Hooks;
 using Cardinal.Maps;
@@ -112,6 +113,10 @@ static class Cli
                 right after the line at STEP (a step number or id) by the same speaker. STEP can also be a line
                 added before, to write several in a row. The text takes the speaker's label, as in "Iori: ",
                 unless it starts with one of its own. Lines are unvoiced.
+          new npc PROJECT --from NPC --at "X Y Z" --script SCRIPT [--turn DEGREES] [--id ID]
+                Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z, facing
+                DEGREES (or the way NPC faces), with its own ID from 90000 (the next free one if left out).
+                Talking to it plays SCRIPT, through a side story with its ID that Cardinal's Errand starts.
           new asset PROJECT FROM PACKAGE
                 Adds a copy of the game asset FROM as the new asset PACKAGE, both /Game paths, such as
                 /Game/ROD/DataAssets/Town/Town_004 and /Game/ROD/DataAssets/Town/Town_011.
@@ -161,7 +166,7 @@ static class Cli
 
         --paks, --key, --usmap and --oodle also work on any command, for that run only.
         --with-mods reads the game as installed mods change it (Paks\~mods) instead of unmodded.
-        set, rule, text set, text import, import table, new item, new town, new part, new asset, clean, check, build and merge always work from the unmodded game.
+        set, rule, text set, text import, import table, new item, new town, new part, new line, new npc, new asset, clean, check, build and merge always work from the unmodded game.
 
         Exit codes: 0 ok, 1 bad arguments or a change that can't be made, 2 setup missing or wrong,
         3 a game file couldn't be read, 4 writing failed or a build is already installed,
@@ -211,6 +216,7 @@ static class Cli
                 3 when Word(0) == "new" && Word(1) == "town" => WithUnmoddedGame(options, (game, settings) => NewTown(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "line" => WithUnmoddedGame(options, (game, _) => NewLine(game, w[2], options)),
+                3 when Word(0) == "new" && Word(1) == "npc" => WithUnmoddedGame(options, (game, settings) => NewNpc(game, settings, w[2], options)),
                 5 when Word(0) == "new" && Word(1) == "asset" => WithUnmoddedGame(options, (game, settings) => NewAsset(game, settings, w[2], w[3], w[4])),
                 3 when Word(0) == "seed" && Word(1) == "new" => Guarded(() => NewSeed(w[2])),
                 3 when Word(0) == "seed" && Word(1) == "build" => WithUnmoddedGame(options, (game, settings) => BuildSeed(game, settings, w[2], options)),
@@ -729,6 +735,22 @@ static class Cli
         return Print($"Added line {key} to {projectPath}. It shows its English in every language until it gets its own.");
     }
 
+    static int NewNpc(Game game, Settings settings, string projectPath, Options options)
+    {
+        var project = OpenOrNew(projectPath);
+        var id = options.Value("id") is { } text
+            ? int.TryParse(text, out var parsed) ? parsed : throw new ArgumentException("--id needs a whole number.")
+            : NpcTemplate.NextId(game, project);
+        double? turn = options.Value("turn") is { } degrees
+            ? double.TryParse(degrees, NumberStyles.Float, CultureInfo.InvariantCulture, out var yaw) ? yaw : throw new ArgumentException("--turn needs a number of degrees.")
+            : null;
+        var npc = new NewNpc(options.Required("from"), id, options.Required("at"), turn, options.Required("script"));
+        var notes = NpcTemplate.Add(game, settings, project, TableCatalog.Discover(game), npc);
+        project.Save(projectPath);
+        Console.WriteLine($"Added NPC {id} to {projectPath}.");
+        return Lines(notes);
+    }
+
     static int NewAsset(Game game, Settings settings, string projectPath, string from, string package)
     {
         var project = OpenOrNew(projectPath);
@@ -852,7 +874,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "text"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "text", "at", "turn"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];

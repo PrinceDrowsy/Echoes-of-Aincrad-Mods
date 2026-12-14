@@ -98,6 +98,12 @@ In the Scripts tab, right-click a line of dialogue and pick **Add a line after t
 
 A line on screen is three things: its text, an entry in the scene's talk data (`DA_Main_pev_01_01_17`) and a Talk step in the scene's script, and Cardinal adds all three. The game only shows a line whose key is named like its scene's own (`Main_pev_01_01_17_*`) and that lives in the scene's own string table, so Cardinal names it for you, counting from `_90000` to stay clear of the game's numbers. The text starts with the speaker's label, `{Rep_PartnerName_IOM}: ` for Iori, unless you give it one of your own, like `Kirito: `. New lines are unvoiced for now.
 
+## Adding NPCs
+
+`new npc` adds a character who stands in a town and talks: `new npc PROJECT.json --from 2004 --at "-71450 150700 24100" --turn 200 --script Flow_pev_01_01_17`. The NPC looks like the one in `--from` and stands in that NPC's town, at `--at` (a world position, X Y Z), facing `--turn` degrees. It gets its own ID from 90000, and talking to it plays the script named in `--script`, through a side story of its own with the same ID.
+
+An NPC is its `NPCData_` asset (look, and when in the story it shows), its `NPCAction_` asset (where it stands, what it does there) and its ID on the town's list, `Other/DT_NPC_00N`. The copy keeps one place only and shows from the start of the story; change `SequenceData[0].Min` in its `NPCData_` to bring it in later. The game never starts a modded side story by itself, so players need **Cardinal's Errand** too, which starts every story from 90000 up when a save loads. They need the registry patch as well, as for any new asset.
+
 ## Textures with The Seed
 
 The Seed is Cardinal's Unreal kit: a small Unreal Engine 5.3 project shaped like the game, which Cardinal drives for the things only Unreal's editor can make. You never need to open Unreal yourself, but it has to be installed: in the Epic Games launcher, open Unreal Engine, then Library, and add version 5.3 (it's free). Cardinal finds it by itself; if it doesn't, give its folder with `setup --unreal`.
@@ -174,6 +180,7 @@ Cardinal.exe merge A.json B.json [C.json...] --install [--force] [--remove-singl
 Cardinal.exe new town PROJECT.json --from ROW --name TEXT [--id ID]
 Cardinal.exe new part PROJECT.json --kind KIND --from ID [--id ID] [--own-mesh]
 Cardinal.exe new line PROJECT.json --script SCRIPT --after STEP --text TEXT
+Cardinal.exe new npc PROJECT.json --from NPC --at "X Y Z" --script SCRIPT [--turn DEGREES] [--id ID]
 Cardinal.exe new asset PROJECT.json FROM PACKAGE
 Cardinal.exe seed new FOLDER
 Cardinal.exe seed build FOLDER --out DIR
@@ -211,6 +218,7 @@ Cardinal.exe help
 - `seed new` makes a Seed project in `FOLDER`, and `seed build` imports, cooks and packs its images; see [Replacing textures with The Seed](#textures-with-the-seed). Images that differ in size from the game's are listed as notes. `setup --unreal` sets Unreal Engine 5.3's folder when Cardinal doesn't find it.
 - `new part` adds a creator option of `KIND` (`pupil`, `eyebrow`, `eyeline`, `nose` or `jaw`) that starts as a copy of part `ID`; see [Adding creator parts](#adding-creator-parts). Without `--id` it takes the next free ID.
 - `new line` adds a line of dialogue right after the line at step `STEP` of `SCRIPT`, said by the same speaker: its text in the scene's own string table, an unvoiced entry in the scene's talk data and a Talk step. `STEP` is a number or id as `find steps` prints it, or a line added before. A Talk step only shows a line named like its scene's own (`Main_pev_01_01_17_*`) from that scene's table, so Cardinal names it, counting from `_90000` to stay clear of the game's numbers. The text takes the speaker's label, such as `{Rep_PartnerName_IOM}: `, unless it starts with one of its own.
+- `new npc` adds an NPC who looks like NPC `NPC` and stands in its town; see [Adding NPCs](#adding-npcs). Without `--id` it takes the next free ID from 90000.
 - `new item` adds an item to the project; see [Adding items](#adding-items). `--category` is the item table, such as `Items/UseItem`, and is needed when `ROW` is an ID in more than one. Without `--id` it takes the next free ID. `--own-mesh` gives a weapon or shield a mesh named for its ID. For text the project adds, `text set` sets one language's line, and empty text makes that language show the English again.
 - `set`, `text set`, `text import`, `new item`, `new part`, `new line`, `check`, `build` and `merge` always work from the unmodded game and refuse `--with-mods`.
 

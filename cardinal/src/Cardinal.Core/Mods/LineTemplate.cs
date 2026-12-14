@@ -120,7 +120,7 @@ public static partial class LineTemplate
             project.RemoveListEntry(entry.Label);
     }
 
-    static ScriptSource Find(Game game, string name)
+    internal static ScriptSource Find(Game game, string name)
     {
         var matches = Script.List(game).Where(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
                                                     || $"{s.Folder}/{s.Name}".Equals(name, StringComparison.OrdinalIgnoreCase)

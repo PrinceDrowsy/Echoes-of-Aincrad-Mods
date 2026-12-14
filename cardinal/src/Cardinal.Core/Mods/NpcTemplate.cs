@@ -1,0 +1,141 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Cardinal.Tables;
+using CUE4Parse.UE4.Assets.Exports;
+using Newtonsoft.Json.Linq;
+using UAssetAPI.Unversioned;
+
+namespace Cardinal.Mods;
+
+/// <summary>
+/// A new NPC: the NPC whose look it copies, its ID, where it stands (X Y Z), which way it faces (a turn in degrees, or
+/// the copied NPC's) and the script it plays when talked to.
+/// </summary>
+public sealed record NewNpc(string From, int Id, string At, double? Turn, string Script);
+
+/// <summary>
+/// The "new npc" template. An NPC is an NPCData asset (its look and when it shows), an NPCAction asset (where it stands
+/// and what it does there) and its ID on its town's list. Talking goes through a side story with the same ID, whose one
+/// step names the conversation. Nothing in the game ever starts a modded story, so Cardinal's Errand does. (ง •̀_•́)ง
+/// </summary>
+public static partial class NpcTemplate
+{
+    /// <summary>New NPCs and their side stories count from here. Cardinal's Errand starts every story from here up, so the two must agree.</summary>
+    public const int First = 90000;
+
+    const string Root = "/Game/ROD/DataAssets/Character/NPC/", Stories = "Story/SubStories";
+
+    // Side story 2004's first step is just its giver talking in Horunka, no quest strings attached, so it's the copy.
+    const string Story = "2004";
+
+    sealed record Npc(int Id, string Town, string Folder, string Package);
+
+    // Every NPCData_ asset in a numbered folder. The number is the town's: 002_Hornca's NPCs are on DT_NPC_002 and their
+    // story steps say ERODTown 2. Folders past the towns (009_FacialCheck) hold NPCs no town lists.
+    static IEnumerable<Npc> All(Game game) =>
+        game.Provider.Files.Keys.Select(f => DataFile().Match(f)).Where(m => m.Success).Select(m => new Npc(
+            int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture), m.Groups[2].Value, m.Groups[1].Value,
+            $"{Root}Data/{m.Groups[1].Value}/NPCData_{m.Groups[3].Value}"));
+
+    static IEnumerable<int> Taken(Game game, ModProject project) =>
+        All(game).Select(n => n.Id).Concat(project.AddedAssets.Select(a => DataPackage().Match(a.Package)).Where(m => m.Success)
+            .Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)));
+
+    /// <summary>The first ID from First up that no NPC uses, the project's own new ones included.</summary>
+    public static int NextId(Game game, ModProject project) =>
+        Math.Max(First, Taken(game, project).DefaultIfEmpty(0).Max() + 1);
+
+    /// <summary>
+    /// Adds the NPC to the project, after checking it against the unmodded game. Returns notes for the modder about what
+    /// the copy keeps. Throws EditException when the NPC can't be added as given.
+    /// </summary>
+    public static IReadOnlyList<string> Add(Game game, Settings settings, ModProject project, IReadOnlyList<TableSource> sources, NewNpc npc)
+    {
+        var from = All(game).FirstOrDefault(n => n.Id.ToString(CultureInfo.InvariantCulture) == npc.From)
+                   ?? throw new EditException($"There's no NPC {npc.From}. An NPC's ID is the number in its NPCData_ asset, as in 2004.");
+        var list = sources.FirstOrDefault(s => s.Id == $"Other/DT_NPC_{from.Town}")
+                   ?? throw new EditException($"NPC {npc.From} doesn't stand in a town, so there's no town for a copy to stand in. Pick one who does.");
+        if (npc.Id < First)
+            throw new EditException($"New NPCs start at ID {First}, clear of the game's, and Cardinal's Errand only starts stories from there up.");
+        var id = npc.Id.ToString(CultureInfo.InvariantCulture);
+        var stories = sources.Single(s => s.Id == Stories);
+        if (Taken(game, project).Contains(npc.Id) || stories.Load(game).Rows.Any(r => r.Key == id) || project.FindRow(Stories, id) is not null)
+            throw new EditException($"NPC ID {id} is already taken. The next free one is {NextId(game, project)}.");
+        var script = LineTemplate.Find(game, npc.Script);
+
+        var source = JObject.FromObject(game.Load<UObject>(AssetCopier.File(from.Package)).Properties
+            .ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue));
+        var place = ((string?)source["SequenceData"]?[0]?["Actions"]?["AssetPathName"])?.Split('.')[0];
+        if (string.IsNullOrEmpty(place))
+            throw new EditException($"NPC {npc.From} has no place to stand. Pick one who does.");
+        var data = $"{Root}Data/{from.Folder}/NPCData_{id}";
+        var action = $"{Root}Action/{from.Folder}/NPCAction_{id}_1";
+
+        // The game finds an NPC's data by NameKey NPC<id>, so a copy that kept the original's would stand in for it.
+        // One place, from the start of the story, whatever its own story's step: the copied NPC's comings and goings
+        // belong to the copied NPC.
+        var look = new AssetCopy(from.Package, data)
+        {
+            Fields =
+            {
+                ["NameKey"] = "NPC" + id,
+                ["SubStoryID"] = id,
+                ["Role"] = "Quest",
+                ["SequenceData"] = "[..1]",
+                ["SequenceData[0].Min"] = "0",
+                ["SequenceData[0].Max"] = "-1",
+                ["SequenceData[0].MultiMain"] = "[]",
+                ["SequenceData[0].SubMin"] = "-1",
+                ["SequenceData[0].SubMax"] = "-1",
+                ["SequenceData[0].OtherSub"] = "[]",
+                ["SequenceData[0].Actions"] = action,
+            },
+        };
+        var stand = new AssetCopy(place, action) { Fields = { ["RootData"] = "[..1]", ["RootData[0].Location"] = npc.At } };
+        if (npc.Turn is { } turn)
+            stand.Fields["RootData[0].Rotator"] = $"0 {turn.ToString(CultureInfo.InvariantCulture)} 0";
+        var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
+        foreach (var copy in new[] { look, stand })
+            if (AssetCopier.Check(game, settings, registry, copy) is { } problem)
+                throw new EditException($"{copy.Name}: {problem}");
+
+        var mappings = new Usmap(settings.MappingsFile!);
+        var town = mappings.EnumMap["ERODTown"].Values[int.Parse(from.Town, CultureInfo.InvariantCulture)];
+        var rows = list.Load(game).Rows;
+        var key = (rows.Select(r => int.TryParse(r.Key, CultureInfo.InvariantCulture, out var n) ? n : 0)
+            .Concat(project.AddedRows.Where(r => r.Table == list.Id).Select(r => int.TryParse(r.Key, CultureInfo.InvariantCulture, out var n) ? n : 0))
+            .DefaultIfEmpty(-1).Max() + 1).ToString(CultureInfo.InvariantCulture);
+        var added = new[]
+        {
+            (list, new RowAddition(list.Id, key, rows.First().Key, new() { ["ID"] = id })),
+            (stories, new RowAddition(Stories, id, Story, new()
+            {
+                ["ProgressInfo"] = "[..1]",
+                ["ProgressInfo[0].Town"] = "ERODTown::" + town,
+                ["ProgressInfo[0].TalkFlowGraph"] = script.Package,
+            })),
+        };
+        foreach (var (table, row) in added)
+            if (EditableAsset.Load(settings, mappings, table.Target!.File).Check(table.Target, row) is { } problem)
+                throw new EditException(problem);
+
+        project.SetAsset(look);
+        project.SetAsset(stand);
+        foreach (var (_, row) in added)
+            project.SetRow(row);
+
+        var shown = TownTemplate.Shown(game, sources.Single(s => s.Id == TownTemplate.Table).Load(game), from.Town) ?? town;
+        return
+        [
+            $"It looks like NPC {npc.From} and stands in {shown} from the start of the story. Change SequenceData[0].Min in {data} to bring it in later.",
+            $"Talking to it plays {script.Name}, cast and all. Its side story {id} only starts with Cardinal's Errand installed, so list that mod as a requirement.",
+            "Players need the registry patch for the game to find it. Installing from Cardinal updates it; otherwise press Patch new assets.",
+        ];
+    }
+
+    [GeneratedRegex(@"/NPC/Data/((\d{3})_[^/]+)/NPCData_(\d+)\.uasset$", RegexOptions.IgnoreCase)]
+    private static partial Regex DataFile();
+
+    [GeneratedRegex(@"/NPC/Data/[^/]+/NPCData_(\d+)$", RegexOptions.IgnoreCase)]
+    private static partial Regex DataPackage();
+}
