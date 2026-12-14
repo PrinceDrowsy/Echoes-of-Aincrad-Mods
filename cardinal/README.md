@@ -1,6 +1,8 @@
 # Cardinal - The Cardinal System
 
-A modding tool for Echoes of Aincrad, in the spirit of Skyrim's Creation Kit. It reads the game, builds data and text mods from your changes, adds new items, towns, creator parts and lines of dialogue, makes textures with The Seed, and merges mods that change the same files.
+Do you want to make mods for Echoes of Aincrad, but bounce right off of Unreal's tools? Are you tired of digging through thousands of files in FModel just to find out how much a sword costs? (╯°□°)╯
+
+The Cardinal System, Cardinal for short, is a modding tool for Echoes of Aincrad in the spirit of Skyrim's Creation Kit. It reads the game, builds data and text mods from your changes, adds new items, towns, creator parts, NPCs and lines of dialogue, makes textures with The Seed, and merges mods that would otherwise fight over the same files. The goal: anyone can mod this game, no Unreal knowledge needed! (ง •̀_•́)ง
 
 - **Tables:** browse the game's items, recipes, enemies, skills, quests and every other data table, with English text next to each text key. Search, export to CSV or JSON, and import a CSV you've edited in a spreadsheet back as changes.
 - **Used by:** right-click a row or value to see everything in the game that refers to it: the shops, drops, recipes, quests and scripts that hand out or ask for an item, or every row and script step with a text key, a character's ID or an asset path. Double-click one to go there.
@@ -11,14 +13,17 @@ A modding tool for Echoes of Aincrad, in the spirit of Skyrim's Creation Kit. It
 - **New items:** add an item that starts as a copy of an existing one, with its own ID, name and description in any language.
 - **New towns and assets:** add a town with its own name in the warp list, or a copy of any game asset under its own name, and keep every installed mod's new assets findable by the game with one registry patch.
 - **Dialogue:** add new lines to the game's scenes. Right-click a line in the Scripts tab to add one after it, said by the same character, and see the scene as your mod leaves it.
+- **Creator parts and NPCs:** add pupils, eyebrows, eyelines, noses and jaws as new creator options next to the game's own, and put a talking NPC in a town in one go.
 - **Merging and conflicts:** combine several mods into one merged patch so they all work, and see which installed mods, made with Cardinal or not, replace the same game files and which copy the game loads.
 - **Map:** see each floor from above, cell by cell, colored by region, plus the HLOD grids the game draws in the distance. Switch on the developer layers the level designers left in the game, such as combat area circles with their sizes, treasure chest spots, barriers and size references. Hover for details, and switch on the cells installed mods replace.
 - **Hooks:** for UE4SS mods, search every function, event and delegate in the game's code and its Blueprints, with the exact path `RegisterHook` takes and whether a hook on it will fire. Right-click a delegate to find the functions that most likely run when it fires.
 - **Command line:** everything the window does, scriptable, for batch work and AI assistants.
 
-Cardinal reads your own copy of the game and never changes the game's own files. Mods it builds are new files in `Paks\~mods`, so deleting them undoes them. It doesn't contain any of the game's files.
+Your game, your files: Cardinal reads your own copy of the game and never changes the game's own files. Mods it builds are new files in `Paks\~mods`, so deleting them undoes them. It doesn't contain any of the game's files either.
 
 ## Making a mod
+
+Your first mod is four steps away! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧
 
 1. Open a table and double-click a value. Numbers, text, true or false, and choices can be changed; lists and groups can't yet. Cardinal checks each value against the game file before taking it, and changed values turn yellow.
 2. Every change collects in the **Mod** tab, with its original value. Select changes there to revert them, or type the original value back into the table.
@@ -33,16 +38,18 @@ Some tables are read-only for now: the enemy blueprint list and quests (Cardinal
 
 ## Changing text
 
-The **Text** tab shows every line of one language at a time, next to its English, with the namespace and key that identify it. Double-click a line's text to change it; changed lines turn yellow and collect in the Mod tab with the rest of the project. Typing the game's own text back removes the change.
+Rename items, rewrite descriptions, fix that one line that's always bugged you. (✿◠‿◠) The **Text** tab shows every line of one language at a time, next to its English, with the namespace and key that identify it. Double-click a line's text to change it; changed lines turn yellow and collect in the Mod tab with the rest of the project. Typing the game's own text back removes the change.
 
 The game keeps each language's text in one file, `Localization/Game/<language>/Game.locres`, and a mod can only replace that file whole. So a text mod carries every line of each language it touches, not only the changed ones. Two things follow:
 
 - **Rebuild text mods after every game update.** An old build would put back the text from before the update in that whole language. **Check against the game** lists lines the update changed.
-- **Two text mods for the same language always conflict.** Only one mod's text shows. Merge them (see below) to keep every change.
+- **Two text mods for the same language ALWAYS conflict.** Only one mod's text shows. Merge them (see below) to keep every change.
 
 **Translating:** **Export for translating** writes a CSV with `Namespace`, `Key`, `English` and `Text` columns for the chosen language, with the open project's changes already in the `Text` column. Translate the `Text` column in any spreadsheet and keep the rest as it is, then **Import translation** reads it back into the project. Lines the game doesn't have are skipped and listed, and lines whose English has changed since the export are imported but listed too, since their translation may need another look. The CSV is UTF-8.
 
 ## Adding items
+
+A sword that's all yours, with its own name and stats? Here's how. ( •̀ ω •́ )✧
 
 Select an item in one of the Items tables that end in `Item`, such as **UseItem** (potions and other consumables), and press **New item from this row**. The heal, Col, sphere and skill point tables aren't offered: each holds one field pickup that's used on the spot, so a copy could never be held. Give it an ID (the next free one is filled in), an English name and a description. The new item:
 
@@ -59,6 +66,8 @@ A new item changes the item asset and the main string table, so two mods that ad
 
 ## Lists in tables
 
+A brand-new Kobold drop with its own weight? That's one list entry! (ﾉ≧∀≦)ﾉ
+
 Many rows hold lists: a chest's `ItemLotParams` (what it gives), an enemy's `RewardParams[].RewardLotParams` in **Other/DT_RewardLotTable** (which drop lots it rolls, by weight), a recipe's materials. Two kinds of change reach into them:
 
 - **Editing an entry:** a field path takes an index, as in `ItemLotParams[0].Item.ItemId` or `RewardParams[1].RewardLotParams[0].Weight`, the same paths Used by and Game updates print. `Cardinal.exe set` takes them like any field.
@@ -70,7 +79,7 @@ Entries are added after every edit, each copying an entry the game has, so a lis
 
 ## New assets and the registry patch
 
-A mod can add a copy of a game asset under a new name: `new asset` on the command line adds, say, `/Game/ROD/DataAssets/Town/Town_004` as `/Game/ROD/DataAssets/Town/Town_011`, with every value of the original.
+New towns, quests and the like need one extra step to be found, and this is it. A mod can add a copy of a game asset under a new name: `new asset` on the command line adds, say, `/Game/ROD/DataAssets/Town/Town_004` as `/Game/ROD/DataAssets/Town/Town_011`, with every value of the original.
 
 For towns there's a template. Select a town in **Other/DT_TownList** and press **New town from this row**, give it a town ID (the next free one is filled in) and an English name, and Cardinal adds its row, its name for the warp list (`AreaTitle_` and the name) and a copy of the town's `Town_` asset. The new town shares the original's map, gate, shops and start points, since a map of its own needs The Seed, and opens at the same story step unless you change `StoryProgress` in its row. Its name goes on the Text tab with the rest, for translating.
 
@@ -86,7 +95,7 @@ Removing a mod that added a town, quest or item leaves saves that still load: th
 
 ## Adding creator parts
 
-New pupils, eyebrows, eyelines, noses and jaws go in as new options at the end of the character creator's lists, instead of replacing the game's own. A creator option is three things: a row in the kind's parts table (such as `Avatar/PupilParts`) and its thumbnail table (`Other/DT_Pupil`), both holding the part's ID, and a mesh named after that ID, `SK_CHR_PUP030` for pupil 30, listed in the kind's mesh list (`AvatarMesh_Pupil`). The game finds the mesh by the number in its name among the listed meshes, so a mesh the list doesn't name shows nothing.
+No more eye mods overwriting each other! (๑•̀ㅂ•́)و✧ New pupils, eyebrows, eyelines, noses and jaws go in as new options at the end of the character creator's lists, instead of replacing the game's own. A creator option is three things: a row in the kind's parts table (such as `Avatar/PupilParts`) and its thumbnail table (`Other/DT_Pupil`), both holding the part's ID, and a mesh named after that ID, `SK_CHR_PUP030` for pupil 30, listed in the kind's mesh list (`AvatarMesh_Pupil`). The game finds the mesh by the number in its name among the listed meshes, so a mesh the list doesn't name shows nothing.
 
 `new part` adds all of it. It starts the new part as a copy of an existing one, mesh included, so it works in game straight away, and takes the next free ID: the game ships meshes for some numbers it doesn't offer, such as pupils 17 to 29, so those are skipped. To give a part a mesh of your own, ship it under the part's name on the game's head skeleton and add the part with `--own-mesh`, which leaves out the copy. The thumbnail starts as the copied part's; set `ThumbnailTexture` in its parts row to change it.
 
@@ -94,19 +103,19 @@ Every part mod changes the same creator files, so two part mods replace each oth
 
 ## Adding dialogue
 
-In the Scripts tab, right-click a line of dialogue and pick **Add a line after this one...**, or use `new line` on the command line. The new line is said right after it by the same character, before the scene carries on, and shows in the scene highlighted with your other changes. Add another after it to write several in a row, and right-click an added line to remove it again, which joins the scene back up as it was. Translate a new line on the Text tab like any other.
+Always wanted Iori to say one more thing? Now she can. (◕ᴗ◕✿) In the Scripts tab, right-click a line of dialogue and pick **Add a line after this one...**, or use `new line` on the command line. The new line is said right after it by the same character, before the scene carries on, and shows in the scene highlighted with your other changes. Add another after it to write several in a row, and right-click an added line to remove it again, which joins the scene back up as it was. Translate a new line on the Text tab like any other.
 
 A line on screen is three things: its text, an entry in the scene's talk data (`DA_Main_pev_01_01_17`) and a Talk step in the scene's script, and Cardinal adds all three. The game only shows a line whose key is named like its scene's own (`Main_pev_01_01_17_*`) and that lives in the scene's own string table, so Cardinal names it for you, counting from `_90000` to stay clear of the game's numbers. The text starts with the speaker's label, `{Rep_PartnerName_IOM}: ` for Iori, unless you give it one of your own, like `Kirito: `. New lines are unvoiced for now.
 
 ## Adding NPCs
 
-`new npc` adds a character who stands in a town and talks: `new npc PROJECT.json --from 2004 --at "-71450 150700 24100" --turn 200 --script Flow_pev_01_01_17`. The NPC looks like the one in `--from` and stands in that NPC's town, at `--at` (a world position, X Y Z), facing `--turn` degrees. It gets its own ID from 90000, and talking to it plays the script named in `--script`, through a side story of its own with the same ID.
+A new face in town, in one command! ヽ(・∀・)ﾉ `new npc` adds a character who stands in a town and talks: `new npc PROJECT.json --from 2004 --at "-71450 150700 24100" --turn 200 --script Flow_pev_01_01_17`. The NPC looks like the one in `--from` and stands in that NPC's town, at `--at` (a world position, X Y Z), facing `--turn` degrees. It gets its own ID from 90000, and talking to it plays the script named in `--script`, through a side story of its own with the same ID.
 
 An NPC is its `NPCData_` asset (look, and when in the story it shows), its `NPCAction_` asset (where it stands, what it does there) and its ID on the town's list, `Other/DT_NPC_00N`. The copy keeps one place only and shows from the start of the story; change `SequenceData[0].Min` in its `NPCData_` to bring it in later. The game never starts a modded side story by itself, so players need **Cardinal's Errand** too, which starts every story from 90000 up when a save loads. They need the registry patch as well, as for any new asset.
 
 ## Textures with The Seed
 
-The Seed is Cardinal's Unreal kit: a small Unreal Engine 5.3 project shaped like the game, which Cardinal drives for the things only Unreal's editor can make. You never need to open Unreal yourself, but it has to be installed: in the Epic Games launcher, open Unreal Engine, then Library, and add version 5.3 (it's free). Cardinal finds it by itself; if it doesn't, give its folder with `setup --unreal`.
+The Seed is Cardinal's Unreal kit: a small Unreal Engine 5.3 project shaped like the game, which Cardinal drives for the things only Unreal's editor can make. You never need to open Unreal yourself (phew!), but it has to be installed: in the Epic Games launcher, open Unreal Engine, then Library, and add version 5.3 (it's free). Cardinal finds it by itself; if it doesn't, give its folder with `setup --unreal`.
 
 So far The Seed makes textures: it replaces the game's own, such as item icons, and adds new ones, such as an icon for a new item.
 
@@ -121,7 +130,7 @@ A build takes a few minutes, most of it Unreal starting up and cooking. Virtual 
 
 ## Mods that change the same files
 
-A mod replaces whole game files, so two mods that change the same file can't both work: the game loads one copy and ignores the other. Which one it loads is decided by the number before `_P` in the file name, the patch priority. Higher wins, equal priorities are left to chance, and a name ending in just `_P` ranks the same as the game's own update (`pakchunk0-WindowsClient_0_P`), so that's left to chance too.
+Ever installed a mod and nothing happened? (´・ω・`) This is usually why. A mod replaces whole game files, so two mods that change the same file can't both work: the game loads one copy and ignores the other. Which one it loads is decided by the number before `_P` in the file name, the patch priority. Higher wins, equal priorities are left to chance, and a name ending in just `_P` ranks the same as the game's own update (`pakchunk0-WindowsClient_0_P`), so that's left to chance too.
 
 - **Priorities:** a project's `priority` goes from 1 to 9998, default 1000, and becomes part of the file name, as in `MyMod_1000_P`. Load order is just priorities: give the mod that should win the higher number.
 - **Merging (Merge tab):** add the projects in order and build one `CardinalMerged_9999_P` patch from all their changes. Where two set the same value or line of text, the later one in the list wins, and the tab lists every such value and line. 9999 is kept for the merged patch so it outranks every mod it was made from. When installing it, Cardinal offers to remove those mods' own builds from `~mods`, since the merged patch has all their changes. The list is saved with your settings.
@@ -130,7 +139,7 @@ A mod replaces whole game files, so two mods that change the same file can't bot
 
 ## Setup
 
-Run `Cardinal.exe`. The Setup tab asks for four things, saved in `%APPDATA%\Cardinal\settings.json`:
+First launch? Four things and you're in! Run `Cardinal.exe`. The Setup tab asks for four things, saved in `%APPDATA%\Cardinal\settings.json`:
 
 1. **Game Paks folder:** `EchoesofAincrad\Content\Paks` in the game's install folder. **Detect** finds it in your Steam libraries.
 2. **AES key:** the game's files are encrypted, and Cardinal can't include the key. Run [AESDumpster](https://github.com/GHFear/AESDumpster) on `EchoesofAincrad-Win64-Shipping.exe` and paste the key it prints.
@@ -141,7 +150,7 @@ Then press **Save and open the game files**.
 
 ## Command line
 
-Any arguments run Cardinal without the window. Commands use the saved settings; `--paks`, `--key`, `--usmap` and `--oodle` override them for one run. `--with-mods` reads the game as the mods installed in `Paks\~mods` change it, instead of unmodded.
+Nearly everything the window does works without it too, so scripts and mod managers can pull the game's data or build mods on their own. Any arguments run Cardinal without the window. Commands use the saved settings; `--paks`, `--key`, `--usmap` and `--oodle` override them for one run. `--with-mods` reads the game as the mods installed in `Paks\~mods` change it, instead of unmodded.
 
 ```
 Cardinal.exe setup [--paks DIR] [--key HEX] [--usmap FILE] [--oodle FILE] [--unreal DIR] [--download-oodle]
@@ -376,6 +385,8 @@ The CSVs hold the same cells and markers flat. `layers` in the cells CSV is join
 
 ## Building
 
+Want to build Cardinal yourself? Go for it! (｀・ω・´)
+
 ```
 .\build.ps1           # debug build
 .\build.ps1 run help  # build and run with arguments
@@ -394,4 +405,4 @@ Building mods needs `retoc.exe` and `repak.exe` beside `Cardinal.exe`. The proje
 
 ## Credits
 
-Built on [CUE4Parse](https://github.com/FabianFG/CUE4Parse), [UAssetAPI](https://github.com/atenfyr/UAssetAPI), [retoc](https://github.com/trumank/retoc) and [repak](https://github.com/trumank/repak). See `THIRD_PARTY_NOTICES.md`.
+Cardinal stands on the shoulders of [CUE4Parse](https://github.com/FabianFG/CUE4Parse), [UAssetAPI](https://github.com/atenfyr/UAssetAPI), [retoc](https://github.com/trumank/retoc) and [repak](https://github.com/trumank/repak). Huge thanks to everyone behind them! (人◕ω◕) See `THIRD_PARTY_NOTICES.md`.
