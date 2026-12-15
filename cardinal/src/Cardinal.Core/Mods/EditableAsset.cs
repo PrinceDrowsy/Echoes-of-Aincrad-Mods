@@ -22,6 +22,9 @@ public sealed class EditableAsset
 
     public string File { get; }
 
+    /// <summary>Whether a package exists for an object field to point at. The builder knows the game and the project's copies; unset, anything goes.</summary>
+    public Func<string, bool>? Exists { get; set; }
+
     internal EditableAsset(string file, UAsset asset, string? problem)
     {
         File = file;
@@ -58,6 +61,14 @@ public sealed class EditableAsset
         {
             Directory.Delete(work, true);
         }
+    }
+
+    /// <summary>A copy's source, loaded and reborn under the copy's path, so the project can change its steps and lists like the game's own.</summary>
+    public static EditableAsset Copy(Settings settings, Usmap mappings, AssetCopy copy)
+    {
+        var source = Load(settings, mappings, AssetCopier.File(copy.From));
+        AssetCopier.Rename(source.asset, copy);
+        return new EditableAsset(AssetCopier.File(copy.Package), source.asset, source.Problem);
     }
 
     static string? BlueprintPackage(UAsset asset, RawExport export) =>
@@ -532,6 +543,12 @@ public sealed class EditableAsset
     {
         foreach (var (name, text) in values)
         {
+            // A path reaches into a stored field, as in Target.ID or Members[0].ID; only whole fields can be added.
+            if (name.IndexOfAny(['.', '[']) >= 0)
+            {
+                SetValue(Find(data, name), text, commit);
+                continue;
+            }
             var property = data.FirstOrDefault(p => p.Name.ToString() == name);
             if (property is not null)
             {
@@ -791,6 +808,8 @@ public sealed class EditableAsset
                 var kind = reference.Value.IsImport()
                     ? reference.Value.ToImport(asset)
                     : throw Expected("an empty value, since it holds nothing now and so has no kind of object to switch to", property);
+                if (Exists?.Invoke(target.Package) == false)
+                    throw new EditException($"{property.Name} points at {target.Package}, which the game doesn't have.");
                 if (commit) reference.Value = Point(reference.Value, kind, target);
                 break;
             // Cutting from the end only: a story step or an NPC's place is found by its index, so the ones kept stay put.

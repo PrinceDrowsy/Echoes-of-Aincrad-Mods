@@ -68,9 +68,10 @@ public static class RegistryPatch
                 continue;
             }
             // A copy can be listed twice, by a mod and by a merged patch made from it, and also by another mod's registry.
+            // A source the registry doesn't list, like a script, is loaded by its path, and so is its copy: no entry needed.
             foreach (var copy in copies ?? [])
             {
-                if (registry.Contains(copy.Package))
+                if (registry.Contains(copy.Package) || !registry.Contains(copy.From))
                     continue;
                 try
                 {

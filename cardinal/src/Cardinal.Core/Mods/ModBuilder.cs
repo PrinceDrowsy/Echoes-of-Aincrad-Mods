@@ -75,18 +75,12 @@ public static class ModBuilder
         try
         {
             var files = new List<string>();
-            if (plan.Assets.Count + project.AddedAssets.Count > 0)
+            if (plan.Assets.Count > 0)
             {
                 var assets = Path.Combine(stage, "assets");
                 plan.Steps.ForEach(step => step());
                 foreach (var asset in plan.Assets)
                     asset.Write(Path.Combine(assets, asset.File));
-                if (project.AddedAssets.Count > 0)
-                {
-                    var mappings = new Usmap(settings.MappingsFile!);
-                    foreach (var copy in project.AddedAssets)
-                        AssetCopier.Write(settings, mappings, copy, assets);
-                }
                 files.AddRange(Retoc.Pack(assets, output, project.FileName()));
             }
 
@@ -151,25 +145,41 @@ public static class ModBuilder
     {
         var problems = new List<EditProblem>();
         var plan = new AssetPlan([], []);
+        var copies = new List<AssetCopy>();
         if (project.AddedAssets.Count > 0)
         {
             var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
             foreach (var copy in project.AddedAssets)
                 if (AssetCopier.Check(game, settings, registry, copy) is { } problem)
                     problems.Add(new EditProblem(copy, problem));
+                else
+                    copies.Add(copy);
         }
-        if (project.AssetChanges == 0)
+        if (project.AssetChanges + copies.Count == 0)
             return (plan, problems);
 
         var sources = TableCatalog.Discover(game).ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
         var mappings = new Usmap(settings.MappingsFile!);
         // Paths load case-insensitively, so two spellings of one file have to share one copy, or they'd quietly overwrite each other.
         var assets = new Dictionary<string, EditableAsset>(StringComparer.OrdinalIgnoreCase);
+        bool Exists(string package) => game.Provider.Files.ContainsKey(game.Spelling(AssetCopier.File(package)))
+                                       || copies.Any(c => c.Package.Equals(package, StringComparison.OrdinalIgnoreCase));
+        // Copies go in first, so the rest of the project can change their steps and lists as if the game had them.
+        foreach (var copy in copies)
+        {
+            var asset = EditableAsset.Copy(settings, mappings, copy);
+            asset.Exists = Exists;
+            assets[asset.File] = asset;
+            plan.Assets.Add(asset);
+            if (copy.Fields.Count > 0)
+                plan.Steps.Add(() => asset.Apply(copy));
+        }
         EditableAsset Asset(string file)
         {
             if (!assets.TryGetValue(file, out var asset))
             {
                 assets[file] = asset = EditableAsset.Load(settings, mappings, file);
+                asset.Exists = Exists;
                 plan.Assets.Add(asset);
             }
             return asset;
@@ -255,7 +265,7 @@ public static class ModBuilder
         {
             // Scripts name assets in their own case, which isn't always the files' (EventTalk/Pev for EventTalk/PEV).
             var file = package.StartsWith("/Game/") ? game.Spelling(AssetCopier.File(package)) : null;
-            if (file is not null && game.Provider.Files.ContainsKey(file))
+            if (file is not null && (game.Provider.Files.ContainsKey(file) || assets.ContainsKey(file)))
                 return Asset(file);
             fail("no such asset. Write it as a /Game path, as in /Game/ROD/Flow/FlowGraphs/Tutorial/Flow_Tutorial_Chest.");
             return null;
