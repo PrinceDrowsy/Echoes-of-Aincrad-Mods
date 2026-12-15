@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Cardinal.Scripts;
 using Cardinal.Tables;
 using CUE4Parse.UE4.Assets.Exports;
 using Newtonsoft.Json.Linq;
@@ -94,8 +95,17 @@ public static partial class NpcTemplate
         var stand = new AssetCopy(place, action) { Fields = { ["RootData"] = "[..1]", ["RootData[0].Location"] = npc.At } };
         if (npc.Turn is { } turn)
             stand.Fields["RootData[0].Rotator"] = $"0 {turn.ToString(CultureInfo.InvariantCulture)} 0";
+
+        // Its own copy of the conversation, so lines added to it never touch the game's scene. Wherever the copy names
+        // the copied NPC, as a speaker, a cast member or by its side story, it names the new one instead.
+        var talk = new AssetCopy(script.Package, $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}");
+        var story = (string?)source["SubStoryID"];
+        var retargets = Script.Load(game, script).Steps
+            .Select(step => new NodeChange(talk.Package, step.Id, null, Mentions(step, npc.From, story).ToDictionary(path => path, _ => id), []))
+            .Where(change => change.Fields.Count > 0).ToList();
+
         var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
-        foreach (var copy in new[] { look, stand })
+        foreach (var copy in new[] { look, stand, talk })
             if (AssetCopier.Check(game, settings, registry, copy) is { } problem)
                 throw new EditException($"{copy.Name}: {problem}");
 
@@ -112,7 +122,7 @@ public static partial class NpcTemplate
             {
                 ["ProgressInfo"] = "[..1]",
                 ["ProgressInfo[0].Town"] = "ERODTown::" + town,
-                ["ProgressInfo[0].TalkFlowGraph"] = script.Package,
+                ["ProgressInfo[0].TalkFlowGraph"] = talk.Package,
             })),
         };
         foreach (var (table, row) in added)
@@ -121,16 +131,34 @@ public static partial class NpcTemplate
 
         project.SetAsset(look);
         project.SetAsset(stand);
+        project.SetAsset(talk);
+        foreach (var change in retargets)
+            project.SetNode(change);
         foreach (var (_, row) in added)
             project.SetRow(row);
 
         var shown = TownTemplate.Shown(game, sources.Single(s => s.Id == TownTemplate.Table).Load(game), from.Town) ?? town;
+        var spoken = retargets.Count > 0
+            ? $"its {retargets.Count} steps that named NPC {npc.From} now name it"
+            : $"nothing in it named NPC {npc.From}, so the cast is as the game wrote it";
         return
         [
             $"It looks like NPC {npc.From} and stands in {shown} from the start of the story. Change SequenceData[0].Min in {data} to bring it in later.",
-            $"Talking to it plays {script.Name}, cast and all. Its side story {id} only starts with Cardinal's Errand installed, so list that mod as a requirement.",
+            $"Talking to it plays Flow_npc_{id}, its own copy of {script.Name}: {spoken}. Add lines with new line --script Flow_npc_{id}.",
+            $"Its side story {id} only starts with Cardinal's Errand installed, so list that mod as a requirement.",
             "Players need the registry patch for the game to find it. Installing from Cardinal updates it; otherwise press Patch new assets.",
         ];
+    }
+
+    // Field paths in a step that name the NPC: a target of kind NPC or Cast with its ID (a cast number is an NPC's
+    // number), and a side story step moving the NPC's own story.
+    static IEnumerable<string> Mentions(ScriptStep step, string npc, string? story)
+    {
+        if (Script.KindName(step.Kind) == "SetSubStory" && story is not null && (string?)step.Fields["ID"] == story)
+            yield return "ID";
+        foreach (var target in step.Fields.Descendants().OfType<JObject>())
+            if ((string?)target["Target"] is "EFlowTarget::NPC" or "EFlowTarget::Cast" && (string?)target["ID"] == npc)
+                yield return target.Path[step.Fields.Path.Length..].TrimStart('.') + ".ID";
     }
 
     [GeneratedRegex(@"/NPC/Data/((\d{3})_[^/]+)/NPCData_(\d+)\.uasset$", RegexOptions.IgnoreCase)]

@@ -1,4 +1,5 @@
 using Cardinal.Mods;
+using Cardinal.Scripts;
 using Cardinal.Tables;
 using CUE4Parse.UE4.Assets.Exports;
 using Newtonsoft.Json.Linq;
@@ -10,7 +11,8 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
 {
     public void Dispose() => fixture.ClearMods();
 
-    const string Scene = "Flow_pev_01_01_17", Graph = "/Game/ROD/Flow/FlowGraphs/Event/PEV/pev_01_01_17/Flow_pev_01_01_17";
+    const string Scene = "Flow_pev_01_01_17";
+    const string Giver = "Flow_gev_S50_01_01", GiverGraph = "/Game/ROD/Flow/FlowGraphs/SubStory/2004/Flow_gev_S50_01_01";
 
     [Fact]
     public void ArgoLooksAlikeStandStill()
@@ -54,6 +56,58 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.Contains(tables.Single(t => t.Id == "Other/DT_NPC_001").Load(modded).Rows, r => r.Fields["ID"]?.ToString() == id.ToString());
         var step = Assert.Single((JArray)tables.Single(t => t.Id == "Story/SubStories").Load(modded).Rows.Single(r => r.Key == id.ToString()).Fields["ProgressInfo"]!);
         Assert.Equal("ERODTown::TOB", (string?)step["Town"]);
-        Assert.StartsWith(Graph, (string?)step["TalkFlowGraph"]!["AssetPathName"]);
+        Assert.StartsWith($"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}", (string?)step["TalkFlowGraph"]!["AssetPathName"]);
+    }
+
+    [Fact]
+    public void GiverLookalikeTalksForHimself()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // The Horunka giver's first talk names him as NPC 2004 all over: speaker, cast member, his side story. His
+        // lookalike's copy names the lookalike instead, and gets a line of its own said with the giver's thank-you.
+        var project = new ModProject { Name = "Giver" };
+        var id = NpcTemplate.NextId(game, project).ToString();
+        var notes = NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", int.Parse(id), "-71450 150900 24100", null, Giver));
+        var copy = $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}";
+        Assert.Contains("steps that named NPC 2004 now name it", notes[1]);
+        var key = LineTemplate.Add(game, project, new NewLine($"Flow_npc_{id}", "14", "Oh, a visitor! I'm new around here.", "Sub_gev_S50_01_01_00400"));
+        Assert.All(project.NodeChanges, c => Assert.Equal(copy, c.Asset));
+        Assert.All(project.AddedNodes, n => Assert.Equal(copy, n.Asset));
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        Script Load(string package) => Script.Load(modded, Script.List(modded).Single(s => s.Package.Equals(package, StringComparison.OrdinalIgnoreCase)));
+        var original = Load(GiverGraph);
+        var own = Load(copy);
+        static string All(Script s) => string.Join("\n", s.Steps.Select(step => step.Fields.ToString(Newtonsoft.Json.Formatting.None)));
+        Assert.Contains("\"ID\":\"2004\"", All(original));
+        Assert.DoesNotContain("\"ID\":\"2004\"", All(own));
+        Assert.All(own.Steps.Where(s => Script.KindName(s.Kind) == "SetSubStory"), s => Assert.Equal(id, (string?)s.Fields["ID"]));
+        Assert.Equal(original.Steps.Count + 1, own.Steps.Count);
+        Assert.Contains(own.Steps, s => (string?)s.Fields["TextID"] == key);
+        Assert.DoesNotContain(original.Steps, s => (string?)s.Fields["TextID"] == key);
+    }
+
+    [Fact]
+    public void CopiesAreNamedTheWayTheGameLooksThemUp()
+    {
+        fixture.Require();
+        // The giver's script ends in _01, a number the game keeps as text. Flow_npc_90000 it splits into Flow_npc and
+        // 90000 (stored as 90001), and anything named otherwise it never finds.
+        var work = EditableAsset.WorkFolder();
+        try
+        {
+            var asset = new UAssetAPI.UAsset(Retoc.Extract(fixture.Settings, AssetCopier.File(GiverGraph), work),
+                UAssetAPI.UnrealTypes.EngineVersion.VER_UE5_3, new UAssetAPI.Unversioned.Usmap(fixture.Settings.MappingsFile!));
+            AssetCopier.Rename(asset, new AssetCopy(GiverGraph, "/Game/ROD/Flow/FlowGraphs/SubStory/90000/Flow_npc_90000"));
+            var graph = Assert.Single(asset.Exports, e => e.OuterIndex.Index == 0);
+            Assert.Equal(("Flow_npc", 90001), (graph.ObjectName.Value.Value, graph.ObjectName.Number));
+        }
+        finally
+        {
+            Directory.Delete(work, true);
+        }
     }
 }

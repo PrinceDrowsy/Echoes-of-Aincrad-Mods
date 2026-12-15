@@ -30,9 +30,8 @@ public static partial class LineTemplate
     {
         if (string.IsNullOrWhiteSpace(line.Text))
             throw new EditException("A new line needs its text.");
-        var source = Find(game, line.Script);
+        var (source, graph) = Resolve(game, project, line.Script);
         var script = Script.Load(game, source);
-        var graph = source.Package;
 
         // After is the game's Talk step, or one the project added, which copies one of the game's.
         var added = project.FindAddedNode(graph, line.After);
@@ -81,7 +80,10 @@ public static partial class LineTemplate
         var id = NewId(script, project, graph);
         project.SetAddedText(new AddedText(ns, key, new() { [Text.GameText.English] = english }));
         project.SetListEntry(new ListEntry(data, "", TalkInfo, from, fields));
-        project.SetAddedNode(new AddedNode(graph, id, Talk, new() { ["TextID"] = key }, new() { [Out] = next }) { From = talk.Id });
+        // New steps are made before changes land, so the line takes the copied step's changes along: a speaker the
+        // project moved to another NPC says the new line too.
+        var said = new Dictionary<string, string>(project.FindNode(graph, talk.Id)?.Fields ?? []) { ["TextID"] = key };
+        project.SetAddedNode(new AddedNode(graph, id, Talk, said, new() { [Out] = next }) { From = talk.Id });
         if (added is not null)
             project.SetAddedNode(added with { Links = new(added.Links) { [Out] = id } });
         else
@@ -124,6 +126,17 @@ public static partial class LineTemplate
             project.RemoveAddedText(text.Namespace, text.Key);
         if (project.AddedListEntries.FirstOrDefault(e => e.Row.Length == 0 && e.List == TalkInfo && e.Fields.GetValueOrDefault("TextID") == key) is { } entry)
             project.RemoveListEntry(entry.Label);
+    }
+
+    // A script the project copies, like a new NPC's own conversation, has the steps of the one it copies, so those are
+    // read while the changes go into the copy.
+    static (ScriptSource Source, string Graph) Resolve(Game game, ModProject project, string name)
+    {
+        if (project.AddedAssets.FirstOrDefault(a => a.Package.Equals(name, StringComparison.OrdinalIgnoreCase) || a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } copy
+            && Script.List(game).FirstOrDefault(s => s.Package.Equals(copy.From, StringComparison.OrdinalIgnoreCase)) is { } copied)
+            return (copied, copy.Package);
+        var source = Find(game, name);
+        return (source, source.Package);
     }
 
     internal static ScriptSource Find(Game game, string name)
