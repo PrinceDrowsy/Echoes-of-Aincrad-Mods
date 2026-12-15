@@ -35,6 +35,13 @@ public static partial class AssetCopier
     internal static void Rename(UAsset asset, AssetCopy copy)
     {
         var oldName = copy.From[(copy.From.LastIndexOf('/') + 1)..];
+        // Sneaky FName business: a name ending in _123 is stored as its plain part plus a number, so QST_Free_20001's
+        // export is QST_Free numbered 20002, but a number with a leading zero stays in the text: Flow_gev_S50_01_01 is
+        // just that. The game looks the copy up split its own way, so its exports get the new name split properly,
+        // picked out before the name map moves under them. (・_・;)
+        var (oldPlain, oldNumber) = AssetRegistry.Split(oldName);
+        var (newPlain, newNumber) = AssetRegistry.Split(copy.Name);
+        var named = asset.Exports.Where(e => e.ObjectName.Value.Value == oldPlain && e.ObjectName.Number == (int)oldNumber).ToList();
         var names = asset.GetNameMapIndexList();
         for (var i = 0; i < names.Count; i++)
         {
@@ -46,11 +53,7 @@ public static partial class AssetCopier
             if (renamed is not null)
                 asset.SetNameReference(i, new FString(renamed));
         }
-        // Sneaky FName business: a name ending in _123 is stored as its plain part plus a number, so QST_Free_20001's
-        // export is QST_Free numbered 20002. Rename only the name map and the export still points at the old number (・_・;)
-        var (oldPlain, oldNumber) = AssetRegistry.Split(oldName);
-        var (newPlain, newNumber) = AssetRegistry.Split(copy.Name);
-        foreach (var export in asset.Exports.Where(e => e.ObjectName.Value.Value == oldPlain && e.ObjectName.Number == (int)oldNumber))
+        foreach (var export in named)
             export.ObjectName = new FName(asset, newPlain, (int)newNumber);
         asset.FolderName = new FString(copy.Package);
     }
