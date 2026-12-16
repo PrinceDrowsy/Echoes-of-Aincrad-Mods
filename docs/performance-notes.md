@@ -19,3 +19,5 @@ Once in game, video memory use gets high enough to matter on cards with less mem
 ## Measuring
 
 Press the first `Ctrl+F12` mark right as the load is chosen, not on reaching the title screen, so the two marks bracket the load alone.
+
+Frame times come from [PresentMon](https://github.com/GameTechDev/PresentMon) (Intel, MIT), recording every frame the game presents into a second CSV next to the memory one. It needs no admin rights, since the game runs on the same account. The shipping game has Unreal's own `startfpschart` stripped out, so there's no in-engine alternative. The summary gives the average, the 1% and 0.1% lows (the 99th and 99.9th percentile frame times as fps), hitches over twice the median frame, and how much of each frame the GPU was busy. PresentMon's CPU busy figure is left out: Unreal waits on the GPU inside its own frame, so that wait would count as busy.
