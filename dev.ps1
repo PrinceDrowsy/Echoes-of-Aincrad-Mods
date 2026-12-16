@@ -6,7 +6,7 @@
 #   backups          list snapshots
 #   play / stop      launch through Steam or close the game
 #   log [text]       show the current UE4SS log, optionally only lines containing text
-#   bench [label]    record memory, disk and CPU until the game closes or Ctrl+C. Ctrl+F12 in game marks load start and end
+#   bench [label]    record memory, disk, CPU and every frame until the game closes or Ctrl+C. Ctrl+F12 in game marks load start and end
 #   pack <mod> <version> [folder]   zip the mod as players get it, into release\ unless a folder is given
 #   signatures       check that each UE4SS signature still matches the game exe exactly once
 param(
@@ -95,6 +95,28 @@ function Write-BenchSummary([string]$Csv) {
     "Saved $Csv"
 }
 
+# Lows are the frame time at the 99th and 99.9th percentile, turned back into fps. Averages hide stutter;
+# these don't. ಠ_ಠ
+function Write-FrameSummary([string]$Csv) {
+    $rows = @(Import-Csv $Csv | Where-Object { $_.MsBetweenPresents -ne 'NA' })
+    if (-not $rows) { return }
+    # Overlays and injectors can bring swap chains of their own; the game's is the busiest one.
+    $rows = @(($rows | Group-Object SwapChainAddress | Sort-Object Count -Descending)[0].Group)
+    $ms = [double[]]$rows.MsBetweenPresents
+    $total = ($ms | Measure-Object -Sum).Sum
+    $sorted = $ms | Sort-Object
+    $low = { param($share) [math]::Round(1000 / $sorted[[math]::Ceiling($share * $sorted.Count) - 1], 1) }
+    $median = $sorted[[int]($sorted.Count / 2)]
+    $hitches = @($ms | Where-Object { $_ -gt 2 * $median }).Count
+    # GPU busy close to the whole frame means the card is the wall; well under it, the CPU side is. No CPU busy
+    # figure: Unreal waits on the GPU inside its own frame, so PresentMon counts that wait as busy too. Liar.
+    $share = { param($column) [math]::Round(100 * ([double[]]$rows.$column | Measure-Object -Sum).Sum / $total) }
+    "Frames: $($ms.Count), average $([math]::Round(1000 * $ms.Count / $total, 1)) fps, 1% low $(& $low 0.99) fps, 0.1% low $(& $low 0.999) fps"
+    "Hitches (over twice the $([math]::Round($median, 1)) ms median): $hitches"
+    "GPU busy $(& $share 'MsGPUBusy')% of frame time"
+    "Saved $Csv"
+}
+
 switch ($Command) {
     'deploy' {
         Assert-GameClosed
@@ -123,6 +145,11 @@ switch ($Command) {
         New-Item -ItemType Directory -Force "$PSScriptRoot\logs" | Out-Null
         $csv = "$PSScriptRoot\logs\bench-$(Get-Date -Format 'yyyyMMdd-HHmmss')$(if ($Name) { "-$Name" }).csv"
         Set-Content $csv 'time,vram_used_mb,commit_mb,working_set_mb,ram_free_mb,disk_read_mb_s,cpu_percent'
+        $frames = $csv -replace '\.csv$', '-frames.csv'
+        $presentMon = "$PSScriptRoot\tools\PresentMon\PresentMon.exe"
+        if (-not (Test-Path $presentMon)) { throw 'bench needs PresentMon in tools\PresentMon\PresentMon.exe.' }
+        $tracer = Start-Process $presentMon -WindowStyle Hidden -PassThru -ArgumentList '--process_id', $game.Id,
+            '--output_file', "`"$frames`"", '--session_name', 'EoABench', '--stop_existing_session', '--terminate_on_proc_exit', '--no_console_stats'
         'Recording. Press Ctrl+C to stop early.'
         $lastTime = Get-Date
         $lastRead = (Get-CimInstance Win32_Process -Filter "ProcessId=$($game.Id)").ReadTransferCount
@@ -144,7 +171,13 @@ switch ($Command) {
                     [int]($process.PrivateMemorySize64 / 1MB), [int]($process.WorkingSet64 / 1MB), [int]($ram / 1024), $readRate, $cpu))
             }
         }
-        finally { Write-BenchSummary $csv }
+        finally {
+            # Killing PresentMon would strand its trace session and cut the CSV short, so I ask it to stop nicely.
+            if (-not $tracer.HasExited) { & $presentMon --session_name EoABench --terminate_existing_session | Out-Null }
+            $tracer.WaitForExit()
+            Write-BenchSummary $csv
+            Write-FrameSummary $frames
+        }
     }
     'undeploy' {
         Assert-GameClosed
