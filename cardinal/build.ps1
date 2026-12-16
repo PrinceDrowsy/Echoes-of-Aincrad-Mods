@@ -2,7 +2,7 @@
 #   build     debug build of the solution
 #   test      runs the tests; the ones that read the game use Cardinal's saved settings, or CARDINAL_TEST_SETTINGS
 #   publish   single self-contained Cardinal.exe in cardinal\publish
-#   release   publish, then the Nexus zips (Cardinal and Cardinal Mappings) and their SHA-256 in cardinal\release
+#   release   publish, then the Nexus zips (Cardinal, Cardinal Mappings, Cardinal's Errand) and their SHA-256 in cardinal\release
 #   run       build, then run Cardinal with the remaining arguments
 #   natives   CUE4Parse-Natives.dll in tools\natives, from the CUE4Parse commit Cardinal's package was built from
 # The SDK and every cache live under CARDINAL_TOOLS (default D:\dev-tools) and temp files under CARDINAL_SCRATCH
@@ -60,7 +60,7 @@ function Publish {
     else { Write-Warning 'No LICENSE at the repo root yet; add it before releasing.' }
 }
 
-# One folder per zip: players unzip Cardinal wherever they like and drop CardinalMappings straight into ue4ss\Mods.
+# One folder per zip: players unzip Cardinal wherever they like and drop the Lua mods straight into ue4ss\Mods.
 function Release {
     Publish
     foreach ($required in 'retoc.exe', 'repak.exe', 'CUE4Parse-Natives.dll', 'vgmstream\vgmstream-cli.exe', 'LICENSE') {
@@ -84,9 +84,10 @@ function Release {
     [AppContext]::SetSwitch('Switch.System.IO.Compression.ZipFile.UseBackslash', $false)
     $zip = "$release\Cardinal-$version.zip"
     [IO.Compression.ZipFile]::CreateFromDirectory("$stage\Cardinal", $zip, 'Optimal', $true)
-    # Packed like every other Lua mod, so it brings its shared scripts along for the ride.
+    # Packed like every other Lua mod, so they bring their shared scripts along for the ride.
     $mappings = & "$PSScriptRoot\..\dev.ps1" pack CardinalMappings $version $release
-    $files = @("$out\Cardinal.exe", $zip, $mappings)
+    $errand = & "$PSScriptRoot\..\dev.ps1" pack CardinalsErrand $version $release
+    $files = @("$out\Cardinal.exe", $zip, $mappings, $errand)
     $hashes = $files | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash)  $(Split-Path $_ -Leaf)" }
     $hashes | Set-Content "$release\SHA256.txt" -Encoding Ascii
     $hashes
