@@ -60,7 +60,8 @@ public static partial class NpcTemplate
             throw new EditException($"New NPCs start at ID {First}, clear of the game's, and Cardinal's Errand only starts stories from there up.");
         var id = npc.Id.ToString(CultureInfo.InvariantCulture);
         var stories = sources.Single(s => s.Id == Stories);
-        if (Taken(game, project).Contains(npc.Id) || stories.Load(game).Rows.Any(r => r.Key == id) || project.FindRow(Stories, id) is not null)
+        var storyRows = stories.Load(game).Rows;
+        if (Taken(game, project).Contains(npc.Id) || storyRows.Any(r => r.Key == id) || project.FindRow(Stories, id) is not null)
             throw new EditException($"NPC ID {id} is already taken. The next free one is {NextId(game, project)}.");
         var script = LineTemplate.Find(game, npc.Script);
 
@@ -100,9 +101,11 @@ public static partial class NpcTemplate
         // the copied NPC, as a speaker, a cast member or by its side story, it names the new one instead.
         var talk = new AssetCopy(script.Package, $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}");
         var story = (string?)source["SubStoryID"];
+        var first = storyRows.Single(r => r.Key == Story).Fields["ProgressInfo"]![0]!["Progress"]!.ToString();
         var retargets = Script.Load(game, script).Steps
-            .Select(step => new NodeChange(talk.Package, step.Id, null, Mentions(step, npc.From, story).ToDictionary(path => path, _ => id), []))
+            .Select(step => new NodeChange(talk.Package, step.Id, null, Mentions(step, npc.From, story, id, first).ToDictionary(), []))
             .Where(change => change.Fields.Count > 0).ToList();
+        var pinned = retargets.Count(change => change.Fields.ContainsKey("NewProgress"));
 
         var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
         foreach (var copy in new[] { look, stand, talk })
@@ -141,6 +144,8 @@ public static partial class NpcTemplate
         var spoken = retargets.Count > 0
             ? $"its {retargets.Count} steps that named NPC {npc.From} now name it"
             : $"nothing in it named NPC {npc.From}, so the cast is as the game wrote it";
+        if (pinned > 0)
+            spoken += $", and its story stays at step {first} wherever the conversation moved it on, so it can be talked to again";
         return
         [
             $"It looks like NPC {npc.From} and stands in {shown} from the start of the story. Change SequenceData[0].Min in {data} to bring it in later.",
@@ -150,15 +155,19 @@ public static partial class NpcTemplate
         ];
     }
 
-    // Field paths in a step that name the NPC: a target of kind NPC or Cast with its ID (a cast number is an NPC's
-    // number), and a side story step moving the NPC's own story.
-    static IEnumerable<string> Mentions(ScriptStep step, string npc, string? story)
+    // Field paths in a step that name the NPC, and what they say instead: a target of kind NPC or Cast with its ID (a
+    // cast number is an NPC's number) gets the new ID. A side story step moving the NPC's own story moves the new one,
+    // but only ever to its one step, since a story moved past its last step leaves the NPC with nothing to say. (´・ω・`)
+    static IEnumerable<KeyValuePair<string, string>> Mentions(ScriptStep step, string npc, string? story, string id, string first)
     {
         if (Script.KindName(step.Kind) == "SetSubStory" && story is not null && (string?)step.Fields["ID"] == story)
-            yield return "ID";
+        {
+            yield return new("ID", id);
+            yield return new("NewProgress", first);
+        }
         foreach (var target in step.Fields.Descendants().OfType<JObject>())
             if ((string?)target["Target"] is "EFlowTarget::NPC" or "EFlowTarget::Cast" && (string?)target["ID"] == npc)
-                yield return target.Path[step.Fields.Path.Length..].TrimStart('.') + ".ID";
+                yield return new(target.Path[step.Fields.Path.Length..].TrimStart('.') + ".ID", id);
     }
 
     [GeneratedRegex(@"/NPC/Data/((\d{3})_[^/]+)/NPCData_(\d+)\.uasset$", RegexOptions.IgnoreCase)]

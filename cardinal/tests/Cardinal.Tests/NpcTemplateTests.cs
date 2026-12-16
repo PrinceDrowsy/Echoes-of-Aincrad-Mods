@@ -71,6 +71,7 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var notes = NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", int.Parse(id), "-71450 150900 24100", null, Giver));
         var copy = $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}";
         Assert.Contains("steps that named NPC 2004 now name it", notes[1]);
+        Assert.Contains("stays at step 1000", notes[1]);
         var key = LineTemplate.Add(game, project, new NewLine($"Flow_npc_{id}", "14", "Oh, a visitor! I'm new around here.", "Sub_gev_S50_01_01_00400"));
         Assert.All(project.NodeChanges, c => Assert.Equal(copy, c.Asset));
         Assert.All(project.AddedNodes, n => Assert.Equal(copy, n.Asset));
@@ -84,7 +85,13 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         static string All(Script s) => string.Join("\n", s.Steps.Select(step => step.Fields.ToString(Newtonsoft.Json.Formatting.None)));
         Assert.Contains("\"ID\":\"2004\"", All(original));
         Assert.DoesNotContain("\"ID\":\"2004\"", All(own));
-        Assert.All(own.Steps.Where(s => Script.KindName(s.Kind) == "SetSubStory"), s => Assert.Equal(id, (string?)s.Fields["ID"]));
+        // Taking or turning down the quest moves the giver to step 2000 or 3000. The lookalike has only step 1000, so his
+        // story stays there, or he'd never say another word.
+        Assert.All(own.Steps.Where(s => Script.KindName(s.Kind) == "SetSubStory"), s =>
+        {
+            Assert.Equal(id, (string?)s.Fields["ID"]);
+            Assert.Equal("1000", (string?)s.Fields["NewProgress"]);
+        });
         Assert.Equal(original.Steps.Count + 1, own.Steps.Count);
         Assert.Contains(own.Steps, s => (string?)s.Fields["TextID"] == key);
         Assert.DoesNotContain(original.Steps, s => (string?)s.Fields["TextID"] == key);
