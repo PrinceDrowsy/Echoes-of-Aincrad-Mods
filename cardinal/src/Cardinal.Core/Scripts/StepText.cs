@@ -116,7 +116,7 @@ public sealed partial class StepText(Game game, Locres language)
                                ((bool?)f["bShowInfoMessage"] == true ? " and a message" : "") + ".",
             "ShowTutorialWindow" => $"Tutorial {Tutorial(f)} pops up in a window.",
             "Announce" => "Announcement: " + (Line((string?)f["Key"]) ?? (string?)f["Key"]),
-            "StartGeneralEvent" => $"Event {AssetName(f["Asset"])} plays.",
+            "StartGeneralEvent" => $"Event {(AssetName(f["Asset"]) is { Length: > 0 } name ? name : "(unnamed)")} plays.",
             "RODSubGraph" => $"Script {AssetName(f["Asset"])} runs.",
             "RODPlayLevelSequence" or "PlayOperatedLevelSequence" => $"Cutscene {(AssetName(f["Sequence"]) is { Length: > 0 } name ? name : "(unnamed)")} plays.",
             "PlayStageAnchorLevelSequence" => $"Cutscene {f["StageAnchorID"]} plays.",
@@ -218,7 +218,7 @@ public sealed partial class StepText(Game game, Locres language)
 
     static string AssetName(JToken? asset)
     {
-        var path = (string?)asset?["ObjectPath"] ?? (string?)asset?["AssetPathName"] ?? "";
+        var path = asset is JObject reference ? (string?)reference["ObjectPath"] ?? (string?)reference["AssetPathName"] ?? "" : (string?)asset ?? "";
         return path[(path.LastIndexOf('/') + 1)..].Split('.')[0];
     }
 
