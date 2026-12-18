@@ -48,7 +48,7 @@ public class AssetRegistryTests(GameFixture fixture)
     [Fact]
     public void ANumberedNameCopiesAsTheEngineWouldName()
     {
-        const string quest = "/Game/ROD/DataAssets/Quests/Free/Free_Sub/QST_Free_20001", copy = "/Game/ROD/DataAssets/Quests/Free/Free_Sub/QST_Free_20061";
+        const string quest = "/Game/ROD/DataAssets/Quests/Free/Free_Sub/QST_Free_20001", copy = "/Game/ROD/DataAssets/Quests/Free/Free_Sub/QST_Free_29061";
         var registry = AssetRegistry.Read(GameFile());
         registry.AddCopy(quest, copy);
         var written = registry.Write();
@@ -56,14 +56,14 @@ public class AssetRegistryTests(GameFixture fixture)
 
         var state = new FAssetRegistryState(new FByteArchive("registry", written, fixture.Require().Provider.Versions));
         var entry = Assert.Single(state.PreallocatedAssetDataBuffers, a => a.PackageName.Text == copy);
-        Assert.Equal("QST_Free_20061", entry.AssetName.Text);
+        Assert.Equal("QST_Free_29061", entry.AssetName.Text);
         Assert.Equal("QST_Free", entry.AssetName.PlainText);
-        Assert.Equal("QST_Free_20061", entry.TagsAndValues.Single(t => t.Key.Text == "PrimaryAssetName").Value);
+        Assert.Equal("QST_Free_29061", entry.TagsAndValues.Single(t => t.Key.Text == "PrimaryAssetName").Value);
         Assert.Equal("Quest", entry.TagsAndValues.Single(t => t.Key.Text == "PrimaryAssetType").Value);
     }
 
     [Theory]
-    [InlineData("QST_Free_20061", "QST_Free", 20062u)]
+    [InlineData("QST_Free_29061", "QST_Free", 29062u)]
     [InlineData("Town_011", "Town_011", 0u)]
     [InlineData("Name_0", "Name", 1u)]
     [InlineData("Name_", "Name_", 0u)]
@@ -89,7 +89,7 @@ public class AssetRegistryTests(GameFixture fixture)
         Assert.Equal(Town, registry.Named("Town_004"));
         Assert.Equal("/Game/ROD/DataAssets/Quests/Free/Free_Sub/QST_Free_20001", registry.Named("QST_Free_20001"));
         Assert.Null(registry.Named("Town_011"));
-        Assert.Null(registry.Named("QST_Free_20061"));
+        Assert.Null(registry.Named("QST_Free_29061"));
     }
 
     [Fact]

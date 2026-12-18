@@ -25,24 +25,24 @@ public sealed class RegistryPatchTests(GameFixture fixture) : IDisposable
         var game = fixture.Require();
         fixture.ClearMods();
         ModBuilder.Install(game, fixture.Settings, Copying("NewTown", Towns + "Town_004", Towns + "Town_011"), false);
-        ModBuilder.Install(game, fixture.Settings, Copying("NewQuest", Quests + "QST_Free_20001", Quests + "QST_Free_20061"), false);
+        ModBuilder.Install(game, fixture.Settings, Copying("NewQuest", Quests + "QST_Free_20001", Quests + "QST_Free_29061"), false);
 
         var result = RegistryPatch.Build(fixture.Settings);
         Assert.Empty(result.Problems);
-        Assert.Equal([Quests + "QST_Free_20061", Towns + "Town_011"], result.Added.Select(a => a.Package).Order());
+        Assert.Equal([Quests + "QST_Free_29061", Towns + "Town_011"], result.Added.Select(a => a.Package).Order());
         Assert.Equal(RegistryPatch.FileName + ".pak", Path.GetFileName(result.Pak));
 
         using var modded = Game.Open(fixture.Settings, true);
         var registry = AssetRegistry.Read(modded.Provider.SaveAsset(AssetRegistry.File));
         Assert.True(registry.Contains(Towns + "Town_011"));
-        Assert.True(registry.Contains(Quests + "QST_Free_20061"));
+        Assert.True(registry.Contains(Quests + "QST_Free_29061"));
 
         // The copies load under their own names with the source's values.
         var town = JObject.FromObject(modded.Load<UObject>(AssetCopier.File(Towns + "Town_011")));
         var original = JObject.FromObject(game.Load<UObject>(AssetCopier.File(Towns + "Town_004")));
         Assert.Equal("Town_011", town["Name"]!.ToString());
         Assert.Equal(original["Properties"]!.ToString(), town["Properties"]!.ToString());
-        Assert.Equal("QST_Free_20061", modded.Load<UObject>(AssetCopier.File(Quests + "QST_Free_20061")).Name);
+        Assert.Equal("QST_Free_29061", modded.Load<UObject>(AssetCopier.File(Quests + "QST_Free_29061")).Name);
     }
 
     // Players only have the Paks folder, the key and Oodle: no mappings.
