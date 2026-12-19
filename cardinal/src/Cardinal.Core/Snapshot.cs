@@ -50,13 +50,16 @@ public sealed partial class Snapshot
     public static bool SaveOnce(Game game, Settings settings)
     {
         var version = GameVersion(settings);
-        var path = Path.Combine(Folder, version + ".json.gz");
+        var path = PathFor(version);
         if (version == "unknown" || File.Exists(path))
             return false;
         Directory.CreateDirectory(Folder);
         Take(game, settings).Save(path);
         return true;
     }
+
+    /// <summary>Where SaveOnce keeps the snapshot of a version, whether or not there is one yet.</summary>
+    public static string PathFor(string version) => Path.Combine(Folder, version + ".json.gz");
 
     /// <summary>A snapshot of the game as opened. With installed mods, its version says so, since it isn't the game's alone.</summary>
     public static Snapshot Take(Game game, Settings settings, bool withMods = false)
@@ -147,6 +150,27 @@ public sealed partial class Snapshot
 
     static IEnumerable<string> Keys<T>(Dictionary<string, T> old, Dictionary<string, T> now) =>
         old.Keys.Union(now.Keys).Order(StringComparer.Ordinal);
+
+    // An asset reference glued back into one value, the way Flatten with asEdits keeps it, so a saved snapshot compares
+    // with the game as an edit sees it. Both halves have to be the reference's only fields, as Table.Reference wants.
+    internal static Dictionary<string, string> AsEdits(Dictionary<string, string> values)
+    {
+        var joined = new Dictionary<string, string>(values);
+        foreach (var (path, value) in values)
+        {
+            var dot = path.LastIndexOf('.');
+            var name = path[(dot + 1)..];
+            if (dot < 0 || name is not ("ObjectPath" or "AssetPathName"))
+                continue;
+            var parent = path[..dot];
+            var parts = values.Keys.Where(k => k.StartsWith(parent + ".")).ToList();
+            if (parts.Count != 2 || name == "AssetPathName" && !parts.Contains(parent + ".SubPathString"))
+                continue;
+            parts.ForEach(part => joined.Remove(part));
+            joined[parent] = value;
+        }
+        return joined;
+    }
 
     // Each value at its own path, as in RecipeItems[1].ItemId; an empty list or struct stays in, so emptying one still shows up.
     // Snapshots split an asset reference into its two parts, and saved ones depend on that; asEdits keeps it whole, at the

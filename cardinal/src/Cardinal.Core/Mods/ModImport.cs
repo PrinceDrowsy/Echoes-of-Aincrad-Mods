@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Cardinal.Tables;
 using Cardinal.Text;
@@ -10,11 +11,12 @@ using UAssetAPI.Unversioned;
 namespace Cardinal.Mods;
 
 /// <summary>
-/// What importing a mod made: the project, what couldn't become a change and why, and the mod's other files, split into
-/// game files it replaces whole and files of its own.
+/// What importing a mod made: the project, what couldn't become a change and why, the mod's other files, split into
+/// game files it replaces whole and files of its own, and the game version it was compared with (null for the game as
+/// it is now).
 /// </summary>
 public sealed record ModImportResult(ModProject Project, IReadOnlyList<string> Skipped, IReadOnlyList<string> Replaced,
-    IReadOnlyList<string> Added);
+    IReadOnlyList<string> Added, string? ComparedWith);
 
 /// <summary>
 /// Turns a mod made with any tool into a Cardinal project, so it can be merged and rebuilt after game updates: every
@@ -24,11 +26,17 @@ public sealed record ModImportResult(ModProject Project, IReadOnlyList<string> S
 /// </summary>
 public static partial class ModImport
 {
-    public static ModImportResult Import(Settings settings, string folder, string name)
+    /// <summary>
+    /// Imports the mod in folder. A mod made for an older version still carries that version's tables, so it's compared
+    /// with a snapshot of it: madeFor when given, otherwise the saved one its build stamp names, if any.
+    /// </summary>
+    public static ModImportResult Import(Settings settings, string folder, string name, Snapshot? madeFor = null)
     {
         using var plain = Game.Open(settings);
         using var modded = Game.Open(settings, mod: folder);
-        var files = Files(settings, folder);
+        var (files, stamp) = Read(settings, folder);
+        if (madeFor is null && stamp is { } built && built.Game != Snapshot.GameVersion(settings) && File.Exists(Snapshot.PathFor(built.Game)))
+            madeFor = Snapshot.Load(Snapshot.PathFor(built.Game));
         var project = new ModProject
         {
             Name = name,
@@ -42,7 +50,8 @@ public static partial class ModImport
                 .Max()),
         };
         var skipped = new List<string>();
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // The stamp only ever spoke to Cardinal, so it's no reason to keep the mod installed.
+        var used = files.Where(f => f.StartsWith(ModBuilder.StampFolder, StringComparison.OrdinalIgnoreCase)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var mappings = new Usmap(settings.MappingsFile!);
         var assets = new Dictionary<string, EditableAsset>(StringComparer.OrdinalIgnoreCase);
@@ -55,7 +64,11 @@ public static partial class ModImport
             if (source.Target is not { } target || !files.Contains(target.File) || !games.TryGetValue(source.Id, out var original))
                 continue;
             used.Add(target.File);
-            var table = new RowDiff(source.Id, Rows(original.Load(plain)), Rows(source.Load(modded)));
+            var before = Rows(original.Load(plain));
+            var after = Rows(source.Load(modded));
+            if (madeFor?.Tables.GetValueOrDefault(source.Id) is { } old)
+                after = Rebase(before, after, old.ToDictionary(r => r.Key, r => Snapshot.AsEdits(r.Value)));
+            var table = new RowDiff(source.Id, before, after);
             table.Compare(project, skipped, change => change switch
             {
                 ModEdit edit => Asset(target.File).Check(target, edit),
@@ -65,29 +78,69 @@ public static partial class ModImport
             });
         }
 
-        ImportText(plain, modded, files, used, project, skipped);
+        ImportText(plain, modded, files, used, project, skipped, madeFor);
 
         var mine = files.Where(f => !used.Contains(f)).Order(StringComparer.OrdinalIgnoreCase).ToList();
         return new ModImportResult(project, skipped,
             mine.Where(f => plain.Provider.Files.ContainsKey(f)).ToList(),
-            mine.Where(f => !plain.Provider.Files.ContainsKey(f)).ToList());
+            mine.Where(f => !plain.Provider.Files.ContainsKey(f)).ToList(),
+            madeFor?.Version);
     }
 
     static Dictionary<string, Dictionary<string, string>> Rows(Table table) =>
         table.Rows.ToDictionary(r => r.Key, r => Snapshot.Flatten(r.Fields, asEdits: true));
 
-    // Every file in the mod's own containers, mounted alone so nothing of the game's sneaks in.
-    static HashSet<string> Files(Settings settings, string folder)
+    // The mod's table as if it had been made on the game as it is now. Whatever it still has as the version it was made
+    // for had it takes today's value, so an update's changes come through and only the mod's own changes are left.
+    // Rows the update added are kept, since an older mod can't have heard of them. Lists the update reshuffled can
+    // come out mixed; a value is all a snapshot knows. ┐(￣ヘ￣)┌
+    static Dictionary<string, Dictionary<string, string>> Rebase(Dictionary<string, Dictionary<string, string>> game,
+        Dictionary<string, Dictionary<string, string>> mod, Dictionary<string, Dictionary<string, string>> made)
+    {
+        var rebased = new Dictionary<string, Dictionary<string, string>>();
+        foreach (var (key, values) in mod)
+        {
+            if (!made.TryGetValue(key, out var was))
+                rebased[key] = values;
+            else if (game.TryGetValue(key, out var now))
+                rebased[key] = Rebase(now, values, was);
+            else if (values.Count != was.Count || values.Any(v => !was.TryGetValue(v.Key, out var old) || !ModEdit.Same(v.Value, old)))
+                rebased[key] = values;
+        }
+        foreach (var (key, values) in game)
+            if (!made.ContainsKey(key) && !mod.ContainsKey(key))
+                rebased[key] = values;
+        return rebased;
+    }
+
+    static Dictionary<string, string> Rebase(Dictionary<string, string> now, Dictionary<string, string> mod, Dictionary<string, string> was)
+    {
+        var row = new Dictionary<string, string>(now);
+        foreach (var (path, value) in mod)
+            if (!was.TryGetValue(path, out var old) || !ModEdit.Same(value, old))
+                row[path] = value;
+        foreach (var path in was.Keys.Where(p => !mod.ContainsKey(p)))
+            row.Remove(path);
+        return row;
+    }
+
+    // Every file in the mod's own containers, mounted alone so nothing of the game's sneaks in, and the build stamp
+    // Cardinal left in it, if it made the mod.
+    static (HashSet<string> Files, BuildStamp? Stamp) Read(Settings settings, string folder)
     {
         using var provider = new DefaultFileProvider(folder, SearchOption.AllDirectories, new VersionContainer(EGame.GAME_UE5_3));
         provider.Initialize();
         provider.SubmitKey(new FGuid(), new FAesKey(settings.HexKey()));
-        return provider.Files.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var stamp = provider.Files.Values.FirstOrDefault(f => f.Path.StartsWith(ModBuilder.StampFolder, StringComparison.OrdinalIgnoreCase)) is { } file
+            ? JsonSerializer.Deserialize<BuildStamp>(file.Read(), new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            : null;
+        return (provider.Files.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), stamp);
     }
 
     // The main string table's new keys become added text, and each language's changed lines text edits. A line only
-    // counts as the player sees it, so a string table edit hidden behind the game's own English line is left out.
-    static void ImportText(Game plain, Game modded, HashSet<string> files, HashSet<string> used, ModProject project, List<string> skipped)
+    // counts as the player sees it, so a string table edit hidden behind the game's own English line is left out. Against
+    // a snapshot, a line the mod has just as that version had it is the old game talking, not the mod.
+    static void ImportText(Game plain, Game modded, HashSet<string> files, HashSet<string> used, ModProject project, List<string> skipped, Snapshot? madeFor)
     {
         var added = new Dictionary<string, Dictionary<string, string>>();
         if (files.Contains(Game.TextTablePath))
@@ -110,15 +163,17 @@ public static partial class ModImport
             used.Add(file);
             var before = GameText.Load(plain, culture);
             var after = GameText.Load(modded, culture);
+            var old = madeFor?.Text.GetValueOrDefault(culture);
+            string? Old(string space, string key) => old?.GetValueOrDefault(space)?.GetValueOrDefault(key);
             foreach (var line in after.Lines)
             {
                 var was = before.Get(line.Namespace, line.Key);
                 if (line.Namespace == Game.TextNamespace && added.TryGetValue(line.Key, out var lines))
                     lines[culture] = line.Text;
-                else if (was != line.Text)
+                else if (was != line.Text && Old(line.Namespace, line.Key) != line.Text)
                     project.SetText(new TextEdit(culture, line.Namespace, line.Key, line.Text, was));
             }
-            var removed = before.Lines.Count(l => after.Get(l.Namespace, l.Key) is null);
+            var removed = before.Lines.Count(l => after.Get(l.Namespace, l.Key) is null && (old is null || Old(l.Namespace, l.Key) is not null));
             if (removed > 0)
                 skipped.Add($"{culture}: {removed} lines the mod's text leaves out show in English or as their key, which a project can't do.");
         }
