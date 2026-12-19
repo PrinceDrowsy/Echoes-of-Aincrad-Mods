@@ -67,7 +67,11 @@ public static partial class ModImport
             var before = Rows(original.Load(plain));
             var after = Rows(source.Load(modded));
             if (madeFor?.Tables.GetValueOrDefault(source.Id) is { } old)
-                after = Rebase(before, after, old.ToDictionary(r => r.Key, r => Snapshot.AsEdits(r.Value)));
+            {
+                after = Rebase(before, after, old.ToDictionary(r => r.Key, r => Snapshot.AsEdits(r.Value)), out var taken);
+                skipped.AddRange(taken.Select(key => $"{source.Id} / {key}: the mod added this row, and the update has since added " +
+                                                     "its own under the same key. Give the mod's row a key of its own."));
+            }
             var table = new RowDiff(source.Id, before, after);
             table.Compare(project, skipped, change => change switch
             {
@@ -92,19 +96,29 @@ public static partial class ModImport
 
     // The mod's table as if it had been made on the game as it is now. Whatever it still has as the version it was made
     // for had it takes today's value, so an update's changes come through and only the mod's own changes are left.
-    // Rows the update added are kept, since an older mod can't have heard of them. Lists the update reshuffled can
-    // come out mixed; a value is all a snapshot knows. ┐(￣ヘ￣)┌
+    // Rows the update added are kept, since an older mod can't have heard of them. A row both added under the same key
+    // is the update's, and comes back in taken: read as edits, the mod's would quietly turn it into something else.
+    // Lists the update reshuffled can come out mixed; a value is all a snapshot knows. ┐(￣ヘ￣)┌
     static Dictionary<string, Dictionary<string, string>> Rebase(Dictionary<string, Dictionary<string, string>> game,
-        Dictionary<string, Dictionary<string, string>> mod, Dictionary<string, Dictionary<string, string>> made)
+        Dictionary<string, Dictionary<string, string>> mod, Dictionary<string, Dictionary<string, string>> made, out List<string> taken)
     {
         var rebased = new Dictionary<string, Dictionary<string, string>>();
+        taken = [];
         foreach (var (key, values) in mod)
         {
             if (!made.TryGetValue(key, out var was))
-                rebased[key] = values;
+            {
+                if (game.TryGetValue(key, out var theirs) && !Same(values, theirs))
+                {
+                    rebased[key] = theirs;
+                    taken.Add(key);
+                }
+                else
+                    rebased[key] = values;
+            }
             else if (game.TryGetValue(key, out var now))
                 rebased[key] = Rebase(now, values, was);
-            else if (values.Count != was.Count || values.Any(v => !was.TryGetValue(v.Key, out var old) || !ModEdit.Same(v.Value, old)))
+            else if (!Same(values, was))
                 rebased[key] = values;
         }
         foreach (var (key, values) in game)
@@ -112,6 +126,9 @@ public static partial class ModImport
                 rebased[key] = values;
         return rebased;
     }
+
+    static bool Same(Dictionary<string, string> a, Dictionary<string, string> b) =>
+        a.Count == b.Count && a.All(v => b.TryGetValue(v.Key, out var other) && ModEdit.Same(v.Value, other));
 
     static Dictionary<string, string> Rebase(Dictionary<string, string> now, Dictionary<string, string> mod, Dictionary<string, string> was)
     {

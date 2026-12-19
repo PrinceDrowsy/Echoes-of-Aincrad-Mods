@@ -1,4 +1,5 @@
 using Cardinal.Mods;
+using Cardinal.Tables;
 using Cardinal.Text;
 using static Cardinal.Tests.GameTests;
 
@@ -69,6 +70,9 @@ public sealed class ModImportTests(GameFixture fixture) : IDisposable
         project.Set(new ModEdit(HealItems, "1", "SellAmount", price, null));
         const string icon = "/Game/ROD/DataAssets/Items/Textures/T_Item_Heal2.T_Item_Heal2";
         project.Set(new ModEdit(HealItems, "1", "ThumbnailTexture", icon, null));
+        // Another row plays one the mod added itself, while the update went and added a different one under its key.
+        var other = TableCatalog.Discover(game).Single(t => t.Id == UseItems).Load(game).Rows[1].Key;
+        project.Set(new ModEdit(UseItems, other, "MaxStack", "400", null));
         var english = GameText.Load(game, GameText.English);
         TextEditing.Set(project, english, GameText.English, Game.TextNamespace, "ItemName_Heal_1", "Old Potion");
         ModBuilder.Build(game, fixture.Settings, project, folder);
@@ -77,12 +81,14 @@ public sealed class ModImportTests(GameFixture fixture) : IDisposable
         old.Tables[HealItems]["1"]["SellAmount"] = price;
         // Snapshots keep a reference in two halves.
         old.Tables[HealItems]["1"]["ThumbnailTexture.AssetPathName"] = icon;
+        old.Tables[UseItems].Remove(other);
         old.Text[GameText.English][Game.TextNamespace]["ItemName_Heal_1"] = "Old Potion";
         old = new Snapshot { Version = "Steam build 1", Taken = old.Taken, Tables = old.Tables, Text = old.Text };
 
         var result = ModImport.Import(fixture.Settings, folder, "Imported", old);
         Assert.Equal("Steam build 1", result.ComparedWith);
-        Assert.Empty(result.Skipped);
+        Assert.Contains("the update has since added its own", Assert.Single(result.Skipped, s => s.StartsWith($"{UseItems} / {other}:")));
+        Assert.Null(result.Project.Find(UseItems, other, "MaxStack"));
         Assert.Equal("500", result.Project.Find(HealItems, "1", "MaxStack")?.Value);
         Assert.Null(result.Project.Find(HealItems, "1", "SellAmount"));
         Assert.Null(result.Project.Find(HealItems, "1", "ThumbnailTexture"));
