@@ -130,11 +130,14 @@ static class Cli
                 Reads a table's CSV from export tables back into the project: every value that differs from the
                 game becomes a change, as set would make it. Lists rows and columns the game doesn't have, and
                 values that can't be set. Text columns are left out; change text with text set or text import.
-          import mod FOLDER PROJECT
+          import mod FOLDER PROJECT [--base SNAPSHOT]
                 Turns a mod made with any tool, the .pak, .utoc and .ucas files in FOLDER, into a new project: every
                 table value, row, list entry and line of text it changes becomes a change, so it can be merged and
                 rebuilt after game updates. Lists what can't become a change, the game files it replaces whole,
                 and how many files of its own it has, which stay with the mod: keep it installed for those.
+                A mod made for an older game version is compared with a snapshot of that version, so values it only
+                kept from there give way to the update's: SNAPSHOT (a file, or a version Cardinal saved one of, as
+                in "Steam build 25189403"), or the version a Cardinal build is stamped with when there's a snapshot.
           clean PROJECT
                 Removes changes that set a value or line of text to what the unmodded game already has, as a game
                 update or an import can leave behind, and lists them. They change nothing, but each still puts its
@@ -201,7 +204,7 @@ static class Cli
                 5 when Word(0) == "text" && Word(1) == "import" => WithUnmoddedGame(options, (game, _) => ImportText(game, w[2], w[3], w[4])),
                 4 when Word(0) == "import" && Word(1) == "mod" => options.Has("with-mods")
                     ? Fail(Usage, "This command always works from the unmodded game, so it can't take --with-mods.")
-                    : Guarded(() => ImportMod(options.Apply(Settings.Load()), w[2], w[3])),
+                    : Guarded(() => ImportMod(options.Apply(Settings.Load()), w[2], w[3], options.Value("base"))),
                 5 when Word(0) == "import" && Word(1) == "table" => WithUnmoddedGame(options, (game, settings) => ImportTable(game, settings, w[2], w[3], w[4])),
                 >= 4 when Word(0) == "voice" && Word(1) == "splice" => WithGame(options, (game, settings) => SpliceVoice(game, settings, w[2], w.Skip(3).ToList())),
                 3 when Word(0) == "voice" && Word(1) == "get" => WithGame(options, (game, settings) => GetVoice(game, settings, w[2], options.Required("out"))),
@@ -545,7 +548,7 @@ static class Cli
         return result.Missing.Count + result.Problems.Count == 0 ? Ok : Found;
     }
 
-    static int ImportMod(Settings settings, string folder, string projectPath)
+    static int ImportMod(Settings settings, string folder, string projectPath, string? snapshot)
     {
         if (!Directory.Exists(folder))
             throw new ArgumentException($"No folder at {folder}.");
@@ -553,8 +556,17 @@ static class Cli
             throw new ArgumentException($"{folder} has no .pak or .utoc files.");
         if (File.Exists(projectPath))
             throw new ArgumentException($"{projectPath} already exists. Import into a new project, then merge it with others.");
-        var result = ModImport.Import(settings, folder, Path.GetFileNameWithoutExtension(projectPath));
+        var madeFor = snapshot switch
+        {
+            null => null,
+            _ when File.Exists(snapshot) => Snapshot.Load(snapshot),
+            _ when File.Exists(Snapshot.PathFor(snapshot)) => Snapshot.Load(Snapshot.PathFor(snapshot)),
+            _ => throw new ArgumentException($"No snapshot at {snapshot}, and none saved for a version of that name."),
+        };
+        var result = ModImport.Import(settings, folder, Path.GetFileNameWithoutExtension(projectPath), madeFor);
         result.Project.Save(projectPath);
+        if (result.ComparedWith is { } version)
+            Console.WriteLine($"Compared with {version}, the version it was made for.");
         foreach (var skipped in result.Skipped)
             Console.WriteLine($"can't import  {skipped}");
         foreach (var file in result.Replaced)
@@ -563,6 +575,8 @@ static class Cli
             Console.WriteLine($"its own       {group.Key}/ ({group.Count()} files)");
         Console.WriteLine($"Imported {result.Project.Changes} changes into {projectPath}, at priority {result.Project.Priority} so they outrank the mod's own tables. " +
                           $"Can't import: {result.Skipped.Count}. Game files it replaces whole: {result.Replaced.Count}. Files of its own: {result.Added.Count}.");
+        if (result.Replaced.Count + result.Added.Count == 0)
+            Console.WriteLine("Everything in it became a change, so remove the mod once the project is installed.");
         return result.Skipped.Count == 0 ? Ok : Found;
     }
 
@@ -875,7 +889,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "text", "at", "turn", "voice"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "text", "at", "turn", "voice", "base"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];

@@ -85,8 +85,13 @@ public partial class ImportModWindow : Window
         foreach (var item in items)
             item.PropertyChanged += (_, _) => ShowCounts();
         Intro.Text = $"{mod} has {result.Project.Changes} changes Cardinal can make. Untick any you don't want, then save them as a " +
-                     "project, which can be merged with others and rebuilt after a game update. The mod's own files can't become " +
-                     "changes, so keep it installed: the project outranks its tables, so its changes are the ones that count.";
+                     "project, which can be merged with others and rebuilt after a game update. " +
+                     (result.ComparedWith is { } version
+                         ? $"It was made for {version}, so it's compared with that version: values it only kept from there give way to the game's own. "
+                         : "") +
+                     (result.Replaced.Count + result.Added.Count > 0
+                         ? "The mod's own files can't become changes, so keep it installed: the project outranks its tables, so its changes are the ones that count."
+                         : "Everything in it can become a change, so remove the mod once the project is installed.");
         var view = new ListCollectionView(items);
         view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ImportItem.Group)));
         ChangeList.ItemsSource = view;
