@@ -1,0 +1,28 @@
+<Window x:Class="Cardinal.NewNpcWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="New NPC" Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="16">
+        <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+        <TextBlock FontWeight="Bold" Text="NPC ID" />
+        <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="New NPCs count from 90000, clear of the game's. The next free one is filled in." />
+        <TextBox x:Name="IdBox" Margin="0,4,0,12" Width="120" HorizontalAlignment="Left" />
+
+        <TextBlock FontWeight="Bold" Text="Where it stands (X Y Z)" />
+        <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="Filled in with a spot a step beside the NPC it copies. Unreal units: 100 is a metre." />
+        <TextBox x:Name="AtBox" Margin="0,4,0,12" />
+
+        <TextBlock FontWeight="Bold" Text="Which way it faces (degrees)" />
+        <TextBox x:Name="TurnBox" Margin="0,4,0,12" Width="120" HorizontalAlignment="Left" />
+
+        <TextBlock FontWeight="Bold" Text="Conversation (optional)" />
+        <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="Leave it empty for Cardinal's starter: two short lines of its own to build on. Or name a script to copy with the NPC as its speaker, as in Flow_gev_S50_01_01." />
+        <TextBox x:Name="ScriptBox" Margin="0,4,0,12" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Add to the mod" IsDefault="True" Padding="12,4" Margin="0,0,8,0" Click="AddClicked" />
+            <Button Content="Cancel" IsCancel="True" Padding="12,4" />
+        </StackPanel>
+    </StackPanel>
+</Window>

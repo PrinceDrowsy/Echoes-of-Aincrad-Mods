@@ -448,6 +448,7 @@ public partial class MainWindow : Window
         jumpToRow = null;
         NewItemButton.Visibility = ItemTemplate.Kinds([selected]).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         NewTownButton.Visibility = selected.Id == TownTemplate.Table ? Visibility.Visible : Visibility.Collapsed;
+        NewNpcButton.Visibility = NpcTemplate.IsTownList(selected.Id) ? Visibility.Visible : Visibility.Collapsed;
         Status.Text = $"{selected.Group} / {selected.Name}";
         await CheckEditable(selected);
     }
@@ -990,6 +991,32 @@ public partial class MainWindow : Window
         ShowTable();
         ShowText();
         Status.Text = $"Added {dialog.TownName} as town {dialog.Id:000}. Its new row is highlighted at the bottom of the table.";
+        MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, notes), "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    async void NewNpcClicked(object sender, RoutedEventArgs e)
+    {
+        if (game is null || table is null)
+            return;
+        var cell = Grid.CurrentCell.IsValid ? Grid.CurrentCell : Grid.SelectedCells.FirstOrDefault();
+        if (cell.Item is not GridRow { Added: null } selected || (string?)table.Rows[selected.Index].Fields["ID"] is not { } from)
+        {
+            Status.Text = "Select a cell in the NPC to copy first (one of the game's own, not a new one).";
+            return;
+        }
+        var current = game;
+        var dialog = new NewNpcWindow(from, NpcTemplate.NextId(current, project), NpcTemplate.Spot(current, from)) { Owner = this };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        var adding = project;
+        var npc = new NewNpc(from, dialog.Id, dialog.At, dialog.Turn, dialog.Script);
+        if (await Run("Adding the NPC...", () => NpcTemplate.Add(current, settings, adding, sources, npc)) is not { } notes)
+            return;
+        MarkDirty();
+        ShowTable();
+        ShowText();
+        Status.Text = $"Added NPC {dialog.Id}. Its new row is highlighted at the bottom of the table; change its look with NPC look... on the Mod tab.";
         MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, notes), "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
