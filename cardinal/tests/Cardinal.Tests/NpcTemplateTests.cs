@@ -73,6 +73,10 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.Contains("steps that named NPC 2004 now name it", notes[1]);
         Assert.Contains("stays at step 1000", notes[1]);
         var key = LineTemplate.Add(game, project, new NewLine($"Flow_npc_{id}", "14", "Oh, a visitor! I'm new around here.", "Sub_gev_S50_01_01_00400"));
+        // The scene's steps say S50 but its table says s50, which is how the game reads every key; the new one too, or
+        // its text comes back empty and the line ends as it starts. It also picks up the giver's label from his lines.
+        Assert.Equal("Sub_gev_s50_01_01_90000", key);
+        Assert.StartsWith("Merchant: ", project.FindAddedText("ST_SUB_GEV_S50_01_01", key)?.Text["en"]);
         Assert.All(project.NodeChanges, c => Assert.Equal(copy, c.Asset));
         Assert.All(project.AddedNodes, n => Assert.Equal(copy, n.Asset));
         Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));

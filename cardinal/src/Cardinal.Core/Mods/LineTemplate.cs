@@ -15,8 +15,8 @@ public sealed record NewLine(string Script, string After, string Text, string? V
 
 /// <summary>
 /// The "new line" template. A line on screen is three things: its text in the scene's own string table, an entry in the
-/// scene's talk data, and a Talk step. A Talk step only shows a key named like its scene's lines (Main_pev_01_01_17_*)
-/// that lives in that scene's table, so the key is never the modder's to pick. The main table never shows, at all. (｀・ω・´)
+/// scene's talk data, and a Talk step. The step's entry names the table, and the game reads the key from it spelled
+/// its own way (see Spelled), so a new key copies its scene's lines and the modder never picks it. (｀・ω・´)
 /// </summary>
 public static partial class LineTemplate
 {
@@ -45,7 +45,7 @@ public static partial class LineTemplate
                    ?? throw new EditException($"Step {line.After} leads nowhere, so there's no place after it to put a line.");
 
         var textId = (string?)talk.Fields["TextID"] ?? throw new EditException($"Step {line.After} has no line.");
-        var prefix = KeyPrefix().Match(textId) is { Success: true } m
+        var prefix = KeyPrefix().Match(Spelled(textId)) is { Success: true } m
             ? m.Groups[1].Value
             : throw new EditException($"Step {line.After}'s line {textId} isn't named like a scene's lines, so there's no name to give a new one.");
         var data = ((string?)talk.Fields["EventTalkData"]?["ObjectPath"])?.Split('.')[0]
@@ -61,7 +61,7 @@ public static partial class LineTemplate
 
         var lines = Text.GameText.Load(game, Text.GameText.English).Lines.Where(l => l.Namespace == ns).ToList();
         var key = NextKey(lines, project, ns, prefix);
-        var english = Speaker(line.Text) is null && Speaker(lines.FirstOrDefault(l => l.Key == textId)?.Text) is { } speaker
+        var english = Speaker(line.Text) is null && Speaker(lines.FirstOrDefault(l => l.Key == Spelled(textId))?.Text) is { } speaker
             ? $"{speaker}: {line.Text}"
             : line.Text;
 
@@ -209,6 +209,13 @@ public static partial class LineTemplate
                 return id;
         }
     }
+
+    // The game looks a line's text up with its key lower-cased and then its first letter capitalised, case and all:
+    // TextID Sub_gev_S50_01_01_00100 reads Sub_gev_s50_01_01_00100 from the table, and a key spelled any other way
+    // reads nothing, so the line ends the moment it starts. Writing new keys this way from the start keeps the TextID
+    // and the table key one and the same. ItemName_Heal_1 would be read as Itemname_heal_1, which is why main-table
+    // keys never show. Sneaky! (・_・;)
+    static string Spelled(string key) => char.ToUpperInvariant(key[0]) + key[1..].ToLowerInvariant();
 
     // The speaker label a line starts with, as in "{Rep_PartnerName_IOM}: Spears, huh?", the way subtitles name who talks.
     static string? Speaker(string? line) =>
