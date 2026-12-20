@@ -16,9 +16,10 @@ public sealed record EventLine(string Key, string Text);
 /// <summary>Turns a script's steps into sentences in one language, with dialogue and names looked up in the game's text.</summary>
 public sealed partial class StepText(Game game, Locres language)
 {
-    // Every line of the language by key; event dialogue lives in one string table per event.
+    // Every line of the language by key; event dialogue lives in one string table per event. Keys go capitals aside, as
+    // the game reads them: a step's Sub_gev_S50_01_01_00100 is Sub_gev_s50_01_01_00100 in its table.
     readonly Lazy<Dictionary<string, string>> lines = new(() =>
-        language.Lines.GroupBy(l => l.Key).ToDictionary(g => g.Key, g => g.First().Text));
+        language.Lines.GroupBy(l => l.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Text, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>A mod project's own text for this language by key, shown in place of the game's.</summary>
     public IReadOnlyDictionary<string, string> Edits { get; set; } = new Dictionary<string, string>();
