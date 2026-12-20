@@ -69,10 +69,11 @@ public sealed class Script
     /// <summary>
     /// The script as a project leaves it: its new steps in place, with their links and the fields they copy or set, and
     /// the steps it changes by hand. Step rules aren't applied, and a step turned into another kind keeps the fields it had.
+    /// Package is where the changes are filed: the script's own, or a copy of it the project makes, like an NPC's own talk.
     /// </summary>
-    public Script With(Game game, ModProject project)
+    public Script With(Game game, ModProject project, string? package = null)
     {
-        bool Here(string asset) => asset.Equals(Source.Package, StringComparison.OrdinalIgnoreCase);
+        bool Here(string asset) => asset.Equals(package ?? Source.Package, StringComparison.OrdinalIgnoreCase);
         var steps = Steps.Select(s => (Kind: s.Kind, s.Id, Fields: (JObject)s.Fields.DeepClone(), Links: s.Links.ToList())).ToList();
         foreach (var added in project.AddedNodes.Where(n => Here(n.Asset)))
         {
@@ -96,8 +97,14 @@ public sealed class Script
     static void Change((string Kind, string Id, JObject Fields, List<ScriptLink> Links) step, Dictionary<string, string> fields,
         Dictionary<string, string> outputs, Dictionary<string, string>? links)
     {
+        // A path like TargetInfo.ID or Members[0].ID lands inside its group, the way a build sets it.
         foreach (var (name, value) in fields)
-            step.Fields[name] = value;
+            if (step.Fields.SelectToken(name) is { } held)
+                held.Replace(value);
+            else if (name.IndexOfAny(['.', '[']) < 0)
+                step.Fields[name] = value;
+            else
+                Place(step.Fields, name.Replace("[", ".[").Split('.'), value);
         for (var i = 0; i < step.Links.Count; i++)
             if (outputs.TryGetValue(step.Links[i].Output, out var renamed))
                 step.Links[i] = step.Links[i] with { Output = renamed };
@@ -108,6 +115,28 @@ public sealed class Script
                 continue;
             var cut = to.IndexOf(':');
             step.Links.Add(cut < 0 ? new ScriptLink(output, to, "In") : new ScriptLink(output, to[..cut], to[(cut + 1)..]));
+        }
+    }
+
+    // Makes the groups a path walks through that the step doesn't hold yet, as a brand-new step gets them.
+    static void Place(JObject fields, string[] parts, string value)
+    {
+        JToken at = fields;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var last = i == parts.Length - 1;
+            if (parts[i].StartsWith('['))
+            {
+                var list = (JArray)at;
+                var index = int.Parse(parts[i][1..^1]);
+                while (list.Count <= index)
+                    list.Add(new JObject());
+                at = last ? list[index] = value : list[index];
+            }
+            else if (last)
+                ((JObject)at)[parts[i]] = value;
+            else
+                at = ((JObject)at)[parts[i]] ??= parts[i + 1].StartsWith('[') ? new JArray() : new JObject();
         }
     }
 
