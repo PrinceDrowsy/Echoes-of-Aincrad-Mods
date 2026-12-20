@@ -103,6 +103,38 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ALineFitsInFrontOfAnotherWithItsOwnShot()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // Line 24 is the giver's pitch, staged behind a reaction shot of the hero and a cut back to him, and it hides
+        // the UI and can't be skipped since the choice window shows it. A line in front of it gets a shot of the
+        // lookalike from the scene itself, then the bark, then the words, and none of 24's staging.
+        var project = new ModProject { Name = "Beats" };
+        var id = NpcTemplate.NextId(game, project).ToString();
+        NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", int.Parse(id), "-71450 150900 24100", null, Giver));
+        var copy = $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}";
+        var key = LineTemplate.Add(game, project, new NewLine($"Flow_npc_{id}", "24", "Funny thing, business picked right up after that.", "Sub_gev_S50_01_01_00400", Before: true, Camera: true));
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        var own = Script.Load(modded, Script.List(modded).Single(s => s.Package.Equals(copy, StringComparison.OrdinalIgnoreCase)));
+        var pitch = own.Steps.Single(s => (string?)s.Fields["TextID"] == "Sub_gev_S50_01_01_00200");
+        ScriptStep Into(string id) => Assert.Single(own.Steps, s => s.Links.Any(l => l.To == id));
+        var line = Into(pitch.Id);
+        var bark = Into(line.Id);
+        var shot = Into(bark.Id);
+        Assert.Equal(key, (string?)line.Fields["TextID"]);
+        Assert.NotEqual(true, (bool?)line.Fields["bHiddenUI"]);
+        Assert.NotEqual(true, (bool?)line.Fields["bDisableSkip"]);
+        Assert.Equal("FlowNode_PlayAkEvent", bark.Kind);
+        Assert.Equal("FlowNode_ChangeViewTarget", shot.Kind);
+        Assert.Equal(id, (string?)shot.Fields["TargetInfo"]!["ID"]);
+        Assert.Equal("FlowNode_RODTimer", Into(shot.Id).Kind);
+    }
+
+    [Fact]
     public void CopiesAreNamedTheWayTheGameLooksThemUp()
     {
         fixture.Require();

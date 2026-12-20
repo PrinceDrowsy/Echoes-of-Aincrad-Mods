@@ -6,12 +6,13 @@ using Newtonsoft.Json.Linq;
 namespace Cardinal.Mods;
 
 /// <summary>
-/// A new line of dialogue in Script, spoken right after its Talk step After (a step number or id) by the same speaker.
-/// After can also be a line the project added before, to write several in a row.
+/// A new line of dialogue in Script, spoken by the speaker of the line At (a step number or id, or a line the project
+/// added before), right after it, or right in front of it with Before, which keeps a scene's staged beats whole.
 /// Voice is the text key of a voiced line whose recording and lip sync it borrows, such as a short bark; without one it
 /// shows silently. Either way the line stays up for the game's reading time, so a short bark can carry a long line.
+/// Camera cuts to the speaker first, with one of the scene's own shots of them.
 /// </summary>
-public sealed record NewLine(string Script, string After, string Text, string? Voice = null);
+public sealed record NewLine(string Script, string At, string Text, string? Voice = null, bool Before = false, bool Camera = false);
 
 /// <summary>
 /// The "new line" template. A line on screen is three things: its text in the scene's own string table, an entry in the
@@ -21,7 +22,7 @@ public sealed record NewLine(string Script, string After, string Text, string? V
 public static partial class LineTemplate
 {
     const string Talk = "FlowNode_Talk_C", Out = "Completed", TalkInfo = "TalkInfoArray";
-    const string Bark = "FlowNode_PlayAkEvent", BarkOut = "Out";
+    const string Bark = "FlowNode_PlayAkEvent", Shot = "FlowNode_ChangeViewTarget", StepOut = "Out";
 
     // New lines count up from here, far above the game's own numbers, so lines a game update adds can't take their keys.
     const int First = 90000, Gap = 10;
@@ -34,23 +35,25 @@ public static partial class LineTemplate
         var (source, graph) = Resolve(game, project, line.Script);
         var script = Script.Load(game, source);
 
-        // After is the game's Talk step, or one the project added, which copies one of the game's.
-        var added = project.FindAddedNode(graph, line.After);
-        var copied = added?.From ?? Step(script, line.After).Id;
+        // At is the game's Talk step, or one the project added, which copies one of the game's.
+        var added = project.FindAddedNode(graph, line.At);
+        var copied = added?.From ?? Step(script, line.At).Id;
+        var anchor = added?.Node ?? copied;
         var talk = script.Steps.First(s => s.Id == copied);
         if (talk.Kind != Talk)
-            throw new EditException($"Step {line.After} is a {Script.KindName(talk.Kind)}, not a line. A new line goes after one.");
-        var next = (added is not null
-                       ? added.Links.GetValueOrDefault(Out)
-                       : project.FindNode(graph, talk.Id)?.Links?.GetValueOrDefault(Out) ?? talk.Links.FirstOrDefault(l => l.Output == Out)?.To)
-                   ?? throw new EditException($"Step {line.After} leads nowhere, so there's no place after it to put a line.");
+            throw new EditException($"Step {line.At} is a {Script.KindName(talk.Kind)}, not a line. A new line goes next to one.");
+        var next = line.Before ? anchor
+            : (added is not null
+                  ? added.Links.GetValueOrDefault(Out)
+                  : project.FindNode(graph, talk.Id)?.Links?.GetValueOrDefault(Out) ?? talk.Links.FirstOrDefault(l => l.Output == Out)?.To)
+              ?? throw new EditException($"Step {line.At} leads nowhere, so there's no place after it to put a line.");
 
-        var textId = (string?)talk.Fields["TextID"] ?? throw new EditException($"Step {line.After} has no line.");
+        var textId = (string?)talk.Fields["TextID"] ?? throw new EditException($"Step {line.At} has no line.");
         var prefix = KeyPrefix().Match(Spelled(textId)) is { Success: true } m
             ? m.Groups[1].Value
-            : throw new EditException($"Step {line.After}'s line {textId} isn't named like a scene's lines, so there's no name to give a new one.");
+            : throw new EditException($"Step {line.At}'s line {textId} isn't named like a scene's lines, so there's no name to give a new one.");
         var data = ((string?)talk.Fields["EventTalkData"]?["ObjectPath"])?.Split('.')[0]
-                   ?? throw new EditException($"Step {line.After} has no talk data.");
+                   ?? throw new EditException($"Step {line.At} has no talk data.");
         var entries = TalkEntries(game, data);
         var from = entries.FindIndex(e => (string?)e["TextID"] == textId);
         if (from < 0)
@@ -62,8 +65,8 @@ public static partial class LineTemplate
 
         var lines = Text.GameText.Load(game, Text.GameText.English).Lines.Where(l => l.Namespace == ns).ToList();
         var key = NextKey(lines, project, ns, prefix);
-        var english = Speaker(line.Text) is null && Speaker(lines.FirstOrDefault(l => l.Key == Spelled(textId))?.Text) is { } speaker
-            ? $"{speaker}: {line.Text}"
+        var english = Speaker(line.Text) is null && Speaker(lines.FirstOrDefault(l => l.Key == Spelled(textId))?.Text) is { } label
+            ? $"{label}: {line.Text}"
             : line.Text;
 
         // The copy keeps the speaker's table and settings but never speaks itself: a voiced line ends with its voice, so
@@ -87,23 +90,35 @@ public static partial class LineTemplate
         // New steps are made before changes land, so the line takes the copied step's changes along: a speaker the
         // project moved to another NPC says the new line too.
         var said = new Dictionary<string, string>(project.FindNode(graph, talk.Id)?.Fields ?? []) { ["TextID"] = key };
+        // The speaker and their mood carry over; staging meant for the copied line doesn't. A line that hides the UI
+        // (its words shown somewhere else, like a choice) or can't be skipped would make a new line vanish or stick.
+        foreach (var setting in new[] { "bHiddenUI", "bDisableSkip" })
+            if ((bool?)talk.Fields[setting] == true)
+                said[setting] = "false";
         project.SetAddedNode(new AddedNode(graph, id, Talk, said, new() { [Out] = next }) { From = talk.Id });
         // The bark goes off on the speaker just before the line, as the game's own scenes play a voice on a character,
         // and doesn't wait for itself to finish.
+        var speaker = talk.Fields["Target"] is JObject target
+            ? ((string)target["Target"]!, said.GetValueOrDefault("Target.ID") ?? (string)target["ID"]!)
+            : ((string, string)?)null;
         var head = id;
         if (voice.TryGetValue("Voice", out var recording))
         {
-            head = NewId(script, project, graph);
             var bark = new Dictionary<string, string> { ["AkEvent"] = recording };
-            if (talk.Fields["Target"] is JObject target)
+            if (speaker is var (kind, who))
             {
                 bark["bSpecifyTarget"] = "true";
-                bark["Target.Target"] = (string)target["Target"]!;
-                bark["Target.ID"] = said.GetValueOrDefault("Target.ID") ?? (string)target["ID"]!;
+                bark["Target.Target"] = kind;
+                bark["Target.ID"] = who;
             }
-            project.SetAddedNode(new AddedNode(graph, head, Bark, bark, new() { [BarkOut] = id }));
+            head = Before(project, script, graph, head, new AddedNode(graph, "", Bark, bark, []));
         }
-        if (added is not null)
+        if (line.Camera)
+            head = Before(project, script, graph, head, Camera(game, project, script, graph, speaker, line.At));
+
+        if (line.Before)
+            Redirect(game, project, script, graph, anchor, head);
+        else if (added is not null)
             project.SetAddedNode(added with { Links = new(added.Links) { [Out] = head } });
         else
         {
@@ -113,9 +128,51 @@ public static partial class LineTemplate
         return key;
     }
 
+    // Adds a step leading into head and returns it as the new head.
+    static string Before(ModProject project, Script script, string graph, string head, AddedNode step)
+    {
+        var id = NewId(script, project, graph);
+        project.SetAddedNode(step with { Node = id, Links = new() { [StepOut] = head } });
+        return id;
+    }
+
+    // A copy of one of the scene's own shots of the speaker, so the cut looks like the rest of the scene.
+    static AddedNode Camera(Game game, ModProject project, Script script, string graph, (string Kind, string Who)? speaker, string at)
+    {
+        if (speaker is not var (kind, who))
+            throw new EditException($"Step {at} has no speaker for the camera to turn to.");
+        var shot = script.With(game, project, graph).Steps.FirstOrDefault(s => s.Kind == Shot && s.Fields["TargetInfo"] is JObject t
+                                                                         && (string?)t["Target"] == kind && (string?)t["ID"] == who)
+                   ?? throw new EditException($"{script.Source.Name} has no camera shot of its speaker to copy, so the line can't cut to them.");
+        return new AddedNode(graph, "", Shot, new(project.FindNode(graph, shot.Id)?.Fields ?? []), []) { From = shot.Id };
+    }
+
+    // Everything that led into a step leads into head instead.
+    static void Redirect(Game game, ModProject project, Script script, string graph, string step, string head)
+    {
+        var ours = Chain(project, graph, head).ToHashSet();
+        foreach (var from in script.With(game, project, graph).Steps.Where(s => !ours.Contains(s.Id)))
+            foreach (var link in from.Links.Where(l => l.To == step))
+                if (project.FindAddedNode(graph, from.Id) is { } added)
+                    project.SetAddedNode(added with { Links = new(added.Links) { [link.Output] = head } });
+                else
+                {
+                    var change = project.FindNode(graph, from.Id) ?? new NodeChange(graph, from.Id, null, [], []);
+                    project.SetNode(change with { Links = new(change.Links ?? []) { [link.Output] = head } });
+                }
+    }
+
+    // The steps a new line brings, from its first (a camera cut or a bark) to the line itself.
+    static IEnumerable<string> Chain(ModProject project, string graph, string head)
+    {
+        for (var step = project.FindAddedNode(graph, head); step is not null; step = step.Kind == Talk ? null : project.FindAddedNode(graph, step.Links[StepOut]))
+            yield return step.Node;
+    }
+
     /// <summary>
-    /// Takes a line the project added back out of the game's script: its text, its talk data entry, its step and its
-    /// bark, with the step before them leading on to the step after again. A relink left that the game already has goes too.
+    /// Takes a line the project added back out of the game's script: its text, its talk data entry, its step and the
+    /// camera cut and bark it brought, with everything that led into them leading on to the step after again. A relink
+    /// left that the game already has goes too.
     /// </summary>
     public static void Remove(Script script, ModProject project, string id)
     {
@@ -125,27 +182,26 @@ public static partial class LineTemplate
             : throw new EditException($"Step {id} isn't a line the project added.");
         var key = line.Fields["TextID"];
         var next = line.Links.GetValueOrDefault(Out, "");
-        if (project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && n.Kind == Bark && n.Links.GetValueOrDefault(BarkOut) == id) is { } bark)
-        {
-            project.RemoveAddedNode(graph, bark.Node);
-            id = bark.Node;
-        }
+        var chain = new List<string> { line.Node };
+        while (project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && n.Kind is Bark or Shot
+                                                      && n.Links.GetValueOrDefault(StepOut) == chain[^1]) is { } brought)
+            chain.Add(brought.Node);
+        var head = chain[^1];
 
-        if (project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && n.Links.GetValueOrDefault(Out) == id) is { } before)
-            project.SetAddedNode(before with { Links = new(before.Links) { [Out] = next } });
-        else if (project.NodeChanges.FirstOrDefault(c => c.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && c.Links?.GetValueOrDefault(Out) == id) is { } change)
+        foreach (var before in project.AddedNodes.Where(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && n.Links.ContainsValue(head)).ToList())
+            project.SetAddedNode(before with { Links = before.Links.ToDictionary(l => l.Key, l => l.Value == head ? next : l.Value) });
+        foreach (var change in project.NodeChanges.Where(c => c.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && c.Links?.ContainsValue(head) == true).ToList())
         {
-            var links = new Dictionary<string, string>(change.Links!) { [Out] = next };
-            var original = script.Steps.First(s => s.Id == change.Node).Links.FirstOrDefault(l => l.Output == Out)?.To;
-            if (next == original)
-                links.Remove(Out);
+            var original = script.Steps.First(s => s.Id == change.Node).Links;
+            var links = change.Links!.Where(l => l.Value != head || next != original.FirstOrDefault(o => o.Output == l.Key)?.To)
+                .ToDictionary(l => l.Key, l => l.Value == head ? next : l.Value);
             if (change is { Kind: null, Fields.Count: 0, Outputs.Count: 0 } && links.Count == 0)
                 project.RemoveNode(graph, change.Node);
             else
                 project.SetNode(change with { Links = links });
         }
 
-        project.RemoveAddedNode(graph, line.Node);
+        chain.ForEach(step => project.RemoveAddedNode(graph, step));
         if (project.AddedText.FirstOrDefault(t => t.Key == key) is { } text)
             project.RemoveAddedText(text.Namespace, text.Key);
         if (project.AddedListEntries.FirstOrDefault(e => e.Row.Length == 0 && e.List == TalkInfo && e.Fields.GetValueOrDefault("TextID") == key) is { } entry)

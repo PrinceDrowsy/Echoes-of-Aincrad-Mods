@@ -108,12 +108,15 @@ static class Cli
                 copy of part ID, with its own ID (the next free one if left out), rows for its tile and its mesh
                 in the kind's mesh list. The mesh is a copy of the starting part's, or, with --own-mesh, one the
                 mod ships itself under the part's name.
-          new line PROJECT --script SCRIPT --after STEP --text TEXT [--voice KEY]
+          new line PROJECT --script SCRIPT (--after STEP | --before STEP) --text TEXT [--voice KEY] [--camera]
                 Adds a line of dialogue to SCRIPT (its name, or folder and name as find steps prints them), said
-                right after the line at STEP (a step number or id) by the same speaker. STEP can also be a line
-                added before, to write several in a row. The text takes the speaker's label, as in "Iori: ",
-                unless it starts with one of its own. Lines are silent unless --voice borrows the recording and
-                lip sync of the voiced line KEY, such as a short bark. It needs STEP to be voiced too.
+                by the speaker of the line at STEP (a step number or id), right after it or right before it.
+                Before keeps the scene's own camera and reactions between two lines in one piece. STEP can also
+                be a line added before, to write several in a row. The text takes the speaker's label, as in
+                "Iori: ", unless it starts with one of its own. --voice plays the recording of the voiced line
+                KEY, such as a short bark, on the speaker as the line appears, with its lip sync; the text stays
+                up for the game's reading time either way. --camera cuts to the speaker first, copying one of
+                the scene's own shots of them.
           new npc PROJECT --from NPC --at "X Y Z" --script SCRIPT [--turn DEGREES] [--id ID]
                 Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z, facing
                 DEGREES (or the way NPC faces), with its own ID from 90000 (the next free one if left out).
@@ -744,7 +747,13 @@ static class Cli
     static int NewLine(Game game, string projectPath, Options options)
     {
         var project = OpenOrNew(projectPath);
-        var line = new NewLine(options.Required("script"), options.Required("after"), options.Required("text"), options.Value("voice"));
+        var (at, before) = (options.Value("after"), options.Value("before")) switch
+        {
+            ({ } after, null) => (after, false),
+            (null, { } step) => (step, true),
+            _ => throw new ArgumentException("new line needs one of --after STEP or --before STEP."),
+        };
+        var line = new NewLine(options.Required("script"), at, options.Required("text"), options.Value("voice"), before, options.Has("camera"));
         var key = LineTemplate.Add(game, project, line);
         project.Save(projectPath);
         return Print($"Added line {key} to {projectPath}. It shows its English in every language until it gets its own.");
@@ -889,7 +898,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "text", "at", "turn", "voice", "base"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];

@@ -84,6 +84,11 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
         LineTemplate.Remove(script, project, two);
         Assert.Equal(0, project.Changes);
         Assert.Throws<EditException>(() => LineTemplate.Remove(script, project, Iori));
+
+        // A line put in front of hers, bark and all, comes back out just as cleanly.
+        LineTemplate.Add(game, project, new NewLine(Scene, "2", "Careful now.", Bark, Before: true));
+        LineTemplate.Remove(script, project, project.AddedNodes.Single(n => n.Kind == "FlowNode_Talk_C").Node);
+        Assert.Equal(0, project.Changes);
     }
 
     [Theory]
