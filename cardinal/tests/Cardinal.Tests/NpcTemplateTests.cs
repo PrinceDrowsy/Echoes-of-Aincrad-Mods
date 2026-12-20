@@ -183,6 +183,11 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var project = new ModProject { Name = "Look" };
         var id = NpcTemplate.NextId(game, project);
         NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", id, "-71450 150900 24100", null));
+        // Where the window offers to stand a copy: beside the NPC it copies, facing its way.
+        Assert.Equal((-71650d, 150700d, 24100d, 230d), NpcTemplate.Spot(game, "2004"));
+        Assert.Null(NpcTemplate.Spot(game, "1"));
+        Assert.True(NpcTemplate.IsTownList("Other/DT_NPC_002"));
+        Assert.False(NpcTemplate.IsTownList("Other/DT_NPC_002_Extra"));
         var look = NpcLook.Read(game, fixture.Settings, project, id);
         Assert.Equal("/Game/ROD/CHR/Humans/Heads/JAW/SK_CHR_HJ032", look["HeadMesh"]);
         Assert.Equal(("Male", "1.05", "704A30", ""), (look["Kind"], look["MeshScale"], look["CustomColorSkin"], look["HeadDressMesh"]));

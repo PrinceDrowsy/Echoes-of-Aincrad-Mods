@@ -78,11 +78,8 @@ public static partial class NpcTemplate
             : lines.Select(s => (string?)s.Fields["Target"]?["ID"]).OfType<string>().GroupBy(who => who).MaxBy(g => g.Count())?.Key
               ?? throw new EditException($"{script.Name} has no lines for the NPC to say.");
 
-        var source = JObject.FromObject(game.Load<UObject>(AssetCopier.File(from.Package)).Properties
-            .ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue));
-        var place = ((string?)source["SequenceData"]?[0]?["Actions"]?["AssetPathName"])?.Split('.')[0];
-        if (string.IsNullOrEmpty(place))
-            throw new EditException($"NPC {npc.From} has no place to stand. Pick one who does.");
+        var source = Fields(game, from.Package);
+        var place = Place(source) ?? throw new EditException($"NPC {npc.From} has no place to stand. Pick one who does.");
         var data = $"{Root}Data/{from.Folder}/NPCData_{id}";
         var action = $"{Root}Action/{from.Folder}/NPCAction_{id}_1";
 
@@ -186,6 +183,26 @@ public static partial class NpcTemplate
         ];
     }
 
+    /// <summary>Where an NPC of the game first stands, X Y Z, and which way it faces, so a new one can stand beside it. Null when it has none.</summary>
+    public static (double X, double Y, double Z, double Turn)? Spot(Game game, string npc)
+    {
+        if (All(game).FirstOrDefault(n => n.Id.ToString(CultureInfo.InvariantCulture) == npc) is not { } found
+            || Place(Fields(game, found.Package)) is not { } place
+            || Fields(game, place)["RootData"]?[0] is not JObject root)
+            return null;
+        return ((double)root["Location"]!["X"]!, (double)root["Location"]!["Y"]!, (double)root["Location"]!["Z"]!, (double?)root["Rotator"]?["Yaw"] ?? 0);
+    }
+
+    static JObject Fields(Game game, string package) =>
+        JObject.FromObject(game.Load<UObject>(AssetCopier.File(package)).Properties.ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue));
+
+    // The NPC's first place, the NPCAction its story starts it at.
+    static string? Place(JObject data) =>
+        ((string?)data["SequenceData"]?[0]?["Actions"]?["AssetPathName"])?.Split('.')[0] is { Length: > 0 } place ? place : null;
+
+    /// <summary>True for a town's list of NPCs, Other/DT_NPC_002 and the like, whose rows a new NPC can be copied from.</summary>
+    public static bool IsTownList(string table) => TownList().IsMatch(table);
+
     static bool Names(JObject target, string npc) =>
         (string?)target["Target"] is "EFlowTarget::NPC" or "EFlowTarget::Cast" && (string?)target["ID"] == npc;
 
@@ -220,6 +237,9 @@ public static partial class NpcTemplate
 
     [GeneratedRegex(@"/NPC/Data/((\d{3})_[^/]+)/NPCData_(\d+)\.uasset$", RegexOptions.IgnoreCase)]
     private static partial Regex DataFile();
+
+    [GeneratedRegex(@"^Other/DT_NPC_\d{3}$")]
+    private static partial Regex TownList();
 
     [GeneratedRegex(@"/NPC/Data/[^/]+/NPCData_(\d+)$", RegexOptions.IgnoreCase)]
     private static partial Regex DataPackage();
