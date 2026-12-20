@@ -34,7 +34,13 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
         using var modded = Game.Open(fixture.Settings, true);
         var script = Script.Load(modded, Script.List(modded).Single(s => s.Package.Equals(Graph, StringComparison.OrdinalIgnoreCase)));
         string After(string id) => Assert.Single(script.Steps.Single(s => s.Id == id).Links).To;
-        var one = After(Iori);
+        // His "Hey!" goes off on Iori right before the line, and the line itself stays silent so it's up long enough to read.
+        var bark = script.Steps.Single(s => s.Id == After(Iori));
+        Assert.Equal("FlowNode_PlayAkEvent", bark.Kind);
+        Assert.EndsWith("/VO_" + Bark + ".0", (string?)bark.Fields["AkEvent"]!["ObjectPath"]);
+        Assert.True((bool?)bark.Fields["bSpecifyTarget"]);
+        Assert.Equal(script.Steps.Single(s => s.Id == Iori).Fields["Target"]!.ToString(), bark.Fields["Target"]!.ToString());
+        var one = After(bark.Id);
         var two = After(one);
         Assert.Equal(Next, After(two));
         Assert.Equal(first, (string?)script.Steps.Single(s => s.Id == one).Fields["TextID"]);
@@ -43,11 +49,14 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
             .GetExports().First();
         var lines = JArray.FromObject(data.Properties.Single(p => p.Name.Text == "TalkInfoArray").Tag!.GenericValue!);
         Assert.Equal([first, second], lines.Skip(1).Select(l => (string?)l["TextID"]));
-        Assert.EndsWith("/VO_" + Bark + ".0", (string?)lines[1]["Voice"]!["ObjectPath"]);
-        // Iori's lines here have no lip sync to swap, so the new one goes without, like them.
-        Assert.Equal(JTokenType.Null, lines[1]["LipSyncData_En"]!.Type);
-        Assert.NotEqual(true, (bool?)lines[1]["bNoVioce"]);
-        Assert.Equal(JTokenType.Null, lines[2]["Voice"]!.Type);
+        Assert.All(lines.Skip(1), l =>
+        {
+            Assert.True((bool?)l["bNoVioce"]);
+            Assert.Equal(JTokenType.Null, l["Voice"]!.Type);
+        });
+        // The bark's lip sync moves her mouth when the recording has one, and nothing else ever does.
+        Assert.True(lines[1]["LipSyncData_En"] is { Type: JTokenType.Null } || ((string?)lines[1]["LipSyncData_En"]!["ObjectPath"])!.Contains("DA_LipSync_" + Bark));
+        Assert.Equal(JTokenType.Null, lines[2]["LipSyncData_En"]!.Type);
 
         // The scene as the project leaves it, read before building, is the scene the build makes.
         static string Shape(Script s) => string.Join("\n", s.Steps.Select(step =>
@@ -61,10 +70,10 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
         var game = fixture.Require();
         var script = Script.Load(game, Script.List(game).Single(s => s.Name == Scene));
         var project = new ModProject();
-        LineTemplate.Add(game, project, new NewLine(Scene, "2", "One."));
+        LineTemplate.Add(game, project, new NewLine(Scene, "2", "One.", Bark));
         var one = project.AddedNodes[0].Node;
         LineTemplate.Add(game, project, new NewLine(Scene, one, "Two."));
-        var two = project.AddedNodes.Single(n => n.Node != one).Node;
+        var two = project.AddedNodes.Single(n => n.Node != one && n.Kind == "FlowNode_Talk_C").Node;
 
         LineTemplate.Remove(script, project, one);
         var scene = script.With(game, project);

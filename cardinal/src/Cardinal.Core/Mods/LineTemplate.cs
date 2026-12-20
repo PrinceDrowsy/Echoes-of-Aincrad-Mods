@@ -9,7 +9,7 @@ namespace Cardinal.Mods;
 /// A new line of dialogue in Script, spoken right after its Talk step After (a step number or id) by the same speaker.
 /// After can also be a line the project added before, to write several in a row.
 /// Voice is the text key of a voiced line whose recording and lip sync it borrows, such as a short bark; without one it
-/// shows silently.
+/// shows silently. Either way the line stays up for the game's reading time, so a short bark can carry a long line.
 /// </summary>
 public sealed record NewLine(string Script, string After, string Text, string? Voice = null);
 
@@ -21,6 +21,7 @@ public sealed record NewLine(string Script, string After, string Text, string? V
 public static partial class LineTemplate
 {
     const string Talk = "FlowNode_Talk_C", Out = "Completed", TalkInfo = "TalkInfoArray";
+    const string Bark = "FlowNode_PlayAkEvent", BarkOut = "Out";
 
     // New lines count up from here, far above the game's own numbers, so lines a game update adds can't take their keys.
     const int First = 90000, Gap = 10;
@@ -65,17 +66,20 @@ public static partial class LineTemplate
             ? $"{speaker}: {line.Text}"
             : line.Text;
 
-        // The copy keeps the speaker's table and settings but lets go of their recording, which says another line, or
-        // swaps it for the borrowed one.
+        // The copy keeps the speaker's table and settings but never speaks itself: a voiced line ends with its voice, so
+        // a bark would wipe a long line off the screen after a second. Unvoiced, the game holds it for a reading time
+        // worked out from its length, while the bark plays beside it and its lip sync still moves the mouth.
         var fields = new Dictionary<string, string> { ["TextID"] = key };
         var voice = line.Voice is { } borrowed ? Recording(game, borrowed) : [];
-        if (line.Voice is not null && entry["Voice"] is null or { Type: JTokenType.Null })
-            throw new EditException($"Step {line.After}'s line isn't voiced, so a line copied from it has no voice to swap. Put the new line after a voiced one.");
-        if ((bool?)entry["bNoVioce"] != (line.Voice is null))
-            fields["bNoVioce"] = line.Voice is null ? "true" : "false";
-        foreach (var name in new[] { "Voice", "LipSyncData_Ja", "LipSyncData_En" })
-            if (entry[name] is { Type: not JTokenType.Null })
-                fields[name] = voice.GetValueOrDefault(name, "");
+        if ((bool?)entry["bNoVioce"] != true)
+            fields["bNoVioce"] = "true";
+        if (entry["Voice"] is { Type: not JTokenType.Null })
+            fields["Voice"] = "";
+        foreach (var name in new[] { "LipSyncData_Ja", "LipSyncData_En" })
+            if (voice.TryGetValue(name, out var lips))
+                fields[name] = lips;
+            else if (entry[name] is { Type: not JTokenType.Null })
+                fields[name] = "";
 
         var id = NewId(script, project, graph);
         project.SetAddedText(new AddedText(ns, key, new() { [Text.GameText.English] = english }));
@@ -84,19 +88,34 @@ public static partial class LineTemplate
         // project moved to another NPC says the new line too.
         var said = new Dictionary<string, string>(project.FindNode(graph, talk.Id)?.Fields ?? []) { ["TextID"] = key };
         project.SetAddedNode(new AddedNode(graph, id, Talk, said, new() { [Out] = next }) { From = talk.Id });
+        // The bark goes off on the speaker just before the line, as the game's own scenes play a voice on a character,
+        // and doesn't wait for itself to finish.
+        var head = id;
+        if (voice.TryGetValue("Voice", out var recording))
+        {
+            head = NewId(script, project, graph);
+            var bark = new Dictionary<string, string> { ["AkEvent"] = recording };
+            if (talk.Fields["Target"] is JObject target)
+            {
+                bark["bSpecifyTarget"] = "true";
+                bark["Target.Target"] = (string)target["Target"]!;
+                bark["Target.ID"] = said.GetValueOrDefault("Target.ID") ?? (string)target["ID"]!;
+            }
+            project.SetAddedNode(new AddedNode(graph, head, Bark, bark, new() { [BarkOut] = id }));
+        }
         if (added is not null)
-            project.SetAddedNode(added with { Links = new(added.Links) { [Out] = id } });
+            project.SetAddedNode(added with { Links = new(added.Links) { [Out] = head } });
         else
         {
             var change = project.FindNode(graph, talk.Id) ?? new NodeChange(graph, talk.Id, null, [], []);
-            project.SetNode(change with { Links = new(change.Links ?? []) { [Out] = id } });
+            project.SetNode(change with { Links = new(change.Links ?? []) { [Out] = head } });
         }
         return key;
     }
 
     /// <summary>
-    /// Takes a line the project added back out of the game's script: its text, its talk data entry and its step, with
-    /// the step before it leading on to the step after it again. A relink left that the game already has goes too.
+    /// Takes a line the project added back out of the game's script: its text, its talk data entry, its step and its
+    /// bark, with the step before them leading on to the step after again. A relink left that the game already has goes too.
     /// </summary>
     public static void Remove(Script script, ModProject project, string id)
     {
@@ -106,6 +125,11 @@ public static partial class LineTemplate
             : throw new EditException($"Step {id} isn't a line the project added.");
         var key = line.Fields["TextID"];
         var next = line.Links.GetValueOrDefault(Out, "");
+        if (project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && n.Kind == Bark && n.Links.GetValueOrDefault(BarkOut) == id) is { } bark)
+        {
+            project.RemoveAddedNode(graph, bark.Node);
+            id = bark.Node;
+        }
 
         if (project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && n.Links.GetValueOrDefault(Out) == id) is { } before)
             project.SetAddedNode(before with { Links = new(before.Links) { [Out] = next } });
@@ -121,7 +145,7 @@ public static partial class LineTemplate
                 project.SetNode(change with { Links = links });
         }
 
-        project.RemoveAddedNode(graph, id);
+        project.RemoveAddedNode(graph, line.Node);
         if (project.AddedText.FirstOrDefault(t => t.Key == key) is { } text)
             project.RemoveAddedText(text.Namespace, text.Key);
         if (project.AddedListEntries.FirstOrDefault(e => e.Row.Length == 0 && e.List == TalkInfo && e.Fields.GetValueOrDefault("TextID") == key) is { } entry)

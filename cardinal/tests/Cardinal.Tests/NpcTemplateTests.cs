@@ -96,7 +96,8 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
             Assert.Equal(id, (string?)s.Fields["ID"]);
             Assert.Equal("1000", (string?)s.Fields["NewProgress"]);
         });
-        Assert.Equal(original.Steps.Count + 1, own.Steps.Count);
+        // The line and the bark that goes off just before it.
+        Assert.Equal(original.Steps.Count + 2, own.Steps.Count);
         Assert.Contains(own.Steps, s => (string?)s.Fields["TextID"] == key);
         Assert.DoesNotContain(original.Steps, s => (string?)s.Fields["TextID"] == key);
     }
