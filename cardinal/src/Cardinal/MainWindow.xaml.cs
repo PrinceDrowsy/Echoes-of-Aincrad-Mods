@@ -1892,6 +1892,34 @@ public partial class MainWindow : Window
         Status.Text = $"Reverted {selected.Count} changes.";
     }
 
+    async void EditLook(object sender, RoutedEventArgs e)
+    {
+        if (game is null)
+            return;
+        var id = EditList.SelectedItems.Cast<ChangeRow>().Select(r => r.Edit).OfType<AssetCopy>()
+            .Select(c => System.Text.RegularExpressions.Regex.Match(c.Name, @"^NPC(?:Data|Parts)_(\d+)$")).FirstOrDefault(m => m.Success)?.Groups[1].Value;
+        if (id is null)
+        {
+            Status.Text = "Select one of your NPC's assets first, such as NPCData_90000. new npc on the command line adds an NPC.";
+            return;
+        }
+        var (current, editing, npc) = (game, project, int.Parse(id));
+        if (await Run("Reading the NPC's look...", () =>
+            {
+                var fields = NpcLook.Fields(settings);
+                return new { Fields = fields, Look = NpcLook.Read(current, settings, editing, npc), Choices = fields.ToDictionary(f => f, f => NpcLook.Choices(current, settings, f)) };
+            }) is not { } read)
+            return;
+        var dialog = new NpcLookWindow(npc, read.Fields, read.Look, f => read.Choices[f]) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.Changes.Count == 0)
+            return;
+        var changes = dialog.Changes;
+        if (await Run("Changing the look...", () => { NpcLook.Set(current, settings, editing, npc, changes); return true; }) != true)
+            return;
+        MarkDirty();
+        Status.Text = $"Changed {changes.Count} {(changes.Count == 1 ? "thing" : "things")} about NPC {npc}'s look. Build and install to see it in game.";
+    }
+
     async void BuildToFolder(object sender, RoutedEventArgs e)
     {
         if (game is null || ChooseFolder("Build the mod into") is not { } folder)
