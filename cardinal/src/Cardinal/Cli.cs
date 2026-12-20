@@ -117,10 +117,12 @@ static class Cli
                 KEY, such as a short bark, on the speaker as the line appears, with its lip sync; the text stays
                 up for the game's reading time either way. --camera cuts to the speaker first, copying one of
                 the scene's own shots of them.
-          new npc PROJECT --from NPC --at "X Y Z" --script SCRIPT [--turn DEGREES] [--id ID]
+          new npc PROJECT --from NPC --at "X Y Z" [--script SCRIPT] [--turn DEGREES] [--id ID]
                 Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z, facing
                 DEGREES (or the way NPC faces), with its own ID from 90000 (the next free one if left out).
-                Talking to it plays SCRIPT, through a side story with its ID that Cardinal's Errand starts.
+                Talking to it plays its own conversation, through a side story with its ID that Cardinal's Errand
+                starts: a short starter with two lines of its own, or a copy of SCRIPT with the NPC as its speaker.
+                Either way its lines read its own talk data, where new line puts more.
           new asset PROJECT FROM PACKAGE
                 Adds a copy of the game asset FROM as the new asset PACKAGE, both /Game paths, such as
                 /Game/ROD/DataAssets/Town/Town_004 and /Game/ROD/DataAssets/Town/Town_011.
@@ -768,7 +770,7 @@ static class Cli
         double? turn = options.Value("turn") is { } degrees
             ? double.TryParse(degrees, NumberStyles.Float, CultureInfo.InvariantCulture, out var yaw) ? yaw : throw new ArgumentException("--turn needs a number of degrees.")
             : null;
-        var npc = new NewNpc(options.Required("from"), id, options.Required("at"), turn, options.Required("script"));
+        var npc = new NewNpc(options.Required("from"), id, options.Required("at"), turn, options.Value("script"));
         var notes = NpcTemplate.Add(game, settings, project, TableCatalog.Discover(game), npc);
         project.Save(projectPath);
         Console.WriteLine($"Added NPC {id} to {projectPath}.");
