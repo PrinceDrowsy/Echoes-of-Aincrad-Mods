@@ -1,14 +1,39 @@
 <Window x:Class="Cardinal.NewLineWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="New line" Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
+        Title="New line" Width="620" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
     <StackPanel Margin="16">
         <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,0,0,12" />
 
         <TextBlock FontWeight="Bold" Text="Line (English)" />
         <TextBlock TextWrapping="Wrap" Foreground="Gray"
-                   Text="Said by the same speaker, whose name is put in front unless the line starts with one of its own, like &quot;Kirito: &quot;. Lines are unvoiced. Translate it on the Text tab like any other line." />
+                   Text="Said by the same speaker, whose name is put in front unless the line starts with one of its own, like &quot;Kirito: &quot;. It stays on screen long enough to read. Translate it on the Text tab like any other line." />
         <TextBox x:Name="LineBox" Margin="0,4,0,12" Height="60" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
+
+        <TextBlock FontWeight="Bold" Text="Voice" />
+        <TextBlock x:Name="VoiceHelp" TextWrapping="Wrap" Foreground="Gray" />
+        <RadioButton x:Name="Barked" GroupName="Voice" Margin="0,6,0,4" Content="_Voiced by this bark, one of the speaker's own short lines, played as the line appears" />
+        <ListView x:Name="BarkList" Height="180" Margin="20,0,0,6" SelectionMode="Single" SelectionChanged="BarkPicked">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Width="70">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Content="▶ Play" Padding="6,0" Click="PlayClicked" Tag="{Binding Key}" />
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Header="Mood" Width="80" DisplayMemberBinding="{Binding Mood}" />
+                    <GridViewColumn Header="Words" Width="380" DisplayMemberBinding="{Binding Text}" />
+                </GridView>
+            </ListView.View>
+        </ListView>
+        <RadioButton x:Name="Silent" GroupName="Voice" Margin="0,0,0,12" Content="_Silent, on purpose" />
+
+        <TextBlock FontWeight="Bold" Text="Where" />
+        <RadioButton x:Name="AfterIt" GroupName="Where" Margin="0,4,0,0" IsChecked="True" Content="_After the selected line" />
+        <RadioButton x:Name="BeforeIt" GroupName="Where" Margin="0,2,0,0" Content="_Before the selected line, keeping the scene's own camera and reactions between lines together" />
+        <CheckBox x:Name="CameraBox" Margin="0,6,0,12" Content="_Cut to the speaker first, with one of the scene's own shots of them" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Add to the mod" IsDefault="True" Padding="12,4" Margin="0,0,8,0" Click="AddClicked" />

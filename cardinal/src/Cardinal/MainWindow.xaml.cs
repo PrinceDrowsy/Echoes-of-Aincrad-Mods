@@ -59,6 +59,8 @@ public partial class MainWindow : Window
     List<TextRow> textRows = [];
 
     Script? script;
+    // Gathered the first time a line asks for one, and again for another game.
+    IReadOnlyList<Audio.Bark>? barks;
     StepText? stepText;
     ScriptIndex? scriptIndex;
     bool indexing;
@@ -195,6 +197,7 @@ public partial class MainWindow : Window
 
         game?.Dispose();
         game = opened.Game;
+        barks = null;
         markerCache.Clear();
         assets.Clear();
         mappings = null;
@@ -570,16 +573,42 @@ public partial class MainWindow : Window
             Status.Text = "Pick a line of dialogue to add one after.";
             return;
         }
-        var dialog = new NewLineWindow(row.Text.Trim()) { Owner = this };
+        var current = game;
+        barks ??= await Run("Gathering every character's barks...", () => Audio.BarkCatalogue.Build(current, settings));
+        if (barks is null)
+            return;
+        var step = script.Steps.FirstOrDefault(s => s.Id == row.Id);
+        var who = project.FindNode(script.Source.Package, row.Id)?.Fields.GetValueOrDefault("Target.ID") ?? (string?)step?.Fields["Target"]?["ID"] ?? "";
+        var voice = Audio.BarkCatalogue.VoiceOf(project, who);
+        var theirs = barks.Where(b => b.Voice == voice).ToList();
+        var speaker = theirs.FirstOrDefault()?.Speaker ?? (who.Length > 0 ? "NPC " + who : "the speaker");
+        var dialog = new NewLineWindow(row.Text.Trim(), speaker, theirs, PlayBark) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
-        var (current, adding, line) = (game, project, new NewLine(script.Source.Package, row.Id, dialog.Line));
+        var (adding, line) = (project, new NewLine(script.Source.Package, row.Id, dialog.Line, dialog.Voice, dialog.Before, dialog.Camera, dialog.IsSilent));
         if (await Run("Adding the line...", () => LineTemplate.Add(current, adding, line)) is not { } key)
             return;
         MarkDirty();
         ShowSteps();
         ShowText();
         Status.Text = $"Added {key}, highlighted in the scene. Translate it on the Text tab like any other line.";
+    }
+
+    // A bark heard as the game plays it: its English recording, decoded beside the temp files and played by Windows.
+    async void PlayBark(string key)
+    {
+        if (game is not { } current)
+            return;
+        var wav = Path.Combine(Path.GetTempPath(), $"cardinal-bark-{key}.wav");
+        if (!File.Exists(wav) && await Run($"Fetching {key}...", () =>
+            {
+                var recordings = new Audio.VoiceLines(current, settings).Recordings(key);
+                Audio.VoiceLines.Decode(recordings.FirstOrDefault(r => r.Language.StartsWith("English")) ?? recordings[0], wav);
+                return true;
+            }) != true)
+            return;
+        new System.Media.SoundPlayer(wav).Play();
+        Status.Text = $"Playing {key}.";
     }
 
     void RemoveLine(object sender, RoutedEventArgs e)
