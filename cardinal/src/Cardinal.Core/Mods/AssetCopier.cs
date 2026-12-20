@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using CUE4Parse.UE4.Assets;
 using UAssetAPI;
 using UAssetAPI.UnrealTypes;
 using UAssetAPI.Unversioned;
@@ -10,6 +11,21 @@ public static partial class AssetCopier
 {
     /// <summary>The asset's file inside the game, such as EchoesofAincrad/Content/ROD/DataAssets/Town/Town_011.uasset.</summary>
     public static string File(string package) => Game.ContentRoot + package["/Game/".Length..] + ".uasset";
+
+    /// <summary>
+    /// The class of the object the game's package holds, as its package and name (/Script/AkAudio, AkAudioEvent), or
+    /// null when the game has no such package.
+    /// </summary>
+    public static (string Package, string Name)? ClassOf(Game game, string package)
+    {
+        var file = game.Spelling(File(package));
+        if (!game.Provider.Files.ContainsKey(file) || game.Package(file) is not IoPackage loaded)
+            return null;
+        var name = package[(package.LastIndexOf('/') + 1)..];
+        var main = Array.FindIndex(loaded.ExportMap, e => loaded.NameMap[(int)e.ObjectName.NameIndex].Name == name);
+        var type = loaded.ResolveObjectIndex(loaded.ExportMap[Math.Max(main, 0)].ClassIndex);
+        return type?.Outer is { } outer ? (outer.Name.Text, type.Name.Text) : null;
+    }
 
     /// <summary>Why the copy can't be made, or null when it can.</summary>
     public static string? Check(Game game, Settings settings, AssetRegistry registry, AssetCopy copy)
@@ -27,7 +43,7 @@ public static partial class AssetCopier
         if (copy.Fields.Count == 0)
             return null;
         var source = EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), File(copy.From));
-        source.Exists = package => game.Provider.Files.ContainsKey(game.Spelling(File(package)));
+        source.ClassOf = package => ClassOf(game, package);
         return source.Check(copy);
     }
 

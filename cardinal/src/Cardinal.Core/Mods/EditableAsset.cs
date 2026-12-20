@@ -22,8 +22,11 @@ public sealed class EditableAsset
 
     public string File { get; }
 
-    /// <summary>Whether a package exists for an object field to point at. The builder knows the game and the project's copies; unset, anything goes.</summary>
-    public Func<string, bool>? Exists { get; set; }
+    /// <summary>
+    /// The class of the object a package holds, or null when there's no such package, for object fields to point at.
+    /// The builder knows the game and the project's copies; unset, anything goes.
+    /// </summary>
+    public Func<string, (string Package, string Name)?>? ClassOf { get; set; }
 
     internal EditableAsset(string file, UAsset asset, string? problem)
     {
@@ -461,7 +464,7 @@ public sealed class EditableAsset
         var fields = StepFields(added.Kind);
         var data = source?.Data.Where(p => p.Name.ToString() is not ("NodeGuid" or "Connections"))
             .Select(p => (PropertyData)p.Clone()).ToList() ?? [];
-        SetFields(data, added.Kind, fields, added.Fields, true);
+        SetFields(data, added.Kind, fields, added.Fields, true, grow: true);
         var links = Targets(added.Links);
         if (!commit)
             return;
@@ -484,7 +487,7 @@ public sealed class EditableAsset
             PackageGuid = sibling.PackageGuid,
             Data = data,
             SerializationBeforeSerializationDependencies = [.. source?.SerializationBeforeSerializationDependencies ?? []],
-            CreateBeforeSerializationDependencies = [.. source?.CreateBeforeSerializationDependencies ?? []],
+            CreateBeforeSerializationDependencies = [.. (source?.CreateBeforeSerializationDependencies ?? []).UnionBy(Objects(data), d => d.Index)],
             SerializationBeforeCreateDependencies = [classIndex, templateIndex],
             CreateBeforeCreateDependencies = [FPackageIndex.FromExport(graphIndex)],
         };
@@ -539,14 +542,16 @@ public sealed class EditableAsset
     }
 
     // Fields already on the step only change on commit; new ones are fresh objects, so setting them early can't hurt anyone.
-    void SetFields(List<PropertyData> data, string kind, Dictionary<string, UsmapProperty> fields, Dictionary<string, string> values, bool commit)
+    // A brand-new step grows the groups a path walks through, so it can be given Target.ID; the game's own steps don't,
+    // since a check mustn't leave them changed.
+    void SetFields(List<PropertyData> data, string kind, Dictionary<string, UsmapProperty> fields, Dictionary<string, string> values, bool commit, bool grow = false)
     {
         foreach (var (name, text) in values)
         {
-            // A path reaches into a stored field, as in Target.ID or Members[0].ID; only whole fields can be added.
+            // A path reaches into a stored field, as in Target.ID or Members[0].ID.
             if (name.IndexOfAny(['.', '[']) >= 0)
             {
-                SetValue(Find(data, name), text, commit);
+                SetValue(grow && !name.Contains('[') ? Grow(data, name, fields) : Find(data, name), text, commit);
                 continue;
             }
             var property = data.FirstOrDefault(p => p.Name.ToString() == name);
@@ -672,10 +677,42 @@ public sealed class EditableAsset
             { Type: EPropertyType.FloatProperty } => new FloatPropertyData(name),
             { Type: EPropertyType.NameProperty } => new NamePropertyData(name),
             { Type: EPropertyType.StrProperty } => new StrPropertyData(name),
-            UsmapEnumData e => new EnumPropertyData(name) { EnumType = Name(e.Name) },
+            UsmapEnumData e => new EnumPropertyData(name) { EnumType = Name(e.Name), InnerType = Name(e.InnerType.Type.ToString()) },
+            { Type: EPropertyType.ObjectProperty } => new ObjectPropertyData(name),
+            UsmapStructData s => new StructPropertyData(name, Name(s.StructType)) { Value = [] },
             _ => throw new EditException($"{field.Name} is a {field.PropertyData.Type} field, which Cardinal can't set on a step yet."),
         };
     }
+
+    // Down a path of plain groups, making each part the step doesn't store yet from the mappings, as in Target.ID.
+    PropertyData Grow(List<PropertyData> data, string path, Dictionary<string, UsmapProperty> fields)
+    {
+        var parts = path.Split('.');
+        for (var i = 0; ; i++)
+        {
+            var property = data.FirstOrDefault(p => p.Name.ToString() == parts[i]);
+            if (property is null)
+            {
+                property = NewProperty(fields.GetValueOrDefault(parts[i]) ?? throw new EditException($"{path} can't be set: there's no {parts[i]} here."));
+                data.Add(property);
+            }
+            if (i == parts.Length - 1)
+                return property;
+            if (property is not StructPropertyData nested)
+                throw new EditException($"{path} can't be set: {parts[i]} isn't a plain group of fields.");
+            data = nested.Value;
+            fields = Lineage(Schema(nested.StructType.ToString())).SelectMany(s => s.Properties.Values).ToDictionary(p => p.Name);
+        }
+    }
+
+    // Every object a step's fields point at, which it needs loaded before it's read.
+    static IEnumerable<FPackageIndex> Objects(IEnumerable<PropertyData> data) => data.SelectMany(p => p switch
+    {
+        ObjectPropertyData { Value: { } index } when index.IsImport() => [index],
+        StructPropertyData s => Objects(s.Value),
+        ArrayPropertyData a => Objects(a.Value),
+        _ => [],
+    });
 
     FPackageIndex FindOrAddImport(string classPackage, string className, FPackageIndex outer, string objectName)
     {
@@ -805,11 +842,13 @@ public sealed class EditableAsset
                     break;
                 }
                 var target = AssetPath(text, property);
-                var kind = reference.Value.IsImport()
-                    ? reference.Value.ToImport(asset)
-                    : throw Expected("an empty value, since it holds nothing now and so has no kind of object to switch to", property);
-                if (Exists?.Invoke(target.Package) == false)
+                var found = ClassOf?.Invoke(target.Package);
+                if (ClassOf is not null && found is null)
                     throw new EditException($"{property.Name} points at {target.Package}, which the game doesn't have.");
+                // A field that holds something keeps its kind; an empty one takes the kind of whatever it's pointed at.
+                var kind = reference.Value.IsImport() && reference.Value.ToImport(asset) is { } current
+                    ? (current.ClassPackage.ToString(), current.ClassName.ToString())
+                    : found ?? throw Expected("an asset Cardinal can look up, since it holds nothing now and so has no kind of object to switch to", property);
                 if (commit) reference.Value = Point(reference.Value, kind, target);
                 break;
             // Cutting from the end only: a story step or an NPC's place is found by its index, so the ones kept stay put.
@@ -873,10 +912,10 @@ public sealed class EditableAsset
 
     // The new object gets the old one's class, and every export that waited on the old one loading waits on it too,
     // or the game reads the field before its object exists.
-    FPackageIndex Point(FPackageIndex old, Import held, (string Package, string Name) target)
+    FPackageIndex Point(FPackageIndex old, (string Package, string Name) kind, (string Package, string Name) target)
     {
         var package = FindOrAddImport("/Script/CoreUObject", "Package", FPackageIndex.FromRawIndex(0), target.Package);
-        var index = FindOrAddImport(held.ClassPackage.ToString(), held.ClassName.ToString(), package, target.Name);
+        var index = FindOrAddImport(kind.Package, kind.Name, package, target.Name);
         foreach (var export in asset.Exports)
             if (export.CreateBeforeSerializationDependencies.Any(d => d.Index == old.Index) && export.CreateBeforeSerializationDependencies.All(d => d.Index != index.Index))
                 export.CreateBeforeSerializationDependencies.Add(index);

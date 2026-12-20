@@ -162,13 +162,14 @@ public static class ModBuilder
         var mappings = new Usmap(settings.MappingsFile!);
         // Paths load case-insensitively, so two spellings of one file have to share one copy, or they'd quietly overwrite each other.
         var assets = new Dictionary<string, EditableAsset>(StringComparer.OrdinalIgnoreCase);
-        bool Exists(string package) => game.Provider.Files.ContainsKey(game.Spelling(AssetCopier.File(package)))
-                                       || copies.Any(c => c.Package.Equals(package, StringComparison.OrdinalIgnoreCase));
+        // A copy holds what its source holds.
+        (string, string)? ClassOf(string package) => AssetCopier.ClassOf(game, package)
+            ?? (copies.FirstOrDefault(c => c.Package.Equals(package, StringComparison.OrdinalIgnoreCase)) is { } copy ? AssetCopier.ClassOf(game, copy.From) : null);
         // Copies go in first, so the rest of the project can change their steps and lists as if the game had them.
         foreach (var copy in copies)
         {
             var asset = EditableAsset.Copy(settings, mappings, copy);
-            asset.Exists = Exists;
+            asset.ClassOf = ClassOf;
             assets[asset.File] = asset;
             plan.Assets.Add(asset);
             if (copy.Fields.Count > 0)
@@ -179,7 +180,7 @@ public static class ModBuilder
             if (!assets.TryGetValue(file, out var asset))
             {
                 assets[file] = asset = EditableAsset.Load(settings, mappings, file);
-                asset.Exists = Exists;
+                asset.ClassOf = ClassOf;
                 plan.Assets.Add(asset);
             }
             return asset;
