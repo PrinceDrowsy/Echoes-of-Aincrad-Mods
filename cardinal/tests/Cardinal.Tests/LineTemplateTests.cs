@@ -22,7 +22,7 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
         // borrows his "Hey!" from his partner chatter.
         var project = new ModProject { Name = "Lines" };
         var first = LineTemplate.Add(game, project, new NewLine(Scene, "2", "Mind the shield, too.", Bark));
-        var second = LineTemplate.Add(game, project, new NewLine(Scene, project.AddedNodes[0].Node, "Kirito: Got it."));
+        var second = LineTemplate.Add(game, project, new NewLine(Scene, project.AddedNodes[0].Node, "Kirito: Got it.", Silent: true));
         Assert.Equal("Main_pev_01_01_17_90000", first);
         Assert.Equal("Main_pev_01_01_17_90010", second);
         Assert.Equal("{Rep_PartnerName_IOM}: Mind the shield, too.", project.FindAddedText("ST_MAIN_PEV_01_01_17", first)!.English);
@@ -72,7 +72,7 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
         var project = new ModProject();
         LineTemplate.Add(game, project, new NewLine(Scene, "2", "One.", Bark));
         var one = project.AddedNodes[0].Node;
-        LineTemplate.Add(game, project, new NewLine(Scene, one, "Two."));
+        LineTemplate.Add(game, project, new NewLine(Scene, one, "Two.", Silent: true));
         var two = project.AddedNodes.Single(n => n.Node != one && n.Kind == "FlowNode_Talk_C").Node;
 
         LineTemplate.Remove(script, project, one);
@@ -98,8 +98,31 @@ public sealed class LineTemplateTests(GameFixture fixture) : IDisposable
     public void LinesOnlyGoAfterLines(string scene, string after, string problem)
     {
         var game = fixture.Require();
-        var e = Assert.Throws<EditException>(() => LineTemplate.Add(game, new ModProject(), new NewLine(scene, after, "Hi.")));
+        var e = Assert.Throws<EditException>(() => LineTemplate.Add(game, new ModProject(), new NewLine(scene, after, "Hi.", Silent: true)));
         Assert.Contains(problem, e.Message);
+    }
+
+    [Fact]
+    public void ALineIsVoicedOrSilentOnPurpose()
+    {
+        var game = fixture.Require();
+        Assert.Contains("barks", Assert.Throws<EditException>(() => LineTemplate.Add(game, new ModProject(), new NewLine(Scene, "2", "Hi."))).Message);
+        Assert.Contains("not both", Assert.Throws<EditException>(() => LineTemplate.Add(game, new ModProject(), new NewLine(Scene, "2", "Hi.", Bark, Silent: true))).Message);
+    }
+
+    [Fact]
+    public void TheCatalogueHasEachVoicesOwnBarks()
+    {
+        var game = fixture.Require();
+        // The Horunka giver's "Thank you kindly..." is three words in his own voice, filed under his number with the
+        // label his lines wear. A lookalike of his talks in that voice too.
+        var barks = Audio.BarkCatalogue.Build(game, fixture.Settings);
+        var thanks = Assert.Single(barks, b => b.Key.Equals("Sub_gev_S50_01_01_00400", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(("2004", "Merchant", "Thank you kindly..."), (thanks.Voice, thanks.Speaker, thanks.Text));
+        Assert.All(barks, b => Assert.InRange(b.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, 1, 4));
+        var project = new ModProject();
+        project.SetAsset(new AssetCopy("/Game/ROD/DataAssets/Character/NPC/Data/002_Hornca/NPCData_2004", "/Game/ROD/DataAssets/Character/NPC/Data/002_Hornca/NPCData_90000"));
+        Assert.Equal("2004", Audio.BarkCatalogue.VoiceOf(project, "90000"));
     }
 
     [Fact]

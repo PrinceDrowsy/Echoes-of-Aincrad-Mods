@@ -8,11 +8,11 @@ namespace Cardinal.Mods;
 /// <summary>
 /// A new line of dialogue in Script, spoken by the speaker of the line At (a step number or id, or a line the project
 /// added before), right after it, or right in front of it with Before, which keeps a scene's staged beats whole.
-/// Voice is the text key of a voiced line whose recording and lip sync it borrows, such as a short bark; without one it
-/// shows silently. Either way the line stays up for the game's reading time, so a short bark can carry a long line.
-/// Camera cuts to the speaker first, with one of the scene's own shots of them.
+/// Voice is the text key of a voiced line whose recording and lip sync it borrows, such as a short bark; a line without
+/// one is Silent, and only ever on purpose. Either way it stays up for the game's reading time, so a short bark can
+/// carry a long line. Camera cuts to the speaker first, with one of the scene's own shots of them.
 /// </summary>
-public sealed record NewLine(string Script, string At, string Text, string? Voice = null, bool Before = false, bool Camera = false);
+public sealed record NewLine(string Script, string At, string Text, string? Voice = null, bool Before = false, bool Camera = false, bool Silent = false);
 
 /// <summary>
 /// The "new line" template. A line on screen is three things: its text in the scene's own string table, an entry in the
@@ -32,6 +32,8 @@ public static partial class LineTemplate
     {
         if (string.IsNullOrWhiteSpace(line.Text))
             throw new EditException("A new line needs its text.");
+        if (line.Voice is not null && line.Silent)
+            throw new EditException("A line is either silent or voiced by a bark, not both.");
         var (source, graph) = Resolve(game, project, line.Script);
         var script = Script.Load(game, source);
 
@@ -100,6 +102,9 @@ public static partial class LineTemplate
         project.SetAddedNode(new AddedNode(graph, id, Talk, said, new() { [Out] = next }) { From = talk.Id });
         // The bark goes off on the speaker just before the line, as the game's own scenes play a voice on a character,
         // and doesn't wait for itself to finish.
+        // A bark makes a written line sound like the game's own, so going without one is a choice, never a slip.
+        if (line.Voice is null && !line.Silent)
+            throw new EditException($"Pick a bark for the line with --voice KEY (barks {Audio.BarkCatalogue.VoiceOf(project, said.GetValueOrDefault("Target.ID") ?? (string?)talk.Fields["Target"]?["ID"] ?? "")} lists the speaker's), or make it silent on purpose with --silent.");
         var speaker = talk.Fields["Target"] is JObject target
             ? ((string)target["Target"]!, said.GetValueOrDefault("Target.ID") ?? (string)target["ID"]!)
             : ((string, string)?)null;

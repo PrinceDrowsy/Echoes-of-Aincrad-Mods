@@ -44,6 +44,10 @@ static class Cli
                 Functions whose parameters match a delegate's or dispatcher's, type for type, so they are very
                 likely what runs when it fires, its own Blueprint or module first. DELEGATE is a name, or the path
                 find hooks prints when the name means several. A hint, not proof: nothing says who listens to what.
+          barks [WORDS...]
+                The game's barks: each character's short voiced lines, four words at most, to voice a new line with
+                (new line --voice KEY). One per line: voice (the NPC number whose actor recorded it), speaker, mood,
+                key, words. Only barks where every word appears in those, as in barks 2004 or barks Iori agreeing.
           voice get KEY --out DIR
                 The recordings behind a voiced line of text, such as Main_gev_07_01_02_00805, decoded to WAV in DIR
                 as KEY_en.wav, KEY_ja.wav and so on: language, Wwise media ID, file. Needs vgmstream beside Cardinal.exe.
@@ -108,15 +112,15 @@ static class Cli
                 copy of part ID, with its own ID (the next free one if left out), rows for its tile and its mesh
                 in the kind's mesh list. The mesh is a copy of the starting part's, or, with --own-mesh, one the
                 mod ships itself under the part's name.
-          new line PROJECT --script SCRIPT (--after STEP | --before STEP) --text TEXT [--voice KEY] [--camera]
+          new line PROJECT --script SCRIPT (--after STEP | --before STEP) --text TEXT (--voice KEY | --silent) [--camera]
                 Adds a line of dialogue to SCRIPT (its name, or folder and name as find steps prints them), said
                 by the speaker of the line at STEP (a step number or id), right after it or right before it.
                 Before keeps the scene's own camera and reactions between two lines in one piece. STEP can also
                 be a line added before, to write several in a row. The text takes the speaker's label, as in
                 "Iori: ", unless it starts with one of its own. --voice plays the recording of the voiced line
-                KEY, such as a short bark, on the speaker as the line appears, with its lip sync; the text stays
-                up for the game's reading time either way. --camera cuts to the speaker first, copying one of
-                the scene's own shots of them.
+                KEY, a bark from barks, on the speaker as the line appears, with its lip sync; a line without one
+                needs --silent, so none goes silent by accident. The text stays up for the game's reading time
+                either way. --camera cuts to the speaker first, copying one of the scene's own shots of them.
           new npc PROJECT --from NPC --at "X Y Z" [--script SCRIPT] [--turn DEGREES] [--id ID]
                 Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z, facing
                 DEGREES (or the way NPC faces), with its own ID from 90000 (the next free one if left out).
@@ -212,6 +216,7 @@ static class Cli
                     : Guarded(() => ImportMod(options.Apply(Settings.Load()), w[2], w[3], options.Value("base"))),
                 5 when Word(0) == "import" && Word(1) == "table" => WithUnmoddedGame(options, (game, settings) => ImportTable(game, settings, w[2], w[3], w[4])),
                 >= 4 when Word(0) == "voice" && Word(1) == "splice" => WithGame(options, (game, settings) => SpliceVoice(game, settings, w[2], w.Skip(3).ToList())),
+                >= 1 when Word(0) == "barks" => WithGame(options, (game, settings) => ListBarks(game, settings, w.Skip(1).ToList())),
                 3 when Word(0) == "voice" && Word(1) == "get" => WithGame(options, (game, settings) => GetVoice(game, settings, w[2], options.Required("out"))),
                 2 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, null, w[1])),
                 3 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, w[1], w[2])),
@@ -387,6 +392,17 @@ static class Cli
         return handlers.Count == 0
             ? Print($"No function takes the same parameters as {name}.")
             : Lines(handlers.Select(h => $"{h.KindName}\t{h.Path}\t{h.Signature}"));
+    }
+
+    static int ListBarks(Game game, Settings settings, List<string> words)
+    {
+        var barks = Audio.BarkCatalogue.Build(game, settings)
+            .Where(b => words.All(word => new[] { b.Voice, b.Speaker, b.Mood, b.Key, b.Text }.Any(f => f.Contains(word, StringComparison.OrdinalIgnoreCase))))
+            .ToList();
+        foreach (var bark in barks)
+            Console.WriteLine($"{bark.Voice}\t{bark.Speaker}\t{bark.Mood}\t{bark.Key}\t{bark.Text}");
+        Console.WriteLine($"{barks.Count} barks.");
+        return barks.Count > 0 ? Ok : Found;
     }
 
     static int GetVoice(Game game, Settings settings, string key, string folder)
@@ -755,7 +771,7 @@ static class Cli
             (null, { } step) => (step, true),
             _ => throw new ArgumentException("new line needs one of --after STEP or --before STEP."),
         };
-        var line = new NewLine(options.Required("script"), at, options.Required("text"), options.Value("voice"), before, options.Has("camera"));
+        var line = new NewLine(options.Required("script"), at, options.Required("text"), options.Value("voice"), before, options.Has("camera"), options.Has("silent"));
         var key = LineTemplate.Add(game, project, line);
         project.Save(projectPath);
         return Print($"Added line {key} to {projectPath}. It shows its English in every language until it gets its own.");
