@@ -175,6 +175,56 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ANewNpcTakesALookOfItsOwn()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string Hat = "/Game/ROD/CHR/Humans/HeadDress/HD011005/SK_CHR_HD011005";
+        var project = new ModProject { Name = "Look" };
+        var id = NpcTemplate.NextId(game, project);
+        NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", id, "-71450 150900 24100", null));
+        var look = NpcLook.Read(game, fixture.Settings, project, id);
+        Assert.Equal("/Game/ROD/CHR/Humans/Heads/JAW/SK_CHR_HJ032", look["HeadMesh"]);
+        Assert.Equal(("Male", "1.05", "704A30", ""), (look["Kind"], look["MeshScale"], look["CustomColorSkin"], look["HeadDressMesh"]));
+        // Folders come spelled more than one way (Heads/JAW and Heads/Jaw), and paths load whichever way they're written.
+        Assert.Contains(look["HeadMesh"], NpcLook.Choices(game, fixture.Settings, "HeadMesh"), StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(Hat, NpcLook.Choices(game, fixture.Settings, "HeadDressMesh"), StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("5", NpcLook.Choices(game, fixture.Settings, "Pupil"));
+        Assert.Contains("Female", NpcLook.Choices(game, fixture.Settings, "Kind"));
+        Assert.Throws<EditException>(() => NpcLook.Set(game, fixture.Settings, project, id, new Dictionary<string, string> { ["HeadMesh"] = "SK_CHR_HJ999" }));
+        Assert.Throws<EditException>(() => NpcLook.Set(game, fixture.Settings, project, id, new Dictionary<string, string> { ["NameKey"] = "NPC1" }));
+        Assert.Throws<EditException>(() => NpcLook.Set(game, fixture.Settings, project, id, new Dictionary<string, string> { ["CustomColorLip"] = "pink" }));
+        Assert.Throws<EditException>(() => NpcLook.Set(game, fixture.Settings, project, 2004, new Dictionary<string, string> { ["Pupil"] = "3" }));
+
+        // A hat 2004 never wore and a top colour the game left at its default: both grow on the copies.
+        NpcLook.Set(game, fixture.Settings, project, id, new Dictionary<string, string>
+        {
+            ["Kind"] = "Female", ["MeshScale"] = "0.95", ["HeadMesh"] = "SK_CHR_HJ019", ["HeadDressMesh"] = Hat, ["HeadGearMesh"] = "",
+            ["Pupil"] = "3", ["CustomColorHairR"] = "FF0000", ["UpperCustomColorR"] = "00FF0080",
+        });
+        look = NpcLook.Read(game, fixture.Settings, project, id);
+        Assert.Equal(("Female", ""), (look["Kind"], look["HeadGearMesh"]));
+        Assert.Equal("/Game/ROD/CHR/Humans/Heads/JAW/SK_CHR_HJ019", look["HeadMesh"], ignoreCase: true);
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        JObject Fields(string package) => JObject.FromObject(modded.Load<UObject>(modded.Spelling(AssetCopier.File(package))).Properties
+            .ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue));
+        var parts = Fields($"/Game/ROD/DataAssets/Character/NPC/Parts/NPCParts_{id}");
+        Assert.StartsWith(look["HeadMesh"] + ".", (string?)parts["HeadMesh"]!["AssetPathName"], StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith(Hat + ".", (string?)parts["HeadDressMesh"]!["AssetPathName"]);
+        Assert.Contains((string?)parts["HeadGearMesh"]?["AssetPathName"], new[] { null, "", "None" });
+        Assert.StartsWith("/Game/ROD/CHR/Humans/NPCs/", (string?)parts["BodyMesh"]!["AssetPathName"]);
+        var data = (JObject)Fields(project.AddedAssets.Single(a => a.Name == $"NPCData_{id}").Package)["AppearanceData"]!;
+        Assert.Equal((id, 3, 0.95f), ((int)data["PartsID"]!, (int)data["Pupil"]!, (float)data["MeshScale"]!));
+        Assert.Equal(("FF0000", false), ((string?)data["CustomColorHairR"]!["Hex"], (bool)data["bDefaultHairColor"]!));
+        Assert.Equal((0f, 1f, 128 / 255f), ((float)data["UpperCustomColorR"]!["R"]!, (float)data["UpperCustomColorR"]!["G"]!, (float)data["UpperCustomColorR"]!["A"]!));
+        Assert.False((bool)data["bDefaultUpperCostumeColor"]!);
+        Assert.StartsWith("/Game/ROD/CHR/Humans/Heads/JAW/SK_CHR_HJ032.", (string?)Fields("/Game/ROD/DataAssets/Character/NPC/Parts/NPCParts_2004")["HeadMesh"]!["AssetPathName"]);
+    }
+
+    [Fact]
     public void CopiesAreNamedTheWayTheGameLooksThemUp()
     {
         fixture.Require();
