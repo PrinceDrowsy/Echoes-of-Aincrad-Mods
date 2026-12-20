@@ -127,6 +127,15 @@ static class Cli
                 Talking to it plays its own conversation, through a side story with its ID that Cardinal's Errand
                 starts: a short starter with two lines of its own, or a copy of SCRIPT with the NPC as its speaker.
                 Either way its lines read its own talk data, where new line puts more.
+          npc look PROJECT ID [FIELD=VALUE...]
+                The look of the project's NPC ID, one field per line, or changes to it: Kind (which picks the
+                animations), the meshes (HeadMesh, HeadGearMesh for hair, HeadDressMesh for a hat or ornament,
+                BodyMesh, GlovesMesh, LowerMesh; a path or just a name like SK_CHR_HJ019, empty for none), face
+                parts by number (Pupil, Eyebrows, Eyeline, Nose), body sliders and MeshScale, and colours in hex
+                (CustomColorHairR=2C231E, with an alpha after it if wanted). The first mesh change gives the NPC
+                parts of its own, so the NPC it copied keeps its look.
+          npc choices FIELD
+                What a look field can be: every mesh for a mesh slot, the part numbers for a face part, or the kinds.
           new asset PROJECT FROM PACKAGE
                 Adds a copy of the game asset FROM as the new asset PACKAGE, both /Game paths, such as
                 /Game/ROD/DataAssets/Town/Town_004 and /Game/ROD/DataAssets/Town/Town_011.
@@ -179,7 +188,7 @@ static class Cli
 
         --paks, --key, --usmap and --oodle also work on any command, for that run only.
         --with-mods reads the game as installed mods change it (Paks\~mods) instead of unmodded.
-        set, rule, text set, text import, import table, new item, new town, new part, new line, new npc, new asset, clean, check, build and merge always work from the unmodded game.
+        set, rule, text set, text import, import table, new item, new town, new part, new line, new npc, npc look, new asset, clean, check, build and merge always work from the unmodded game.
 
         Exit codes: 0 ok, 1 bad arguments or a change that can't be made, 2 setup missing or wrong,
         3 a game file couldn't be read, 4 writing failed or a build is already installed,
@@ -231,6 +240,8 @@ static class Cli
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "line" => WithUnmoddedGame(options, (game, _) => NewLine(game, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "npc" => WithUnmoddedGame(options, (game, settings) => NewNpc(game, settings, w[2], options)),
+                >= 4 when Word(0) == "npc" && Word(1) == "look" => WithUnmoddedGame(options, (game, settings) => Look(game, settings, w[2], w[3], w.Skip(4).ToList())),
+                3 when Word(0) == "npc" && Word(1) == "choices" => WithUnmoddedGame(options, (game, settings) => Lines(NpcLook.Choices(game, settings, w[2]))),
                 5 when Word(0) == "new" && Word(1) == "asset" => WithUnmoddedGame(options, (game, settings) => NewAsset(game, settings, w[2], w[3], w[4])),
                 3 when Word(0) == "seed" && Word(1) == "new" => Guarded(() => NewSeed(w[2])),
                 3 when Word(0) == "seed" && Word(1) == "build" => WithUnmoddedGame(options, (game, settings) => BuildSeed(game, settings, w[2], options)),
@@ -791,6 +802,19 @@ static class Cli
         project.Save(projectPath);
         Console.WriteLine($"Added NPC {id} to {projectPath}.");
         return Lines(notes);
+    }
+
+    static int Look(Game game, Settings settings, string projectPath, string npc, List<string> changes)
+    {
+        var id = int.TryParse(npc, out var parsed) ? parsed : throw new ArgumentException("The NPC is its ID, a whole number like 90000.");
+        var project = ModProject.Load(projectPath);
+        if (changes.Count == 0)
+            return Lines(NpcLook.Read(game, settings, project, id).Select(f => $"{f.Key}\t{f.Value}"));
+        NpcLook.Set(game, settings, project, id, changes.ToDictionary(
+            c => c.Contains('=') ? c[..c.IndexOf('=')] : throw new ArgumentException($"{c} needs to be FIELD=VALUE, as in Pupil=3."),
+            c => c[(c.IndexOf('=') + 1)..]));
+        project.Save(projectPath);
+        return Print($"Changed {changes.Count} {(changes.Count == 1 ? "thing" : "things")} about NPC {id}'s look in {projectPath}.");
     }
 
     static int NewAsset(Game game, Settings settings, string projectPath, string from, string package)
