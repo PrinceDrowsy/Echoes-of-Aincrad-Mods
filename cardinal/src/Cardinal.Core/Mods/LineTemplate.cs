@@ -48,13 +48,15 @@ public static partial class LineTemplate
                   : project.FindNode(graph, talk.Id)?.Links?.GetValueOrDefault(Out) ?? talk.Links.FirstOrDefault(l => l.Output == Out)?.To)
               ?? throw new EditException($"Step {line.At} leads nowhere, so there's no place after it to put a line.");
 
-        var textId = (string?)talk.Fields["TextID"] ?? throw new EditException($"Step {line.At} has no line.");
+        // The step as the project leaves it: a new NPC's copy reads its own talk data and keys, not the scene's.
+        var changed = project.FindNode(graph, talk.Id)?.Fields ?? [];
+        var textId = changed.GetValueOrDefault("TextID") ?? (string?)talk.Fields["TextID"] ?? throw new EditException($"Step {line.At} has no line.");
         var prefix = KeyPrefix().Match(Spelled(textId)) is { Success: true } m
             ? m.Groups[1].Value
             : throw new EditException($"Step {line.At}'s line {textId} isn't named like a scene's lines, so there's no name to give a new one.");
-        var data = ((string?)talk.Fields["EventTalkData"]?["ObjectPath"])?.Split('.')[0]
+        var data = changed.GetValueOrDefault("EventTalkData") ?? ((string?)talk.Fields["EventTalkData"]?["ObjectPath"])?.Split('.')[0]
                    ?? throw new EditException($"Step {line.At} has no talk data.");
-        var entries = TalkEntries(game, data);
+        var entries = Entries(game, project, data);
         var from = entries.FindIndex(e => (string?)e["TextID"] == textId);
         if (from < 0)
             throw new EditException($"{data} has no entry for {textId} to copy.");
@@ -258,7 +260,20 @@ public static partial class LineTemplate
         return found;
     }
 
-    static List<JToken> TalkEntries(Game game, string data)
+    // A talk data's entries as the project leaves them: a copy reads its source with the copy's own fields laid over.
+    static List<JToken> Entries(Game game, ModProject project, string data)
+    {
+        var copy = project.AddedAssets.FirstOrDefault(a => a.Package.Equals(data, StringComparison.OrdinalIgnoreCase));
+        var entries = TalkEntries(game, copy?.From ?? data);
+        foreach (var (path, value) in copy?.Fields ?? [])
+            if (EntryField().Match(path) is { Success: true } m)
+                entries[int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)][m.Groups[2].Value] = value.Length == 0 ? JValue.CreateNull()
+                    : value.StartsWith("/Game/") ? new JObject { ["ObjectPath"] = value }
+                    : value;
+        return entries;
+    }
+
+    internal static List<JToken> TalkEntries(Game game, string data)
     {
         var file = game.Spelling(AssetCopier.File(data));
         if (!game.Provider.Files.ContainsKey(file))
@@ -303,4 +318,7 @@ public static partial class LineTemplate
 
     [GeneratedRegex(@"^(.+)_(\d+)$")]
     private static partial Regex KeyPrefix();
+
+    [GeneratedRegex(@"^TalkInfoArray\[(\d+)\]\.(\w+)$")]
+    private static partial Regex EntryField();
 }

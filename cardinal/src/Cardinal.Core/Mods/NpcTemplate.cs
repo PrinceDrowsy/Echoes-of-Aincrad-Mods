@@ -10,9 +10,9 @@ namespace Cardinal.Mods;
 
 /// <summary>
 /// A new NPC: the NPC whose look it copies, its ID, where it stands (X Y Z), which way it faces (a turn in degrees, or
-/// the copied NPC's) and the script it plays when talked to.
+/// the copied NPC's) and the script it plays when talked to, or Cardinal's starter conversation without one.
 /// </summary>
-public sealed record NewNpc(string From, int Id, string At, double? Turn, string Script);
+public sealed record NewNpc(string From, int Id, string At, double? Turn, string? Script = null);
 
 /// <summary>
 /// The "new npc" template. An NPC is an NPCData asset (its look and when it shows), an NPCAction asset (where it stands
@@ -28,6 +28,13 @@ public static partial class NpcTemplate
 
     // Side story 2004's first step is just its giver talking in Horunka, no quest strings attached, so it's the copy.
     const string Story = "2004";
+
+    // A partner's little chat in town: speaker and hero face each other, the camera finds the speaker, two lines, done.
+    // No quest, no choice, no story step to undo, which is just what a new NPC's first words want. Its lines are
+    // Kirito's recordings, so the NPC gets words of their own in the main table and keeps none of his voice.
+    const string Starter = "Event/Gev/PartnerStory/1001/Flow_gev_KRT_00_56000";
+    static readonly string[] StarterLines = ["Hm? Oh, hello there.", "Take care out there."];
+    const string Talk = "FlowNode_Talk_C", MainTable = "/Game/ROD/DataAssets/StringTable/ST_GeneralLocalizeList";
 
     sealed record Npc(int Id, string Town, string Folder, string Package);
 
@@ -63,7 +70,13 @@ public static partial class NpcTemplate
         var storyRows = stories.Load(game).Rows;
         if (Taken(game, project).Contains(npc.Id) || storyRows.Any(r => r.Key == id) || project.FindRow(Stories, id) is not null)
             throw new EditException($"NPC ID {id} is already taken. The next free one is {NextId(game, project)}.");
-        var script = LineTemplate.Find(game, npc.Script);
+        var script = LineTemplate.Find(game, npc.Script ?? Starter);
+        var steps = Script.Load(game, script).Steps;
+        var lines = steps.Where(s => s.Kind == Talk).ToList();
+        // The NPC the script talks through: the copied one when they speak in it, else whoever says most of its lines.
+        var speaker = lines.Any(s => Names((s.Fields["Target"] as JObject)!, npc.From)) ? npc.From
+            : lines.Select(s => (string?)s.Fields["Target"]?["ID"]).OfType<string>().GroupBy(who => who).MaxBy(g => g.Count())?.Key
+              ?? throw new EditException($"{script.Name} has no lines for the NPC to say.");
 
         var source = JObject.FromObject(game.Load<UObject>(AssetCopier.File(from.Package)).Properties
             .ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue));
@@ -97,18 +110,33 @@ public static partial class NpcTemplate
         if (npc.Turn is { } turn)
             stand.Fields["RootData[0].Rotator"] = $"0 {turn.ToString(CultureInfo.InvariantCulture)} 0";
 
-        // Its own copy of the conversation, so lines added to it never touch the game's scene. Wherever the copy names
-        // the copied NPC, as a speaker, a cast member or by its side story, it names the new one instead.
+        // Its own copy of the conversation and of the talk data its lines read, so lines added to it never touch a game
+        // scene or another mod's NPC. Wherever the copy names its speaker, as a speaker, a cast member or by their side
+        // story, it names the new NPC instead.
         var talk = new AssetCopy(script.Package, $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}");
+        var talkData = lines.Select(s => ((string?)s.Fields["EventTalkData"]?["ObjectPath"])?.Split('.')[0]).OfType<string>()
+            .Select(from => AssetCopier.Spelled(game, from)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select((from, i) => new AssetCopy(from, $"/Game/ROD/DataAssets/EventTalk/Npc/{id}/DA_npc_{id}" + (i == 0 ? "" : $"_v{i + 1}")))
+            .ToList();
         var story = (string?)source["SubStoryID"];
         var first = storyRows.Single(r => r.Key == Story).Fields["ProgressInfo"]![0]!["Progress"]!.ToString();
-        var retargets = Script.Load(game, script).Steps
-            .Select(step => new NodeChange(talk.Package, step.Id, null, Mentions(step, npc.From, story, id, first).ToDictionary(), []))
+        var said = new List<(string Key, string Text)>();
+        var retargets = steps.Select(step =>
+            {
+                var fields = Mentions(step, speaker, story, id, first).ToDictionary();
+                if (step.Kind == Talk && talkData.FirstOrDefault(d => d.From.Equals(((string?)step.Fields["EventTalkData"]?["ObjectPath"])?.Split('.')[0], StringComparison.OrdinalIgnoreCase)) is { } own)
+                {
+                    fields["EventTalkData"] = own.Package;
+                    if (npc.Script is null)
+                        fields["TextID"] = Starting(game, own, (string)step.Fields["TextID"]!, id, said);
+                }
+                return new NodeChange(talk.Package, step.Id, null, fields, []);
+            })
             .Where(change => change.Fields.Count > 0).ToList();
         var pinned = retargets.Count(change => change.Fields.ContainsKey("NewProgress"));
 
         var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
-        foreach (var copy in new[] { look, stand, talk })
+        foreach (var copy in new[] { look, stand, talk }.Concat(talkData))
             if (AssetCopier.Check(game, settings, registry, copy) is { } problem)
                 throw new EditException($"{copy.Name}: {problem}");
 
@@ -135,24 +163,45 @@ public static partial class NpcTemplate
         project.SetAsset(look);
         project.SetAsset(stand);
         project.SetAsset(talk);
+        talkData.ForEach(project.SetAsset);
         foreach (var change in retargets)
             project.SetNode(change);
+        foreach (var (line, text) in said)
+            project.SetAddedText(new AddedText(Game.TextNamespace, line, new() { [Text.GameText.English] = text }));
         foreach (var (_, row) in added)
             project.SetRow(row);
 
         var shown = TownTemplate.Shown(game, sources.Single(s => s.Id == TownTemplate.Table).Load(game), from.Town) ?? town;
-        var spoken = retargets.Count > 0
-            ? $"its {retargets.Count} steps that named NPC {npc.From} now name it"
-            : $"nothing in it named NPC {npc.From}, so the cast is as the game wrote it";
+        var spoken = npc.Script is null
+            ? $"Cardinal's starter conversation, {said.Count} lines of its own ({string.Join(", ", said.Select(s => s.Key))} in {Game.TextNamespace}; change them with text set)"
+            : $"its own copy of {script.Name}: its steps that named NPC {speaker} now name it";
         if (pinned > 0)
             spoken += $", and its story stays at step {first} wherever the conversation moved it on, so it can be talked to again";
         return
         [
             $"It looks like NPC {npc.From} and stands in {shown} from the start of the story. Change SequenceData[0].Min in {data} to bring it in later.",
-            $"Talking to it plays Flow_npc_{id}, its own copy of {script.Name}: {spoken}. Add lines with new line --script Flow_npc_{id}.",
+            $"Talking to it plays Flow_npc_{id}, {spoken}. Its lines go in its own talk data, {talkData[0].Package}. Add more with new line --script Flow_npc_{id}.",
             $"Its side story {id} only starts with Cardinal's Errand installed, so list that mod as a requirement.",
             "Players need the registry patch for the game to find it. Installing from Cardinal updates it; otherwise press Patch new assets.",
         ];
+    }
+
+    static bool Names(JObject target, string npc) =>
+        (string?)target["Target"] is "EFlowTarget::NPC" or "EFlowTarget::Cast" && (string?)target["ID"] == npc;
+
+    // One of the starter's lines made the NPC's own: a key of their own in the main table, spelled the way the game reads
+    // keys, and the talk data's entry for it silent, with nothing of the recording or its lip sync left.
+    static string Starting(Game game, AssetCopy own, string textId, string id, List<(string Key, string Text)> said)
+    {
+        var key = $"Npc_{id}_{(said.Count + 1) * 100:00000}";
+        var entry = LineTemplate.TalkEntries(game, own.From).FindIndex(e => (string?)e["TextID"] == textId);
+        own.Fields[$"TalkInfoArray[{entry}].TextID"] = key;
+        own.Fields[$"TalkInfoArray[{entry}].StringTable"] = MainTable;
+        own.Fields[$"TalkInfoArray[{entry}].bNoVioce"] = "true";
+        foreach (var name in new[] { "Voice", "LipSyncData_Ja", "LipSyncData_En" })
+            own.Fields[$"TalkInfoArray[{entry}].{name}"] = "";
+        said.Add((key, StarterLines[Math.Min(said.Count, StarterLines.Length - 1)]));
+        return key;
     }
 
     // Field paths in a step that name the NPC, and what they say instead: a target of kind NPC or Cast with its ID (a
@@ -165,9 +214,8 @@ public static partial class NpcTemplate
             yield return new("ID", id);
             yield return new("NewProgress", first);
         }
-        foreach (var target in step.Fields.Descendants().OfType<JObject>())
-            if ((string?)target["Target"] is "EFlowTarget::NPC" or "EFlowTarget::Cast" && (string?)target["ID"] == npc)
-                yield return new(target.Path[step.Fields.Path.Length..].TrimStart('.') + ".ID", id);
+        foreach (var target in step.Fields.Descendants().OfType<JObject>().Where(t => Names(t, npc)))
+            yield return new(target.Path[step.Fields.Path.Length..].TrimStart('.') + ".ID", id);
     }
 
     [GeneratedRegex(@"/NPC/Data/((\d{3})_[^/]+)/NPCData_(\d+)\.uasset$", RegexOptions.IgnoreCase)]

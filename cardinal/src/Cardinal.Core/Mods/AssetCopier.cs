@@ -12,6 +12,9 @@ public static partial class AssetCopier
     /// <summary>The asset's file inside the game, such as EchoesofAincrad/Content/ROD/DataAssets/Town/Town_011.uasset.</summary>
     public static string File(string package) => Game.ContentRoot + package["/Game/".Length..] + ".uasset";
 
+    /// <summary>A package spelled the way the game's files spell it, since references don't always agree on capitals.</summary>
+    public static string Spelled(Game game, string package) => "/Game/" + game.Spelling(File(package))[Game.ContentRoot.Length..^".uasset".Length];
+
     /// <summary>
     /// The class of the object the game's package holds, as its package and name (/Script/AkAudio, AkAudioEvent), or
     /// null when the game has no such package.

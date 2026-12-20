@@ -135,6 +135,46 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ANewNpcStartsWithWordsOfTheirOwn()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // No script given: the NPC gets Cardinal's starter, a partner's chat with Kirito's lines swapped for the NPC's
+        // own, silent, in the main table, with none of his voice. A line added to it goes in the NPC's own talk data.
+        var project = new ModProject { Name = "Starter" };
+        var id = NpcTemplate.NextId(game, project).ToString();
+        var notes = NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", int.Parse(id), "-71450 150900 24100", null));
+        Assert.Contains("starter conversation", notes[1]);
+        var talkData = $"/Game/ROD/DataAssets/EventTalk/Npc/{id}/DA_npc_{id}";
+        var key = LineTemplate.Add(game, project, new NewLine($"Flow_npc_{id}", "13", "Nice day for it.", "Sub_gev_S50_01_01_00400"));
+        Assert.Equal($"Npc_{id}_90000", key);
+        Assert.All(project.AddedListEntries, e => Assert.Equal(talkData, e.Table));
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        var own = Script.Load(modded, Script.List(modded).Single(s => s.Package.Equals($"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}", StringComparison.OrdinalIgnoreCase)));
+        var lines = own.Steps.Where(s => s.Kind == "FlowNode_Talk_C").ToList();
+        Assert.Equal([$"Npc_{id}_00100", key, $"Npc_{id}_00200"], lines.Select(s => (string?)s.Fields["TextID"]));
+        Assert.All(lines, s =>
+        {
+            Assert.Equal(id, (string?)s.Fields["Target"]!["ID"]);
+            Assert.StartsWith(talkData, (string?)s.Fields["EventTalkData"]!["ObjectPath"]);
+        });
+        Assert.Contains($"\"ID\":\"{id}\"", own.Steps.Single(s => s.Kind.EndsWith("SetStandingPreset")).Fields.ToString(Newtonsoft.Json.Formatting.None));
+        var entries = JArray.FromObject(modded.Provider.LoadPackage(modded.Spelling(AssetCopier.File(talkData))).GetExports().First()
+            .Properties.Single(p => p.Name.Text == "TalkInfoArray").Tag!.GenericValue!);
+        Assert.Equal([$"Npc_{id}_00100", $"Npc_{id}_00200", key], entries.Select(e => (string?)e["TextID"]));
+        Assert.All(entries, e =>
+        {
+            Assert.Contains("ST_GeneralLocalizeList", (string?)e["StringTable"]!["ObjectPath"]);
+            Assert.Equal(JTokenType.Null, e["Voice"]!.Type);
+            Assert.True((bool?)e["bNoVioce"]);
+        });
+        Assert.Equal("Hm? Oh, hello there.", modded.SourceText($"Npc_{id}_00100"));
+    }
+
+    [Fact]
     public void CopiesAreNamedTheWayTheGameLooksThemUp()
     {
         fixture.Require();
