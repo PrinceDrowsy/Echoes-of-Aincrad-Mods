@@ -304,8 +304,20 @@ public sealed class EditableAsset
         if (Problem is not null)
             throw new EditException(Problem);
         var main = MainFields();
+        var fields = MainKind();
+        // A copy is its own fresh asset, so fields its source leaves at their default grow from the mappings, the way an
+        // NPC copy gets a hat its original never wore. Paths into lists still need the entry to be there.
         foreach (var (field, value) in copy.Fields)
-            SetField(main, field, value, commit);
+            SetValue(field.Contains('[') ? Find(main, field) : Grow(main, field, fields), value, commit);
+    }
+
+    Dictionary<string, UsmapProperty> MainKind()
+    {
+        var export = asset.Exports.OfType<NormalExport>().First(e => e.OuterIndex.IsNull());
+        var kind = export.ClassIndex.IsImport() ? export.ClassIndex.ToImport(asset).ObjectName.ToString() : "";
+        return asset.Mappings.Schemas.TryGetValue(kind, out var schema)
+            ? Lineage(schema).SelectMany(s => s.Properties.Values).ToDictionary(p => p.Name)
+            : [];
     }
 
     // An asset's own fields are those of its one top-level export.
@@ -679,8 +691,9 @@ public sealed class EditableAsset
             { Type: EPropertyType.StrProperty } => new StrPropertyData(name),
             UsmapEnumData e => new EnumPropertyData(name) { EnumType = Name(e.Name), InnerType = Name(e.InnerType.Type.ToString()) },
             { Type: EPropertyType.ObjectProperty } => new ObjectPropertyData(name),
+            { Type: EPropertyType.SoftObjectProperty } => new SoftObjectPropertyData(name),
             UsmapStructData s => new StructPropertyData(name, Name(s.StructType)) { Value = [] },
-            _ => throw new EditException($"{field.Name} is a {field.PropertyData.Type} field, which Cardinal can't set on a step yet."),
+            _ => throw new EditException($"{field.Name} is a {field.PropertyData.Type} field, which Cardinal can't set where it isn't stored yet."),
         };
     }
 
@@ -825,9 +838,19 @@ public sealed class EditableAsset
                 var small = byte.TryParse(text, NumberStyles.Integer, invariant, out var b8) ? b8 : throw Expected("a whole number from 0 to 255", property);
                 if (commit) plainByte.Value = small;
                 break;
+            // Empty clears it, as in an NPC with no hat: None is the same nothing the game stores for an unset path.
             case SoftObjectPropertyData soft:
-                var path = AssetPath(text, property);
+                var path = text.Length == 0 ? ("None", "None") : AssetPath(text, property);
                 if (commit) soft.Value = SoftPath(path);
+                break;
+            case LinearColorPropertyData or StructPropertyData { Value: [LinearColorPropertyData] }:
+            case StructPropertyData { Value: [] } fresh when fresh.StructType?.ToString() == "LinearColor":
+                var color = Color(text) ?? throw Expected("a colour in hex, as in 704A30, or 704A30FF with its alpha", property);
+                if (!commit)
+                    break;
+                if (property is StructPropertyData { Value: [] } empty)
+                    empty.Value = [new LinearColorPropertyData(property.Name)];
+                Inner<LinearColorPropertyData>(property).Value = color;
                 break;
             case StructPropertyData { Value: [SoftObjectPathPropertyData softPath] }:
                 var structPath = AssetPath(text, property);
@@ -861,6 +884,21 @@ public sealed class EditableAsset
             default:
                 throw new EditException($"{property.Name} is a {property.PropertyType} field, which Cardinal can't edit yet.");
         }
+    }
+
+    // Hex as any colour picker shows it, which is sRGB; the game keeps colours linear, so 704A30 is stored as 0.162 0.068 0.030.
+    static FLinearColor? Color(string text)
+    {
+        if (text.Length is not (6 or 8) || !uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hex))
+            return null;
+        if (text.Length == 6)
+            hex = hex << 8 | 0xFF;
+        static float Linear(uint c)
+        {
+            var s = c / 255f;
+            return s <= 0.04045f ? s / 12.92f : MathF.Pow((s + 0.055f) / 1.055f, 2.4f);
+        }
+        return new FLinearColor(Linear(hex >> 24), Linear(hex >> 16 & 0xFF), Linear(hex >> 8 & 0xFF), (hex & 0xFF) / 255f);
     }
 
     // A vector or rotator sits either on its own or wrapped in a struct of the same name, as RootData's Location is.
