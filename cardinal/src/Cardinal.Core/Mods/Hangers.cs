@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Cardinal.Mods;
 
@@ -7,7 +9,7 @@ namespace Cardinal.Mods;
 /// game's own numbers, and an item's number comes from its name and the other installed names alone, so the same mods
 /// get the same numbers everywhere. Co-op sends items as bare numbers, so that's not optional. (｀・ω・´)
 /// </summary>
-public static class Hangers
+public static partial class Hangers
 {
     /// <summary>
     /// A kind's numbers, First to Last. Folded kinds find their model by the number's last four digits
@@ -60,6 +62,37 @@ public static class Hangers
         }
         return numbers;
     }
+
+    /// <summary>Whether a name has the shape every hanger name needs: author.mod:key, lower case.</summary>
+    public static bool Named(string name) => NameShape().IsMatch(name);
+
+    /// <summary>The hanger names a project writes anywhere in its changes, as {@name} or {@name:000}.</summary>
+    public static IReadOnlySet<string> Used(ModProject project)
+    {
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        project.Rewritten(text =>
+        {
+            foreach (Match m in Token().Matches(text))
+                used.Add(m.Groups["name"].Value);
+            return text;
+        });
+        return used;
+    }
+
+    /// <summary>
+    /// The project with every {@name} turned into its number, padded where the token says so ({@name:00000} for
+    /// AvatarParts_Mace_09500). Throws EditException for a name with no number, so nothing builds half-numbered.
+    /// </summary>
+    public static ModProject Resolve(ModProject project, IReadOnlyDictionary<string, int> numbers) =>
+        project.Rewritten(text => Token().Replace(text, m => numbers.TryGetValue(m.Groups["name"].Value, out var number)
+            ? number.ToString(m.Groups["pad"].Success ? m.Groups["pad"].Value : "0", CultureInfo.InvariantCulture)
+            : throw new EditException($"{project.Name} uses the mod item {m.Groups["name"].Value}, which no installed mod adds.")));
+
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9_.\-]*:[a-z0-9_]+$")]
+    private static partial Regex NameShape();
+
+    [GeneratedRegex(@"\{@(?<name>[a-z0-9][a-z0-9_.\-]*:[a-z0-9_]+)(?::(?<pad>0+))?\}")]
+    private static partial Regex Token();
 
     /// <summary>FNV-1a, 64-bit, over the name's UTF-8 bytes. Fixed forever: saves hold the numbers it picks.</summary>
     public static ulong Fnv(string name)

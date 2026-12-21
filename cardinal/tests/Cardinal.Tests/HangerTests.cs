@@ -55,6 +55,39 @@ public class HangerTests
     }
 
     [Fact]
+    public void NamesTurnIntoNumbersWhereverTheProjectWritesThem()
+    {
+        var project = new ModProject { Name = "Frost" };
+        project.Hangers.Add(new HangerItem("someone.frost:mace", "MaceWeaponItem"));
+        project.Hangers.Add(new HangerItem("someone.frost:coat", "OutfitSet"));
+        project.SetRow(new RowAddition("Items/MaceWeaponItem", "{@someone.frost:mace}", "2", new() { ["ID"] = "{@someone.frost:mace}" }));
+        project.SetRow(new RowAddition("Items/UpperItem", "{@someone.frost:coat}001", "1001", []));
+        project.SetAsset(new AssetCopy("/Game/A/AvatarParts_Mace_00002", "/Game/A/AvatarParts_Mace_{@someone.frost:mace:00000}"));
+        project.SetListEntry(new ListEntry("Items/MaceWeaponRecipe", "{@someone.frost:mace}", "RecipeItems", 0,
+            new() { ["ItemId"] = "{@someone.frost:mace}" }));
+        Assert.Equal(["someone.frost:coat", "someone.frost:mace"], Hangers.Used(project).Order());
+
+        var numbered = Hangers.Resolve(project, new Dictionary<string, int> { ["someone.frost:mace"] = 9500, ["someone.frost:coat"] = 512 });
+        Assert.Equal(["512001", "9500"], numbered.AddedRows.Select(r => r.Key).Order());
+        Assert.Equal("9500", numbered.AddedRows.Single(r => r.Key == "9500").Fields["ID"]);
+        Assert.Equal("/Game/A/AvatarParts_Mace_09500", Assert.Single(numbered.AddedAssets).Package);
+        Assert.Equal("9500", Assert.Single(numbered.AddedListEntries).Fields["ItemId"]);
+        // The project itself keeps its names, so it builds anew on the next PC.
+        Assert.Equal("{@someone.frost:mace}", project.AddedRows.Single(r => r.Table == "Items/MaceWeaponItem").Key);
+
+        var missing = Assert.Throws<EditException>(() => Hangers.Resolve(project, new Dictionary<string, int> { ["someone.frost:mace"] = 9500 }));
+        Assert.Contains("someone.frost:coat", missing.Message);
+    }
+
+    [Theory]
+    [InlineData("someone.frost:mace", true)]
+    [InlineData("vanitax76.miku:frost_maid", true)]
+    [InlineData("Someone.Frost:Mace", false)]
+    [InlineData("frost", false)]
+    [InlineData("a:b:c", false)]
+    public void HangerNamesHaveOneShape(string name, bool named) => Assert.Equal(named, Hangers.Named(name));
+
+    [Fact]
     public void EveryPoolStaysClearOfTheGamesNumbers()
     {
         // From the 1.1.1 survey: weapons and shields stop at 99, outfit sets at 99, usables at 74.

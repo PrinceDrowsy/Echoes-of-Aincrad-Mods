@@ -153,6 +153,17 @@ public sealed record AddedNode(string Asset, string Node, string Kind, Dictionar
 }
 
 /// <summary>
+/// A mod item that has a name instead of a number: Name is author.mod:key, Kind its pool (an item table such as
+/// MaceWeaponItem, or OutfitSet). Anywhere the project needs its number it writes {@Name}, or {@Name:00000} padded, and
+/// Patch fills in the number it picks on each player's PC (see Hangers).
+/// </summary>
+public sealed record HangerItem(string Name, string Kind)
+{
+    [JsonIgnore]
+    public string Label => $"{Name} ({Kind})";
+}
+
+/// <summary>
 /// A change to one value inside one of the game's assets, beyond tables and scripts: a potion effect's heal, a buff's
 /// length. Asset is its /Game path, Field the path to the value as asset show lists it, Value written like an edit's.
 /// </summary>
@@ -191,11 +202,12 @@ public sealed record ListEntry(string Table, string Row, string List, int From, 
 /// The format is documented in the README; keep it stable and bump FormatVersion if it ever has to change.
 /// Format 2 added text edits, format 3 added rows and text, format 4 copied assets, format 5 changed Flow steps,
 /// format 6 added Flow steps, links and step rules, format 7 list items, format 8 fields on copied assets, format 9
-/// value rules, format 10 list entries in table rows, and format 11 new steps copied from others and list entries in assets; older files load unchanged.
+/// value rules, format 10 list entries in table rows, format 11 new steps copied from others and list entries in assets,
+/// and format 12 lip syncs that follow a voice and hanger items; older files load unchanged.
 /// </summary>
 public sealed partial class ModProject
 {
-    public const int CurrentFormat = 11;
+    public const int CurrentFormat = 12;
 
     // The patch number in the built file name, which Unreal uses to rank mods: higher wins when two replace the same file.
     // The merged patch takes the top number, so it wins over every mod it was merged from.
@@ -228,6 +240,7 @@ public sealed partial class ModProject
     public List<ListItem> AddedListItems { get; set; } = [];
     public List<ListEntry> AddedListEntries { get; set; } = [];
     public List<FieldEdit> FieldEdits { get; set; } = [];
+    public List<HangerItem> Hangers { get; set; } = [];
 
     /// <summary>Every change of every kind.</summary>
     [JsonIgnore]
@@ -260,6 +273,39 @@ public sealed partial class ModProject
         if (project.Priority is < 1 or > MaxPriority)
             throw new ArgumentException($"{Path.GetFileName(path)} has priority {project.Priority}; it must be from 1 to {MaxPriority}, since {MergedPriority} is kept for the merged patch.");
         return project;
+    }
+
+    /// <summary>Declares a mod item by name, replacing an earlier one with the same name.</summary>
+    public void SetHanger(HangerItem hanger)
+    {
+        Hangers.RemoveAll(h => h.Name == hanger.Name);
+        Hangers.Add(hanger);
+    }
+
+    /// <summary>A copy of the project with every text value passed through change, wherever it sits.</summary>
+    public ModProject Rewritten(Func<string, string> change)
+    {
+        var tree = JsonSerializer.SerializeToNode(this, JsonOptions)!;
+        Rewrite(tree, change);
+        return tree.Deserialize<ModProject>(JsonOptions)!;
+    }
+
+    static void Rewrite(System.Text.Json.Nodes.JsonNode? node, Func<string, string> change)
+    {
+        switch (node)
+        {
+            case System.Text.Json.Nodes.JsonObject fields:
+                foreach (var (_, value) in fields.ToList())
+                    Rewrite(value, change);
+                break;
+            case System.Text.Json.Nodes.JsonArray list:
+                foreach (var value in list)
+                    Rewrite(value, change);
+                break;
+            case System.Text.Json.Nodes.JsonValue value when value.TryGetValue<string>(out var text) && change(text) is var changed && changed != text:
+                value.ReplaceWith(changed);
+                break;
+        }
     }
 
     // An older file saved again takes the current format, so an older Cardinal refuses it instead of silently dropping what it can't read.
