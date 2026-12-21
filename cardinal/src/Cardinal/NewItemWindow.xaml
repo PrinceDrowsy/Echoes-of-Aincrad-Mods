@@ -5,12 +5,16 @@
     <StackPanel Margin="16">
         <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,0,0,12" />
 
-        <TextBlock FontWeight="Bold" Text="ID" />
-        <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="Items of this kind are told apart by their ID. The next free one is filled in." />
-        <TextBox x:Name="IdBox" Margin="0,4,0,12" Width="120" HorizontalAlignment="Left" />
+        <TextBlock FontWeight="Bold" Text="Name or ID" />
+        <RadioButton x:Name="NamedChoice" GroupName="Number" Margin="0,4,0,0" IsChecked="True" Content="_A name, as in author.mod:item (recommended)" />
+        <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="20,2,0,0"
+                   Text="Patch gives it a number on each player's PC that no other mod or game update can take, the same on every PC with the same mods, so co-op works too." />
+        <TextBox x:Name="HangerBox" Margin="20,4,0,8" TextChanged="HangerTyped" />
+        <RadioButton x:Name="NumberedChoice" GroupName="Number" Content="An _ID of your own" />
+        <TextBox x:Name="IdBox" Margin="20,4,0,12" Width="120" HorizontalAlignment="Left" />
 
         <TextBlock FontWeight="Bold" Text="Name (English)" />
-        <TextBox x:Name="NameBox" Margin="0,4,0,12" />
+        <TextBox x:Name="NameBox" Margin="0,4,0,12" TextChanged="NameTyped" />
 
         <TextBlock FontWeight="Bold" Text="Description (English)" />
         <TextBox x:Name="DescriptionBox" Margin="0,4,0,12" Height="70" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />

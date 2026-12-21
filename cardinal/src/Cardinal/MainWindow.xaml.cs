@@ -1003,19 +1003,30 @@ public partial class MainWindow : Window
         }
         var from = table.Rows[selected.Index];
         var copying = from.Text.GetValueOrDefault("ItemKey", $"item {from.Key}");
-        var dialog = new NewItemWindow(source.Name, copying, ItemTemplate.NextId(game, source, project), ItemTemplate.HasModel(game, source, from)) { Owner = this };
+        var dialog = new NewItemWindow(source.Name, copying, ItemTemplate.NextId(game, source, project), ItemTemplate.HasModel(game, source, from),
+            ItemTemplate.Nameable(source) ? HangerPrefix(project) : null) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
 
         var (current, adding, kind) = (game, project, source.Id);
-        var item = new NewItem(kind, from.Key, dialog.Id, dialog.ItemName, dialog.Description) { OwnMesh = dialog.OwnMesh };
+        var item = new NewItem(kind, from.Key, dialog.Id, dialog.ItemName, dialog.Description) { OwnMesh = dialog.OwnMesh, Hanger = dialog.Hanger };
         if (await Run("Adding the item...", () => ItemTemplate.Add(current, settings, adding, sources, item)) is not { } notes)
             return;
         MarkDirty();
         ShowTable();
         ShowText();
-        Status.Text = $"Added {dialog.ItemName} as {kind} {dialog.Id}. Its new row is highlighted at the bottom of the table.";
+        Status.Text = dialog.Hanger is { } named
+            ? $"Added {dialog.ItemName} as {named}, which Patch numbers on each player's PC. Its new row is highlighted at the bottom of the table."
+            : $"Added {dialog.ItemName} as {kind} {dialog.Id}. Its new row is highlighted at the bottom of the table.";
         MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, notes), "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    // A mod item's name starts with its author and mod, as in someone.frost:, so two mods never pick the same one.
+    static string HangerPrefix(ModProject project)
+    {
+        static string Part(string text, string fallback) =>
+            System.Text.RegularExpressions.Regex.Replace(text.ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_') is { Length: > 0 } part ? part : fallback;
+        return $"{Part(project.Author, "someone")}.{Part(project.Name, "mod")}:";
     }
 
     async void NewTownClicked(object sender, RoutedEventArgs e)
@@ -1914,7 +1925,7 @@ public partial class MainWindow : Window
             singles.ForEach(File.Delete);
             Status.Text += $" Removed {singles.Count} files the merged patch replaces.";
         }
-        if (merge.Merged.AddedAssets.Count > 0)
+        if (merge.Merged.NeedsPatch)
             await Patch(Status.Text);
         await InstalledChanged();
     }
@@ -1928,11 +1939,13 @@ public partial class MainWindow : Window
     // Rebuilds the registry patch from what's installed now. before is the status it follows, such as an install's.
     async Task Patch(string? before)
     {
-        if (await Run("Patching the asset registry...", () => RegistryPatch.Build(settings)) is not { } result)
+        // Mod items first: their patch brings assets of its own for the registry to list.
+        if (await Run("Patching...", () => Tuple.Create(HangerPatch.Build(settings), RegistryPatch.Build(settings))) is not { } patched)
             return;
-        var done = result.Pak is null
+        var (items, result) = patched;
+        var done = (items.Numbers.Count > 0 ? $"Placed {items.Numbers.Count} mod items. " : "") + (result.Pak is null
             ? "No installed mod adds new assets, so no registry patch is needed."
-            : $"Registry patch updated with {result.Added.Count} new assets.";
+            : $"Registry patch updated with {result.Added.Count} new assets.");
         Status.Text = before is null ? done : $"{before} {done}";
         if (result.Problems.Count > 0)
             MessageBox.Show(this, "These new assets couldn't be added, so the game won't find them:" + Environment.NewLine +
@@ -2285,7 +2298,7 @@ public partial class MainWindow : Window
         if (await Run("Building and installing the mod...", () => ModBuilder.Install(current, settings, building, true)) is not { } files)
             return;
         Status.Text = $"Installed {string.Join(", ", files.Select(Path.GetFileName))}. Start the game to try it.";
-        if (building.AddedAssets.Count > 0)
+        if (building.NeedsPatch)
             await Patch(Status.Text);
         await InstalledChanged();
     }

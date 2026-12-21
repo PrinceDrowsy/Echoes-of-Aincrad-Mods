@@ -291,6 +291,44 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.False(ModConflicts.Stale(null, "Steam build 2"));
     }
 
+    // A mod item has a name until Patch gives it a number on the player's PC, built over every other installed mod.
+    [Fact]
+    public void PatchNumbersModItemsOnTopOfOtherMods()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string Maces = "Items/MaceWeaponItem";
+        var sources = TableCatalog.Discover(game);
+        var frost = new ModProject { Name = "Frost" };
+        ItemTemplate.Add(game, fixture.Settings, frost, sources, new NewItem(Maces, "2", 0, "Frost Mace", "Cold to the touch.") { Hanger = "someone.frost:mace" });
+        Assert.Contains(frost.AddedRows, r => r.Table == Maces && r.Key == "{@someone.frost:mace}");
+        Assert.Contains(frost.AddedAssets, a => a.Package.EndsWith("AvatarParts_Mace_{@someone.frost:mace:00000}"));
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, frost).Where(p => p.Blocks));
+        ModBuilder.Install(game, fixture.Settings, frost, false);
+        var stats = new ModProject { Name = "Stats" };
+        stats.Set(new ModEdit(Maces, "2", "WeaponAttack", "77", "25"));
+        ModBuilder.Install(game, fixture.Settings, stats, false);
+
+        var patched = HangerPatch.Build(fixture.Settings);
+        var number = patched.Numbers["someone.frost:mace"];
+        Assert.InRange(number, 1000, 9999);
+        RegistryPatch.Build(fixture.Settings);
+        var bytes = patched.Files.Order().Select(File.ReadAllBytes).ToList();
+
+        using (var modded = Game.Open(fixture.Settings, true))
+        {
+            var row = number.ToString();
+            Assert.Equal("Frost Mace", modded.Text(Value(modded, Maces, row, "ItemKey")!));
+            Assert.Equal("77", Value(modded, Maces, "2", "WeaponAttack"));
+            Assert.Contains(TableCatalog.Discover(modded).Single(s => s.Id == "Items/MaceWeaponEnhancement").Load(modded).Rows, r => r.Key == row);
+            Assert.True(modded.Provider.Files.ContainsKey(AssetCopier.File($"/Game/ROD/DataAssets/AvatarParts/Equipment/Mace/AvatarParts_Mace_{number:00000}")));
+        }
+        // Same mods, same numbers, same bytes, which is what co-op compares.
+        var again = HangerPatch.Build(fixture.Settings);
+        Assert.Equal(number, again.Numbers["someone.frost:mace"]);
+        Assert.All(bytes.Zip(again.Files.Order().Select(File.ReadAllBytes)), pair => Assert.True(pair.First.AsSpan().SequenceEqual(pair.Second)));
+    }
+
     // A build that goes on top of the installed mods starts from their copies, so a table two mods change keeps both.
     [Fact]
     public void ABuildOverInstalledModsKeepsTheirChanges()

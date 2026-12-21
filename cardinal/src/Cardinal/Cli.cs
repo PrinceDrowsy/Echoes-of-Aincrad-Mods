@@ -99,11 +99,13 @@ static class Cli
           text set PROJECT CULTURE NAMESPACE KEY TEXT
                 Changes one line of text in the mod project (made if missing). The game's own text removes the change.
                 For a key the project adds, sets that language's line; empty text makes the language show the English.
-          new item PROJECT --from ROW --name TEXT --description TEXT [--id ID] [--category TABLE] [--own-mesh]
+          new item PROJECT --from ROW --name TEXT --description TEXT [--named AUTHOR.MOD:ITEM | --id ID] [--category TABLE] [--own-mesh]
                 Adds an item that starts as a copy of item ROW, with its own ID (the next free one if left out)
                 and its own English name and description. --category is the item table, such as Items/UseItem,
                 needed when ROW is an ID in more than one of them. A weapon or shield shows ROW's model unless
                 --own-mesh points it at a mesh named for the new ID, such as SK_ITM_WH004038, for the mod to ship.
+                --named gives it a name instead of an ID, such as someone.frost:mace: Patch gives it a number on each
+                player's PC, the same on every PC with the same mods, that no other mod or game update can take.
           new town PROJECT --from ROW --name TEXT [--id ID]
                 Adds a town that starts as a copy of DT_TownList row ROW, with its own town ID (the next free one
                 if left out) and English name, and a copy of that town's Town_ asset.
@@ -761,13 +763,17 @@ static class Cli
         }
 
         var project = OpenOrNew(projectPath);
-        var id = options.Value("id") is { } text
-            ? int.TryParse(text, out var parsed) ? parsed : throw new ArgumentException("--id needs a whole number.")
-            : ItemTemplate.NextId(game, kind, project);
-        var item = new NewItem(kind.Id, from, id, options.Required("name"), options.Required("description")) { OwnMesh = options.Has("own-mesh") };
+        var named = options.Value("named");
+        if (named is not null && options.Value("id") is not null)
+            throw new ArgumentException("An item has a name (--named) or an ID (--id), not both.");
+        var id = named is not null ? 0
+            : options.Value("id") is { } text
+                ? int.TryParse(text, out var parsed) ? parsed : throw new ArgumentException("--id needs a whole number.")
+                : ItemTemplate.NextId(game, kind, project);
+        var item = new NewItem(kind.Id, from, id, options.Required("name"), options.Required("description")) { OwnMesh = options.Has("own-mesh"), Hanger = named };
         var notes = ItemTemplate.Add(game, settings, project, sources, item);
         project.Save(projectPath);
-        Console.WriteLine($"Added item {id} to {kind.Id} in {projectPath}. Its text keys are in the project; set other languages with text set.");
+        Console.WriteLine($"Added item {named ?? id.ToString()} to {kind.Id} in {projectPath}. Its text keys are in the project; set other languages with text set.");
         return Lines(notes);
     }
 
@@ -779,7 +785,7 @@ static class Cli
             : ModBuilder.Build(game, settings, project, options.Required("out"));
         Console.WriteLine($"Built {project.Changes} changes into:");
         Lines(files);
-        return options.Has("install") && project.AddedAssets.Count > 0 ? Patch(settings) : Ok;
+        return options.Has("install") && project.NeedsPatch ? Patch(settings) : Ok;
     }
 
     static int NewTown(Game game, Settings settings, string projectPath, Options options)
@@ -949,9 +955,13 @@ static class Cli
         return Print($"Added {package} as a copy of {from}. {project.Changes} changes in {projectPath}");
     }
 
-    // Prints what the registry patch did. Problems exit with Found, because the assets they name will be no-shows in game.
+    // Prints what Patch did: mod items first, since their patch brings assets the registry has to list, then the
+    // registry. Problems exit with Found, because the assets they name will be no-shows in game.
     static int Patch(Settings settings)
     {
+        var items = HangerPatch.Build(settings);
+        foreach (var (name, number) in items.Numbers.OrderBy(n => n.Key, StringComparer.Ordinal))
+            Console.WriteLine($"numbered {name} as {number}");
         var result = RegistryPatch.Build(settings);
         foreach (var copy in result.Added)
             Console.WriteLine($"listed {copy.Package} (copy of {copy.From})");
@@ -1061,7 +1071,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "options", "responses", "voices", "said", "gestures"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "options", "responses", "voices", "said", "gestures", "named"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];

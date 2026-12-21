@@ -16,6 +16,12 @@ public sealed record NewItem(string Kind, string From, int Id, string Name, stri
 
     /// <summary>For a weapon or shield: show a mesh named for the new ID, which the modder ships, instead of the copied item's.</summary>
     public bool OwnMesh { get; init; }
+
+    /// <summary>
+    /// A name for the item instead of an ID, as in author.mod:frost_mace: Patch gives it a number on each player's PC
+    /// that no other mod or game update can take (see Hangers). Id is ignored then.
+    /// </summary>
+    public string? Hanger { get; init; }
 }
 
 /// <summary>
@@ -43,6 +49,9 @@ public static partial class ItemTemplate
         $"{kind.Group}/{(kind.Name == "UseItem" ? "Usable" : kind.Name[..^"Item".Length])}Recipe";
 
     public static bool Craftable(IEnumerable<TableSource> sources, TableSource kind) => sources.Any(s => s.Id == RecipeTable(kind));
+
+    /// <summary>Whether items of a kind can have a name instead of an ID.</summary>
+    public static bool Nameable(TableSource kind) => Hangers.For(kind.Name is "UpperItem" or "LowerItem" or "GloveItem" ? "OutfitSet" : kind.Name) is not null;
 
     /// <summary>
     /// The first ID after every ID the kind already has, counting the project's own new items. For weapons and shields it
@@ -74,27 +83,26 @@ public static partial class ItemTemplate
     {
         var kind = Kinds(sources).FirstOrDefault(s => s.Id.Equals(item.Kind, StringComparison.OrdinalIgnoreCase))
                    ?? throw new EditException($"{item.Kind} isn't an item kind. Item kinds are the Items tables ending in Item, such as Items/UseItem, apart from the field pickups (heal, Col, sphere and skill point).");
-        if (item.Id <= 0)
-            throw new EditException("The ID must be a whole number above 0.");
-        if (item.Id > MaxCraftableId && Craftable(sources, kind))
-            throw new EditException($"{kind.Name} can be crafted, and the game keeps recipes as 16-bit numbers, so its ID can't go above {MaxCraftableId}.");
+        var number = item.Hanger is { } hanger ? Named(kind, hanger, project) : Numbered(sources, kind, item.Id);
         if (string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.Description))
             throw new EditException("The item needs an English name and description.");
 
         var table = kind.Load(game);
         var from = table.Rows.FirstOrDefault(r => r.Key == item.From)
                    ?? throw new EditException($"{kind.Id} has no item {item.From} to copy.");
-        var key = item.Id.ToString(CultureInfo.InvariantCulture);
+        var key = number.Key;
         if (table.Rows.Any(r => r.Key == key))
             throw new EditException($"{kind.Id} already has an item with ID {key}. The next free ID is {NextId(game, kind, project)}.");
         if (project.FindRow(kind.Id, key) is not null)
             throw new EditException($"This project already adds an item with ID {key} to {kind.Id}.");
 
-        var nameKey = TextKey(from.Fields, "ItemKey", item.Id);
-        var descriptionKey = TextKey(from.Fields, "DescriptionKey", item.Id);
+        var nameKey = TextKey(from.Fields, "ItemKey", number.Text);
+        var descriptionKey = TextKey(from.Fields, "DescriptionKey", number.Text);
         foreach (var textKey in new[] { nameKey, descriptionKey })
             if (game.HasText(textKey) || project.FindAddedText(Game.TextNamespace, textKey) is not null)
-                throw new EditException($"The text key {textKey} is already taken, so ID {key} can't be used. Try another ID.");
+                throw new EditException(item.Hanger is null
+                    ? $"The text key {textKey} is already taken, so ID {key} can't be used. Try another ID."
+                    : $"The text key {textKey} is already taken. Try another name.");
 
         var row = new RowAddition(kind.Id, key, item.From, new Dictionary<string, string>
         {
@@ -103,19 +111,21 @@ public static partial class ItemTemplate
             ["DescriptionKey"] = descriptionKey,
         });
         var asset = EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), kind.Target!.File);
-        if (asset.Check(kind.Target, row) is { } problem)
+        if (asset.Check(kind.Target, number.Sample(row)) is { } problem)
             throw new EditException(problem);
 
         var rows = new List<RowAddition> { row };
-        rows.AddRange(Pictures(game, sources, project, kind, from, key));
+        rows.AddRange(Pictures(game, sources, project, kind, from, key, item.Hanger is not null));
         if (Enhancement(game, sources, kind, from, key) is { } enhancement)
             rows.Add(enhancement);
-        var parts = Parts(game, kind, from, item);
+        var parts = Parts(game, kind, from, item, number.Padded);
         if (parts is null && item.OwnMesh)
             throw new EditException($"A mesh of its own only works for weapons and shields so far, not {kind.Id}.");
-        if (parts is not null && AssetCopier.Check(game, settings, AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File)), parts) is { } partsProblem)
+        if (parts is not null && AssetCopier.Check(game, settings, AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File)), number.Sample(parts)) is { } partsProblem)
             throw new EditException(partsProblem);
 
+        if (item.Hanger is { } named)
+            project.SetHanger(new HangerItem(named, number.Pool.Kind));
         foreach (var added in rows)
             project.SetRow(added);
         if (parts is not null)
@@ -124,29 +134,76 @@ public static partial class ItemTemplate
         project.SetAddedText(Text(descriptionKey, item.Description, item.Translations.ToDictionary(t => t.Key, t => t.Value.Description)));
 
         var source = from.Text.GetValueOrDefault("ItemKey", item.From);
-        var notes = new List<string>
+        var notes = new List<string>();
+        if (item.Hanger is not null)
+            notes.Add("It has a name instead of a number. Patch gives it a number on each player's PC, the same with the same mods, so no other mod or game update can take it. Installing from Cardinal runs Patch; players press it after installing, as for any mod with new assets.");
+        notes.AddRange(new List<string>
         {
             $"It starts as a copy of {source}, so it has that item's icon, rarity, prices and effects until you change them. An icon of its own is a new texture, which The Seed can make (see the README).",
-        };
+        });
         if (rows.Count > 1)
             notes.Add($"It also copies {source}'s rows in {string.Join(", ", rows.Skip(1).Select(r => r.Table).Distinct())}, which the game looks up by ID.");
         if (parts is not null)
             notes.Add(item.OwnMesh
                 ? $"Its model is {parts.Fields.Single().Value}, for your mod to ship. Without it the item has no model to show."
                 : $"It shows {source}'s model through its own copy of {parts.From}, so a mesh of its own can be set there later.");
-        if (parts is not null)
+        if (parts is not null && item.Hanger is null)
             notes.Add("Players need the registry patch for the game to find its model. Installing from Cardinal updates it; otherwise press Patch new assets.");
-        notes.Add("The game can't hand it out yet: Cardinal can't add it to a shop, chest or drop list. Point an existing recipe's result at it (its ItemData.ItemId), or give it to yourself with a dev mod to test it.");
+        notes.Add($"The game can't hand it out yet: Cardinal can't add it to a shop, chest or drop list. Point an existing recipe's result at it (its ItemData.ItemId, as {key}), or give it to yourself with a dev mod to test it.");
         return notes;
     }
 
+    // An item's number as the project writes it: a plain ID, or a mod item's name for Patch to fill in. Text is what
+    // its text keys end in, which for a mod item is its name, since the game never builds a text key from a number.
+    sealed record Number(string Key, string Text, string Padded, string? Hanger = null, Hangers.Pool? Pool = null)
+    {
+        // A change as it'd look with a number, for checks that need one: the pool's first does.
+        public RowAddition Sample(RowAddition row) => Hanger is null ? row : Resolved(p => p.SetRow(row)).AddedRows[0];
+
+        public AssetCopy Sample(AssetCopy copy) => Hanger is null ? copy : Resolved(p => p.SetAsset(copy)).AddedAssets[0];
+
+        ModProject Resolved(Action<ModProject> add)
+        {
+            var probe = new ModProject();
+            add(probe);
+            return Hangers.Resolve(probe, new Dictionary<string, int> { [Hanger!] = Pool!.First });
+        }
+    }
+
+    static Number Numbered(IReadOnlyList<TableSource> sources, TableSource kind, int id)
+    {
+        if (id <= 0)
+            throw new EditException("The ID must be a whole number above 0.");
+        if (id > MaxCraftableId && Craftable(sources, kind))
+            throw new EditException($"{kind.Name} can be crafted, and the game keeps recipes as 16-bit numbers, so its ID can't go above {MaxCraftableId}.");
+        var key = id.ToString(CultureInfo.InvariantCulture);
+        return new Number(key, key, id.ToString("00000", CultureInfo.InvariantCulture));
+    }
+
+    // Outfits are numbered by set, the three pieces sharing one: item = set × 1000 + 1.
+    static Number Named(TableSource kind, string hanger, ModProject project)
+    {
+        if (!Hangers.Named(hanger))
+            throw new EditException($"{hanger} can't name a mod item. Names look like author.mod:item, in lower case.");
+        if (project.Hangers.Any(h => h.Name == hanger))
+            throw new EditException($"This project already adds {hanger}.");
+        var outfit = kind.Name is "UpperItem" or "LowerItem" or "GloveItem";
+        if (!Nameable(kind))
+            throw new EditException($"{kind.Name} can't be a mod item with a name yet. Give it an ID instead.");
+        var pool = Hangers.For(outfit ? "OutfitSet" : kind.Name)!;
+        var token = $"{{@{hanger}}}";
+        return new Number(outfit ? token + "001" : token, HangerText().Replace(hanger, "_"), $"{{@{hanger}:00000}}", hanger, pool);
+    }
+
+    [GeneratedRegex(@"[.:\-]")]
+    private static partial Regex HangerText();
+
     // The game's own keys end in the item's ID, as in ItemName_Heal_1, so the new key just swaps in the new one.
-    static string TextKey(JObject fields, string field, int id)
+    static string TextKey(JObject fields, string field, string number)
     {
         var key = fields[field]?.ToString();
         if (string.IsNullOrEmpty(key) || key == "None")
             throw new EditException($"The item to copy has no {field}, so Cardinal can't give the new one its own text.");
-        var number = id.ToString(CultureInfo.InvariantCulture);
         return TrailingNumber().IsMatch(key) ? TrailingNumber().Replace(key, "_" + number) : $"{key}_{number}";
     }
 
@@ -169,24 +226,26 @@ public static partial class ItemTemplate
 
     static string PartsName(TableSource kind, int id) => $"AvatarParts_{Stem(kind)}_{id:00000}";
 
-    static string PartsPackage(TableSource kind, int id) => $"{PartsFolder}{Stem(kind)}/{PartsName(kind, id)}";
+    static string PartsPackage(TableSource kind, string padded) => $"{PartsFolder}{Stem(kind)}/AvatarParts_{Stem(kind)}_{padded}";
 
     /// <summary>Whether the item finds its model through an asset of its own, as weapons and shields do, so a copy can have its own mesh.</summary>
     public static bool HasModel(Game game, TableSource kind, TableRow from) =>
-        game.Provider.Files.ContainsKey(AssetCopier.File(PartsPackage(kind, Id(from.Fields["ID"]?.ToString() ?? ""))));
+        game.Provider.Files.ContainsKey(AssetCopier.File(PartsPackage(kind, Id(from.Fields["ID"]?.ToString() ?? "").ToString("00000", CultureInfo.InvariantCulture))));
 
     // Weapons and shields find their model through an asset named by item ID, like AvatarParts_Mace_00002 for mace 2,
     // so the new item needs a copy of its own. Meshes are numbered by ID too (SK_ITM_WH004002), so a mesh of its own just
     // takes the same name with the new ID. Tidy!
-    static AssetCopy? Parts(Game game, TableSource kind, TableRow from, NewItem item)
+    static AssetCopy? Parts(Game game, TableSource kind, TableRow from, NewItem item, string padded)
     {
         if (!HasModel(game, kind, from))
             return null;
         var fromId = Id(from.Fields["ID"]!.ToString());
-        var source = PartsPackage(kind, fromId);
-        var copy = new AssetCopy(source, PartsPackage(kind, item.Id));
+        var source = PartsPackage(kind, fromId.ToString("00000", CultureInfo.InvariantCulture));
+        var copy = new AssetCopy(source, PartsPackage(kind, padded));
         if (!item.OwnMesh)
             return copy;
+        if (item.Hanger is not null)
+            throw new EditException("A mesh of its own for an item with a name comes with mesh import. For now it shows the copied item's model.");
 
         if (item.Id > 999)
             throw new EditException("Meshes are numbered with three digits, so an item with a mesh of its own needs an ID up to 999.");
@@ -214,7 +273,8 @@ public static partial class ItemTemplate
             : null;
 
     // Weapons and gear look up their menu pictures by ID in tables like DT_OneHandedSwordThumbnail, so the copy gets rows there too.
-    static IEnumerable<RowAddition> Pictures(Game game, IReadOnlyList<TableSource> sources, ModProject project, TableSource kind, TableRow from, string id)
+    // A mod item's rows go under its name too, so two mods never both take the same next free row.
+    static IEnumerable<RowAddition> Pictures(Game game, IReadOnlyList<TableSource> sources, ModProject project, TableSource kind, TableRow from, string id, bool named)
     {
         var stem = Stem(kind);
         var names = new[] { $"DT_{stem}Thumbnail", $"DT_Gendered{stem}Thumbnail", $"DT_{stem}Impostor" };
@@ -228,7 +288,7 @@ public static partial class ItemTemplate
             var next = table.Rows.Select(r => Id(r.Key))
                 .Concat(project.AddedRows.Where(r => r.Table == source.Id).Select(r => Id(r.Key)))
                 .DefaultIfEmpty(-1).Max() + 1;
-            yield return new RowAddition(source.Id, next.ToString(CultureInfo.InvariantCulture), match.Key,
+            yield return new RowAddition(source.Id, named ? id : next.ToString(CultureInfo.InvariantCulture), match.Key,
                 new Dictionary<string, string> { ["ID"] = id });
         }
     }
