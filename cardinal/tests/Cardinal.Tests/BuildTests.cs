@@ -291,6 +291,27 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.False(ModConflicts.Stale(null, "Steam build 2"));
     }
 
+    // Co-op mods turn a guest away unless every pak matches the host's byte for byte, so the same mod has to build the
+    // same on every PC. A new NPC brings enough files (data, parts, place, conversation, talk data) for a shuffled
+    // packing order to show; one item alone packs too few to catch it.
+    [Fact]
+    public void TheSameModBuildsToTheSameBytes()
+    {
+        var game = fixture.Require();
+        var project = CoolTime("Twice", "1");
+        var sources = TableCatalog.Discover(game);
+        ItemTemplate.Add(game, fixture.Settings, project, sources,
+            new NewItem(UseItems, "1", ItemTemplate.NextId(game, sources.Single(s => s.Id == UseItems), project), "Twin", "Built twice."));
+        NpcTemplate.Add(game, fixture.Settings, project, sources, new NewNpc("2004", NpcTemplate.NextId(game, project), "-71766 150562 24100", 50, Name: "Twin"));
+        var builds = Enumerable.Range(0, 2).Select(_ =>
+        {
+            var folder = EditableAsset.WorkFolder();
+            return ModBuilder.Build(game, fixture.Settings, project, folder).Order().Select(File.ReadAllBytes).ToList();
+        }).ToList();
+        Assert.Equal(3, builds[0].Count);
+        Assert.All(builds[0].Zip(builds[1]), pair => Assert.True(pair.First.AsSpan().SequenceEqual(pair.Second)));
+    }
+
     [Fact]
     public void ReinstallingAtANewPriorityRemovesTheOldBuild()
     {
