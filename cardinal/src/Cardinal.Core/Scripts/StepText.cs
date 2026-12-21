@@ -97,8 +97,8 @@ public sealed partial class StepText(Game game, Locres language)
             "RODTimer" => "Wait a moment.",
             "Talk (Blueprint)" => Line((string?)f["TextID"]) ?? $"{Who(f["Target"])} talks.",
             "TalkChat" => "Chat message: " + (Line((string?)f["TextID"]) ?? "…"),
-            "Choice (Blueprint)" => $"Choice: {Line((string?)f["MainText"]?["Key"])} " +
-                                    string.Join(" / ", (f["ChoiceText"] as JArray ?? []).Select(c => $"[{Line((string?)c["Key"])}]")),
+            "Choice (Blueprint)" => (Line(TextKey(f["MainText"])) is { } asked ? $"Choice: {asked} " : "Choice: ") +
+                                    string.Join(" / ", (f["ChoiceText"] as JArray ?? []).Select(c => $"[{Line(TextKey(c))}]")),
             "SetMainStory" => $"The main story moves to step {f["NewProgress"]}.",
             "SetSubStory" => $"Side story {f["ID"]} moves to step {f["NewProgress"]}.",
             "CheckMainStory" => $"Depending on whether the main story is before, at or past step {f["CheckProgress"]}:",
@@ -186,6 +186,15 @@ public sealed partial class StepText(Game game, Locres language)
             .Select(k => new EventLine(k, Line(k)!))
             .ToList();
     }
+
+    // A text field's key, whether it reads as the game stores it, {TableId, Key}, or as a project writes it,
+    // "Table.Namespace Key": a scene as the mod leaves it holds both.
+    static string? TextKey(JToken? text) => text switch
+    {
+        JObject stored => (string?)stored["Key"],
+        JValue { Value: string written } => written[(written.LastIndexOf(' ') + 1)..],
+        _ => null,
+    };
 
     /// <summary>
     /// A line of the game's text, or the project's own where it changes it, with its {Rep_...} names filled in as the game

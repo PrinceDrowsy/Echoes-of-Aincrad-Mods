@@ -320,8 +320,12 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.Equal(2, keys.Count);
         Assert.Equal("Sure, I'll help.", project.FindAddedText(Game.TextNamespace, keys[0])?.English);
 
-        var graph = project.AddedAssets.Single(a => a.Name == script).Package;
+        var copy = project.AddedAssets.Single(a => a.Name == script);
+        var graph = copy.Package;
         var choice = Assert.Single(project.AddedNodes, n => n.Kind == "FlowNode_Choice_C");
+        // The Scripts tab shows the scene as the mod leaves it, where the answers are still the project's own text.
+        var scene = Script.Load(game, Script.List(game).Single(s => s.Package.Equals(copy.From, StringComparison.OrdinalIgnoreCase))).With(game, project, graph);
+        Assert.Contains(StepText.For(game, Text.GameText.English).Describe(scene, true).Values, d => d.Text.StartsWith("Choice:"));
         Assert.Equal(["0", "1"], choice.Links.Keys.Order());
         // Two replies from Ayla, and two answers the player says as lines of their own, words and all.
         var lines = project.AddedNodes.Where(n => n.Kind == "FlowNode_Talk_C").ToList();
