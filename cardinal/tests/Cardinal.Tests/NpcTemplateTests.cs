@@ -364,6 +364,16 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var own = built.Steps.Single(s => s.Kind == "FlowNode_Talk_C" && (string?)s.Fields["TextID"] == keys[0]);
         Assert.Null(own.Fields["Target"]);
         Assert.Equal(id.ToString(), (string?)own.Fields["SpeakerLookAtTarget"]!["ID"]);
+        // Their lips follow their bark, in both languages: a track made from its recordings, shut at the end.
+        foreach (var folder in new[] { "GEV_EN", "GEV_JP" })
+        {
+            var mouth = modded.Load<UObject>(AssetCopier.File($"/Game/ROD/DataAssets/LipSync/{folder}/DA_LipSync_{keys[0]}"));
+            var frames = JArray.FromObject(mouth.Properties.Single(p => p.Name.Text == "LipSyncParams").Tag!.GenericValue!);
+            Assert.InRange(frames.Count, 20, 200);
+            Assert.Equal(16, (int)frames[1]["MSec"]!);
+            Assert.Contains(frames, f => f["Vowels"]!.Count() == 2);
+            Assert.Empty(frames.Last()["Vowels"]!);
+        }
     }
 
     [Fact]

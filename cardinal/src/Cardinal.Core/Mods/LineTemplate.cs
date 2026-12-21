@@ -43,6 +43,9 @@ public static partial class LineTemplate
     const string Choosing = "/Game/ROD/Blueprints/GeneralEvent/Camera/BP_GeneralEventCamera_4P_US_R.BP_GeneralEventCamera_4P_US_R_C",
         Speaking = "/Game/ROD/Blueprints/GeneralEvent/Camera/BP_GeneralEventCamera_4P_BS_R.BP_GeneralEventCamera_4P_BS_R_C";
 
+    // Any of the game's mouth tracks can be the copy a new one is written over; this one stores every field a frame has.
+    const string LipSyncs = "/Game/ROD/DataAssets/LipSync/", Lips = "DA_LipSync_Sub_gev_S50_01_01_00400";
+
     // A beat after the player's line before the reply, and the moment the game gives each camera cut to land.
     const string Breath = "0.3", Settle = "0.02";
 
@@ -99,7 +102,17 @@ public static partial class LineTemplate
             // Answers are the player's words, so they carry no speaker's label; the game's own say things like "Nod".
             var key = NextKey(at.Lines, project, at.Namespace, at.Prefix);
             project.SetAddedText(new AddedText(at.Namespace, key, new() { [Text.GameText.English] = choice.Answers[i].Trim() }));
-            project.SetListEntry(new ListEntry(at.Data, "", TalkInfo, at.From, Unvoiced(at.Entries[at.From], key, [])));
+            // The game never moves the player's lips, having nothing for them to follow; a bark gives them something.
+            var said = choice.Said?[i] is { Length: > 0 } bark ? bark : null;
+            var lips = new Dictionary<string, string>();
+            if (said is not null)
+                foreach (var (field, folder) in new[] { ("LipSyncData_En", "GEV_EN"), ("LipSyncData_Ja", "GEV_JP") })
+                {
+                    var track = $"{LipSyncs}{folder}/DA_LipSync_{key}";
+                    project.SetAsset(new AssetCopy($"{LipSyncs}{folder}/{Lips}", track) { Voice = said });
+                    lips[field] = track;
+                }
+            project.SetListEntry(new ListEntry(at.Data, "", TalkInfo, at.From, Unvoiced(at.Entries[at.From], key, lips)));
             keys.Add(key);
             answers[$"ChoiceText[{i}]"] = $"{at.Table}.{at.Namespace} {key}";
 
@@ -120,7 +133,7 @@ public static partial class LineTemplate
             if (Moods.TryGetValue(gesture, out var mood))
                 line["Emotion"] = mood.Emotion;
             branch = Lead(branch, Step(Talk, line), Out);
-            if (choice.Said?[i] is { Length: > 0 } said)
+            if (said is not null)
                 branch = Lead(branch, Step(Bark, new()
                 {
                     ["AkEvent"] = said,
