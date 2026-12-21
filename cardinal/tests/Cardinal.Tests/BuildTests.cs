@@ -195,6 +195,7 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         var notes = QuestTemplate.Add(game, fixture.Settings, project, new NewQuest(20020, id, "Rats in the Cellar", "Clear them out."));
         Assert.Equal(4, notes.Count);
         Assert.Equal(id + 1, QuestTemplate.NextId(game, project));
+        Assert.Equal([(id, "Rats in the Cellar")], QuestTemplate.Made(project));
         var four = (id % 10000).ToString("0000");
         Assert.Equal(4, project.AddedAssets.Count);
         Assert.Equal(["QuestName_Sub_" + four, "QuestDescription_Sub_" + four], project.AddedText.Select(t => t.Key));

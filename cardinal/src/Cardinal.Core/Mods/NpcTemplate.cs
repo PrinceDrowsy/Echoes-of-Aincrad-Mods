@@ -182,7 +182,7 @@ public static partial class NpcTemplate
 
         var shown = TownTemplate.Shown(game, sources.Single(s => s.Id == TownTemplate.Table).Load(game), from.Town) ?? town;
         var spoken = npc.Gives is { } gives
-            ? $"its own copies of the {talks.Count} conversations side story {talks[0].Story} has, from offering quest {gives} to thanking you for it, with {said.Count} lines of its own words (the giver's English for now, as {said[0].Key} on; change them with text set), and finishing the quest moves its story on as it did the giver's"
+            ? $"its own copies of the {talks.Count} conversations side story {talks[0].Story} has, from offering quest {gives} to thanking you for it, with {said.Count} lines of its own words (the giver's English for now, as {said[0].Key} on; rewrite them on the Text tab or with text set), and finishing the quest moves its story on as it did the giver's"
             : npc.Script is null
                 ? $"Cardinal's starter conversation, {said.Count} lines of its own ({string.Join(", ", said.Select(s => s.Key))} in {Game.TextNamespace}; change them with text set)"
                 : $"its own copy of {talks[0].From}: its steps that named NPC {speaker} now name it";

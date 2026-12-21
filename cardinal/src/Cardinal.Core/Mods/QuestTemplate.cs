@@ -52,6 +52,18 @@ public static partial class QuestTemplate
         return taken;
     }
 
+    /// <summary>The side quest a Quests table row stands for: QST_Free_20020 or its parent QST_Sub_0020 are both 20020. Null for other quests.</summary>
+    public static int? Number(string row) =>
+        row.StartsWith("QST_Free_2") && int.TryParse(row["QST_Free_".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var free) && free < 30000 ? free
+        : row.StartsWith("QST_Sub_") && int.TryParse(row["QST_Sub_".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var sub) ? 20000 + sub
+        : null;
+
+    /// <summary>The project's new quests, by number, with their English names.</summary>
+    public static IReadOnlyList<(int Id, string Name)> Made(ModProject project) =>
+        project.AddedAssets.Select(a => QuestPackage().Match(a.Package)).Where(m => m.Success && m.Value.StartsWith("/QST_Free_"))
+            .Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))
+            .Select(id => (id, project.FindAddedText(Game.TextNamespace, "QuestName_Sub_" + Short(id))?.English ?? "")).ToList();
+
     /// <summary>The side quest a project's quest copies, and its own flow's package, or null when the project has no quest of that number.</summary>
     public static (int From, string Flow)? Made(ModProject project, int quest) =>
         project.FindAsset(Free + quest) is { } playable && QuestPackage().Match(playable.From) is { Success: true } source
@@ -106,7 +118,7 @@ public static partial class QuestTemplate
             (retargets.Count > 0 ? $", where {retargets.Count} {(retargets.Count == 1 ? "step" : "steps")} that named quest {quest.From} now name {quest.Id}." : "."),
             $"Its name and description are QuestName_Sub_{id} and QuestDescription_Sub_{id} in {Game.TextNamespace}. Translate them on the Text tab.",
             $"Change what it asks with asset set on {parent.Package} (enemies in QuestData.MobCharMap, a boss in QuestData.PlacementCharMap, items in QuestData.ClearCondition), and its story on the Scripts tab.",
-            "Nobody hands it out yet: give an NPC's conversation a ReceiveQuest step with this number.",
+            $"Nobody hands it out yet: give it to a new NPC (New NPC's Gives a quest, or new npc --gives {quest.Id}), who talks the way the giver of quest {quest.From} does.",
         ];
     }
 
