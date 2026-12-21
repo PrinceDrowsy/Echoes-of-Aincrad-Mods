@@ -380,6 +380,38 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         }
     }
 
+    // A schedule is the game's own: story windows, each with a place of its own, read and written as stops.
+    [Fact]
+    public void ANewNpcKeepsASchedule()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        var project = new ModProject { Name = "Schedule" };
+        var id = NpcTemplate.NextId(game, project);
+        NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Name: "Ayla"));
+        Assert.Equal([new Stop(0, -1, -1, -1, "-71766 150562 24100", 50)], NpcSchedules.Read(project, id));
+        Assert.Contains(NpcSchedules.Steps(game), s => s.Label == "13000, Town of Beginnings: Speak with the Item Seller.");
+
+        Stop[] stops = [new(0, 13000, -1, -1, "-71766 150562 24100", 50), new(32000, -1, 1000, 3000, "-71000 151000 24100", 90)];
+        NpcSchedules.Set(game, fixture.Settings, project, id, stops);
+        Assert.Equal(stops, NpcSchedules.Read(project, id));
+        Assert.Throws<EditException>(() => NpcSchedules.Set(game, fixture.Settings, project, id, [new(5000, 4000, -1, -1, "0 0 0", null)]));
+        // Back to one stop, and the second place goes with it.
+        NpcSchedules.Set(game, fixture.Settings, project, id, stops[..1]);
+        Assert.DoesNotContain(project.AddedAssets, a => a.Name == $"NPCAction_{id}_2");
+        NpcSchedules.Set(game, fixture.Settings, project, id, stops);
+
+        Assert.DoesNotContain(ModBuilder.Check(game, fixture.Settings, project), p => p.Blocks);
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        RegistryPatch.Build(fixture.Settings);
+        using var modded = Game.Open(fixture.Settings, true);
+        var data = project.AddedAssets.Single(a => a.Name == $"NPCData_{id}").Package;
+        var sequence = JObject.FromObject(modded.Load<UObject>(AssetCopier.File(data)).Properties.ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue))["SequenceData"]!;
+        Assert.Equal([0, 32000], sequence.Select(s => (int)s["Min"]!));
+        Assert.Equal(1000, (int)sequence[1]!["SubMin"]!);
+        Assert.EndsWith($"NPCAction_{id}_2", ((string?)sequence[1]!["Actions"]!["AssetPathName"])!.Split('.')[0]);
+    }
+
     [Fact]
     public void ASpotSavedInGameNamesItsTown()
     {
