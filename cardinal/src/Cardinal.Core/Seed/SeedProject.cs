@@ -42,6 +42,7 @@ public static class SeedProject
     const string Name = "EchoesofAincrad";
     public const string TexturesFolder = "Textures";
     public const string MeshesFolder = "Meshes";
+    public const string ExportsFolder = "Exports";
     static readonly string[] Images = [".png", ".jpg", ".jpeg", ".tga", ".bmp"];
 
     public static bool IsProject(string folder) => File.Exists(Path.Combine(folder, Name + ".uproject"));

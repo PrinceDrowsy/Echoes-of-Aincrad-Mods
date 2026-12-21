@@ -267,22 +267,25 @@ public partial class MainWindow : Window
             return;
         }
         var current = game;
-        var (textures, problem) = await Run("Reading the Seed project...", () =>
+        var (textures, meshes, problem) = await Run("Reading the Seed project...", () =>
         {
             try
             {
-                return (SeedProject.Textures(current, folder), (string?)null);
+                return (SeedProject.Textures(current, folder), SeedProject.Meshes(current, folder), (string?)null);
             }
             catch (EditException e)
             {
-                return ([], e.Message);
+                return ([], [], e.Message);
             }
         });
-        SeedGrid.ItemsSource = textures?.Select(t => new SeedRow(Path.GetRelativePath(Path.Combine(folder, SeedProject.TexturesFolder), t.File),
-            t.Package, t.Like is null ? "Replaces the game's" : $"New, set up like {t.Like[(t.Like.LastIndexOf('/') + 1)..]}",
-            $"{t.Width}x{t.Height}")).ToList();
-        Status.Text = SeedInfo.Text = problem ?? $"{folder}: {textures?.Count ?? 0} images. " +
-            (textures is { Count: > 0 } ? "" : "Put images in the Textures folder, then press Refresh.");
+        static string Leaf(string package) => package[(package.LastIndexOf('/') + 1)..];
+        SeedGrid.ItemsSource = (textures ?? []).Select(t => new SeedRow(Path.GetRelativePath(folder, t.File), t.Package,
+                t.Like is null ? "Replaces the game's" : $"New, set up like {Leaf(t.Like)}", $"{t.Width}x{t.Height}"))
+            .Concat((meshes ?? []).Select(m => new SeedRow(Path.GetRelativePath(folder, m.File), m.Package,
+                m.Donor == m.Package ? "Replaces the game's" : $"New, borrows from {Leaf(m.Donor)}", "")))
+            .ToList();
+        Status.Text = SeedInfo.Text = problem ?? $"{folder}: {textures?.Count ?? 0} images, {meshes?.Count ?? 0} meshes. " +
+            (textures is { Count: > 0 } || meshes is { Count: > 0 } ? "" : "Put images in the Textures folder or meshes in the Meshes folder, then press Refresh.");
     }
 
     async void NewSeed(object sender, RoutedEventArgs e)
@@ -323,6 +326,27 @@ public partial class MainWindow : Window
             return;
         var textures = Directory.CreateDirectory(Path.Combine(folder, SeedProject.TexturesFolder)).FullName;
         Process.Start("explorer.exe", textures);
+    }
+
+    void OpenSeedMeshes(object sender, RoutedEventArgs e)
+    {
+        if (settings.SeedFolder is not { } folder || !SeedProject.IsProject(folder))
+            return;
+        Process.Start("explorer.exe", Directory.CreateDirectory(Path.Combine(folder, SeedProject.MeshesFolder)).FullName);
+    }
+
+    // The export lands beside Meshes rather than in it: it's a starting point to reshape, and only what's renamed and put
+    // in Meshes gets built.
+    async void ExportSeedMesh(object sender, RoutedEventArgs e)
+    {
+        if (game is null || settings.SeedFolder is not { } folder || !SeedProject.IsProject(folder) || SeedExportName.Text.Trim() is not { Length: > 0 } mesh)
+            return;
+        var current = game;
+        var exports = Path.Combine(folder, SeedProject.ExportsFolder);
+        if (await Run($"Exporting {mesh}...", () => Seed.Glb.Export(current, mesh, exports)) is not { } file)
+            return;
+        Status.Text = $"Exported {Path.GetFileName(file)} into {exports}. Reshape it in Blender, then put it in the Meshes folder at the path of the mesh it becomes.";
+        Process.Start("explorer.exe", $"/select,\"{file}\"");
     }
 
     async void RefreshSeed(object sender, RoutedEventArgs e) => await ShowSeed();
