@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Cardinal.Mods;
 
@@ -17,15 +19,52 @@ public static class Retoc
     /// Extracts one asset from the unmodded game into folder, at its path inside the game.
     /// retoc only reads the containers directly in the Paks folder, never ~mods, and a patch container wins over the base one.
     /// </summary>
-    public static string Extract(Settings settings, string file, string folder)
+    public static string Extract(Settings settings, string file, string folder) => Extract(settings, file, folder, settings.PaksFolder!);
+
+    /// <summary>Extracts one asset from an installed mod's container, a .utoc under the Paks folder, into folder.</summary>
+    public static string ExtractFrom(Settings settings, string container, string file, string folder) =>
+        Extract(settings, file, folder, Beside(settings, container));
+
+    static string Extract(Settings settings, string file, string folder, string input)
     {
         var (ok, output) = Tools.Run("retoc.exe", "-a", settings.HexKey(), "to-legacy", "--version", EngineVersion, "--no-shaders",
-            "--filter", file, settings.PaksFolder!, folder);
+            "--filter", file, input, folder);
         var extracted = Path.Combine(folder, file);
         if (!ok || !File.Exists(extracted))
             throw new GameReadException($"{file} couldn't be extracted from the game files. {output}".Trim());
         return extracted;
     }
+
+    // A mod's container can't be read alone: its assets lean on the game's global container for the engine's own
+    // classes. So it gets a folder of its own beside that one, made of hard links, so nothing gets copied. A link keeps
+    // the file it was made from, so a container rebuilt since gets a fresh folder.
+    static string Beside(Settings settings, string container)
+    {
+        var utoc = Path.GetFullPath(container);
+        var file = new FileInfo(utoc);
+        return staged.GetOrAdd($"{utoc}|{file.Length}|{file.LastWriteTimeUtc.Ticks}", _ => Stage(settings, utoc));
+    }
+
+    static string Stage(Settings settings, string utoc)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "Cardinal", "beside-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var global = Path.Combine(settings.PaksFolder!, "global");
+        var own = Path.ChangeExtension(utoc, null);
+        foreach (var (from, ext) in new[] { (global, ".utoc"), (global, ".ucas"), (own, ".utoc"), (own, ".ucas"), (own, ".pak") })
+            if (File.Exists(from + ext))
+            {
+                var to = Path.Combine(folder, Path.GetFileName(from) + ext);
+                if (!CreateHardLink(to, from + ext, 0))
+                    File.Copy(from + ext, to);
+            }
+        return folder;
+    }
+
+    static readonly ConcurrentDictionary<string, string> staged = new(StringComparer.OrdinalIgnoreCase);
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode)]
+    static extern bool CreateHardLink(string link, string existing, nint security);
 
     /// <summary>
     /// Packs every asset under folder into a container: name.utoc, .ucas and .pak in output.
