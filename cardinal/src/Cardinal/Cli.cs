@@ -121,6 +121,11 @@ static class Cli
                 KEY, a bark from barks, on the speaker as the line appears, with its lip sync; a line without one
                 needs --silent, so none goes silent by accident. The text stays up for the game's reading time
                 either way. --camera cuts to the speaker first, copying one of the scene's own shots of them.
+          new choice PROJECT --script SCRIPT --after STEP --answers "A|B[|C|D]" [--replies "R1|R2..." --voices "KEY|silent..."]
+                Adds a question for the player right after the line at STEP: two to four answers, split by |. With
+                --replies, the line's speaker says one back to each answer, voiced by the bark at the same place in
+                --voices or silent on purpose; every branch then goes on to where the scene went. Add more lines to
+                a branch after its reply with new line.
           new npc PROJECT --from NPC --at "X Y Z" [--name NAME] [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
                 Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z (or "here",
                 where you last pressed Ctrl+F7 in game with Cardinal Mappings installed), facing
@@ -258,6 +263,7 @@ static class Cli
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "line" => WithUnmoddedGame(options, (game, _) => NewLine(game, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "npc" => WithUnmoddedGame(options, (game, settings) => NewNpc(game, settings, w[2], options)),
+                3 when Word(0) == "new" && Word(1) == "choice" => WithUnmoddedGame(options, (game, _) => NewChoice(game, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "quest" => WithUnmoddedGame(options, (game, settings) => NewQuest(game, settings, w[2], options)),
                 3 when Word(0) == "asset" && Word(1) == "show" => WithUnmoddedGame(options, (game, settings) => ShowAsset(game, settings, w[2])),
                 6 when Word(0) == "asset" && Word(1) == "set" => WithUnmoddedGame(options, (game, settings) => SetField(game, settings, w[2], w[3], w[4], w[5])),
@@ -873,6 +879,28 @@ static class Cli
         return Print($"Changed {changes.Count} {(changes.Count == 1 ? "thing" : "things")} about NPC {id}'s look in {projectPath}.");
     }
 
+    static int NewChoice(Game game, string projectPath, Options options)
+    {
+        static string[] Split(string text) => text.Split('|', StringSplitOptions.TrimEntries);
+        var answers = Split(options.Required("answers"));
+        List<ChoiceReply>? replies = null;
+        if (options.Value("replies") is { } said)
+        {
+            var words = Split(said);
+            var voices = options.Value("voices") is { } barks ? Split(barks)
+                : throw new ArgumentException("Each reply needs a bark from barks, or silent, in --voices, in the same order.");
+            if (voices.Length != words.Length)
+                throw new ArgumentException($"--voices needs one bark or silent for each of the {words.Length} replies.");
+            replies = words.Zip(voices, (text, voice) => voice.Equals("silent", StringComparison.OrdinalIgnoreCase)
+                ? new ChoiceReply(text, Silent: true)
+                : new ChoiceReply(text, voice)).ToList();
+        }
+        var project = ModProject.Load(projectPath);
+        var keys = LineTemplate.Add(game, project, new NewChoice(options.Required("script"), options.Required("after"), answers, replies));
+        project.Save(projectPath);
+        return Print($"Added a choice with {keys.Count} answers ({string.Join(", ", keys)}) to {projectPath}. Translate them on the Text tab like any other line.");
+    }
+
     static int NewQuest(Game game, Settings settings, string projectPath, Options options)
     {
         var project = OpenOrNew(projectPath);
@@ -1009,7 +1037,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "answers", "replies", "voices"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];
