@@ -303,7 +303,7 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         ItemTemplate.Add(game, fixture.Settings, frost, sources, new NewItem(Maces, "2", 0, "Frost Mace", "Cold to the touch.") { Hanger = "someone.frost:mace" });
         Assert.Contains(frost.AddedRows, r => r.Table == Maces && r.Key == "{@someone.frost:mace}");
         Assert.Contains(frost.AddedAssets, a => a.Package.EndsWith("AvatarParts_Mace_{@someone.frost:mace:00000}"));
-        Assert.Empty(ModBuilder.Check(game, fixture.Settings, frost).Where(p => p.Blocks));
+        Assert.DoesNotContain(ModBuilder.Check(game, fixture.Settings, frost), p => p.Blocks);
         ModBuilder.Install(game, fixture.Settings, frost, false);
         var stats = new ModProject { Name = "Stats" };
         stats.Set(new ModEdit(Maces, "2", "WeaponAttack", "77", "25"));
@@ -327,6 +327,39 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         var again = HangerPatch.Build(fixture.Settings);
         Assert.Equal(number, again.Numbers["someone.frost:mace"]);
         Assert.All(bytes.Zip(again.Files.Order().Select(File.ReadAllBytes)), pair => Assert.True(pair.First.AsSpan().SequenceEqual(pair.Second)));
+    }
+
+    // A curve table is a value by level, so a sword skill's damage scales by editing its keys like any other field.
+    [Fact]
+    public void ASwordSkillScalesByItsCurveTable()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string Linear = "Skills/CT_SkillLevel_Linear";
+        var sources = TableCatalog.Discover(game);
+        Assert.Contains(sources, s => s.Id == "Enemies/CT_E001001");
+        Assert.Single(sources, s => s.Id == "Enemies/CT_E012001");
+        var linear = sources.Single(s => s.Id == Linear).Load(game);
+        Assert.Equal(["BaseATK_1", "ATKModifier_1", "CoolTime", "SP"], linear.Rows.Select(r => r.Key));
+        Assert.Equal("200", Value(game, Linear, "BaseATK_1", "Keys[1].Value"));
+
+        var project = new ModProject { Name = "Curves" };
+        project.Set(new ModEdit(Linear, "BaseATK_1", "Keys[1].Value", "260", "200"));
+        project.Set(new ModEdit(Linear, "CoolTime", "Keys[3].Value", "9.5", "16"));
+        project.SetListEntry(new ListEntry(Linear, "SP", "Keys", 3, new() { ["Time"] = "11", ["Value"] = "30" }));
+        project.SetRow(new RowAddition(Linear, "BaseATK_2", "BaseATK_1", new() { ["Keys[0].Value"] = "60" }));
+        Assert.Contains(ModBuilder.Check(game, fixture.Settings, new ModProject { Name = "Bad", Edits = [new ModEdit(Linear, "SP", "Keys[9].Value", "1", null)] }),
+            p => p.Blocks);
+        Assert.DoesNotContain(ModBuilder.Check(game, fixture.Settings, project), p => p.Blocks);
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        Assert.Equal("260", Value(modded, Linear, "BaseATK_1", "Keys[1].Value"));
+        Assert.Equal("9.5", Value(modded, Linear, "CoolTime", "Keys[3].Value"));
+        Assert.Equal(("11", "30"), (Value(modded, Linear, "SP", "Keys[4].Time"), Value(modded, Linear, "SP", "Keys[4].Value")));
+        Assert.Equal("31", Value(modded, Linear, "SP", "Keys[3].Value"));
+        Assert.Equal(("60", "120"), (Value(modded, Linear, "BaseATK_2", "Keys[0].Value"), Value(modded, Linear, "BaseATK_1", "Keys[0].Value")));
+        Assert.Equal(Value(game, Linear, "ATKModifier_1", "Keys[1].Value"), Value(modded, Linear, "ATKModifier_1", "Keys[1].Value"));
     }
 
     // Shops keep their goods in a map of shop number to items, so a path takes the shop's number as a key.

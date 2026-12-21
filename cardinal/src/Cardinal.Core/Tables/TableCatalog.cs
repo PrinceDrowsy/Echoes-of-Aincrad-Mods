@@ -36,13 +36,15 @@ public static class TableCatalog
         var sources = new List<TableSource>();
         var curated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        void AddDataTable(string group, string path)
+        void AddFile(string group, string path, Func<Game, string, string, Table> load)
         {
             if (!curated.Add(path))
                 return;
             var name = Path.GetFileNameWithoutExtension(path);
-            sources.Add(new TableSource(group, name, AssetPath(path), g => DataTable(g, path, name), new EditTarget(path, null)));
+            sources.Add(new TableSource(group, name, AssetPath(path), g => load(g, path, name), new EditTarget(path, null)));
         }
+
+        void AddDataTable(string group, string path) => AddFile(group, path, DataTable);
 
         void AddMap(string group, string name, string asset, string map) =>
             sources.Add(new TableSource(group, name, AssetPath(asset), g => AssetMap(g, asset, name, map), new EditTarget(asset, map)));
@@ -81,6 +83,11 @@ public static class TableCatalog
         foreach (var path in game.FindFiles("ROD/", ".uasset").Where(p => Path.GetFileName(p).StartsWith("DT_")))
             AddDataTable("Other", path);
 
+        // Curve tables hold values by level: a sword skill's damage and cooldown, an enemy's health and EXP, the hero's growth.
+        // Some files are listed twice in different case (012_WildMan and 012_Wildman), and curated keeps just one.
+        foreach (var path in game.FindFiles("ROD/", ".uasset").Where(p => Path.GetFileName(p).StartsWith("CT_")))
+            AddFile(path.Contains("/Enemies/") ? "Enemies" : path.Contains("/SwordSkill/") || path.Contains("/Passive/") ? "Skills" : "Other", path, Curves);
+
         return sources;
     }
 
@@ -95,6 +102,13 @@ public static class TableCatalog
         var table = game.Load<UDataTable>(path);
         var rows = table.RowMap.Select(row => Row(game, row.Key.Text, ToJson(row.Value))).ToList();
         return new Table(name, AssetPath(path), rows);
+    }
+
+    static Table Curves(Game game, string path, string name)
+    {
+        var table = game.Load<UCurveTable>(path);
+        var rows = table.RowMap.Select(row => Row(game, row.Key.Text, ToJson(row.Value))).ToList();
+        return new Table(name, AssetPath(path), rows, spread: true);
     }
 
     // Some data assets hold their rows as maps, one per kind, such as the item asset's MaterialItemDataAsMap.

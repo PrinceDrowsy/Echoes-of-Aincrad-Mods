@@ -38,6 +38,8 @@ public sealed class EditableAsset
     // the nearest class the mappings know.
     readonly Dictionary<string, string> parents;
 
+    CurveRows? curves;
+
     internal EditableAsset(string file, UAsset asset, string? problem, Dictionary<string, string>? parents = null)
     {
         File = file;
@@ -152,6 +154,7 @@ public sealed class EditableAsset
     public void Write(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        curves?.Store();
         asset.Write(path);
     }
 
@@ -189,11 +192,15 @@ public sealed class EditableAsset
                 };
             if (i < parts.Length - 1)
                 fields = property is StructPropertyData nested
-                    ? nested.Value
+                    ? Fields(nested)
                     : throw new EditException($"{field} can't be edited: {parts[i]} isn't a plain group of fields.");
         }
         return property!;
     }
+
+    // A curve key is saved natively, so its struct holds one value that holds the fields.
+    static List<PropertyData> Fields(StructPropertyData group) =>
+        group.Value is [SimpleCurveKeyPropertyData key] ? key.Value : group.Value;
 
     static (string Name, string? Key) Part(string part)
     {
@@ -224,7 +231,7 @@ public sealed class EditableAsset
             throw new EditException(Problem);
         if (target.Map is null)
         {
-            var rows = DataTable().Table.Data;
+            var rows = Rows();
             if (rows.Any(r => r.Name.ToString() == row.Key))
                 throw new EditException($"The game already has a row {row.Key}.");
             var copy = Copy(rows.FirstOrDefault(r => r.Name.ToString() == row.From)
@@ -308,7 +315,7 @@ public sealed class EditableAsset
             else if (copy is not StructPropertyData fields)
                 throw new EditException($"{entry.List} holds plain values, which have no fields to set. Set the value itself with an empty path.");
             else
-                SetField(fields.Value, field, text, true);
+                SetField(Fields(fields), field, text, true);
         }
         if (commit)
             list.Value = [.. list.Value, copy];
@@ -952,9 +959,11 @@ public sealed class EditableAsset
         (Problem is null ? asset.Exports.OfType<StringTableExport>().FirstOrDefault()?.Table : null)
         ?? throw new EditException(Problem ?? $"{Path.GetFileName(File)} isn't a string table.");
 
-    DataTableExport DataTable() =>
-        asset.Exports.OfType<DataTableExport>().FirstOrDefault()
-        ?? throw new EditException($"{Path.GetFileName(File)} isn't a data table.");
+    // A data table's rows, or a curve table's: both are named groups of fields.
+    List<StructPropertyData> Rows() =>
+        asset.Exports.OfType<DataTableExport>().FirstOrDefault()?.Table.Data
+        ?? (curves ??= CurveRows.Of(asset))?.Rows
+        ?? throw new EditException($"{Path.GetFileName(File)} isn't a data table or a curve table.");
 
     MapPropertyData Map(EditTarget target) =>
         asset.Exports.OfType<NormalExport>().SelectMany(e => e.Data).OfType<MapPropertyData>()
@@ -964,7 +973,7 @@ public sealed class EditableAsset
     List<PropertyData> RowFields(EditTarget target, string row)
     {
         if (target.Map is null)
-            return DataTable().Table.Data.FirstOrDefault(r => r.Name.ToString() == row)?.Value
+            return Rows().FirstOrDefault(r => r.Name.ToString() == row)?.Value
                    ?? throw new EditException($"There's no row {row}.");
 
         foreach (var (key, value) in Map(target).Value)
