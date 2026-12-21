@@ -351,7 +351,7 @@ public static partial class NpcTemplate
         return fields;
     }
 
-    // Finishing the quest moved the giver's story on to its thank-you; now it moves the NPC's.
+    // Finishing the quest moves the giver's story on to its thank-you; in the copy it moves the NPC's.
     static void Finishing(Game game, ModProject project, int quest, string? story, string id)
     {
         var (source, flow) = QuestTemplate.Made(project, quest)!.Value;

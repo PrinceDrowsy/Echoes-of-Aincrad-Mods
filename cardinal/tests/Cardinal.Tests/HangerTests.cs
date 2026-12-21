@@ -90,7 +90,7 @@ public class HangerTests
     [Fact]
     public void EveryPoolStaysClearOfTheGamesNumbers()
     {
-        // From the 1.1.1 survey: weapons and shields stop at 99, outfit sets at 99, usables at 74.
+        // 1.1.1's own numbers: weapons and shields stop at 99, outfit sets at 99, usables at 74.
         foreach (var kind in new[] { "MaceWeaponItem", "ScimitarWeaponItem", "ShieldItem" })
             Assert.True(Hangers.For(kind)!.First > 99);
         Assert.True(Hangers.For("OutfitSet")!.First > 99 && Hangers.For("OutfitSet")!.Last < 1000);

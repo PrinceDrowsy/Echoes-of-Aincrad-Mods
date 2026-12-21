@@ -39,8 +39,8 @@ public static class LipSync
         var smooth = mixed.Select((_, f) => Enumerable.Range(0, Shapes.Length)
             .Select(v => 0.25 * mixed[Math.Max(f - 1, 0)][v] + 0.5 * mixed[f][v] + 0.25 * mixed[Math.Min(f + 1, length - 1)][v]).ToArray()).ToList();
         // A frame keeps its two leading shapes, as the game's do, and faces add them up. So it's the pair's sum that has
-        // to match the game's own tracks, which reach 0.83 in the widest tenth of their speech. Pushing the single
-        // widest frame to the top instead dropped the jaw halfway to the chest on every "Got it". (；・∀・)
+        // to match the game's own tracks, which reach 0.83 in the widest tenth of their speech. Scaled to the single
+        // widest frame, a long "Got it" would drop the jaw halfway to the chest. (；・∀・)
         var kept = smooth.Select(shape => shape.Select((power, v) => (Vowel: (byte)v, Power: power))
             .OrderByDescending(s => s.Power).Take(2).ToList()).ToList();
         var open = kept.Select(pair => pair.Sum(s => s.Power)).Where(sum => sum > 0.02).Order().ToList();
