@@ -2281,6 +2281,35 @@ public partial class MainWindow : Window
         Status.Text = $"Changed {changes.Count} {(changes.Count == 1 ? "thing" : "things")} about NPC {npc}'s look. Build and install to see it in game.";
     }
 
+    async void EditQuest(object sender, RoutedEventArgs e)
+    {
+        if (game is null)
+            return;
+        var quest = EditList.SelectedItems.Cast<ChangeRow>().Select(r => r.Edit).OfType<AssetCopy>()
+            .Select(c => QuestTemplate.Number(c.Name)).FirstOrDefault(n => n is not null);
+        if (quest is not { } id || QuestTemplate.Made(project, id) is null)
+        {
+            Status.Text = "Select one of your quest's assets first, such as QST_Free_20900. New quest from this row on the Quests table adds one.";
+            return;
+        }
+        var (current, editing) = (game, project);
+        if (await Run("Reading the quest...", () => new
+            {
+                Page = QuestPages.Read(settings, editing, id),
+                Items = QuestPages.Items(current, editing),
+                Lots = QuestPages.Lots(current),
+            }) is not { } read)
+            return;
+        var name = QuestTemplate.Made(project).FirstOrDefault(q => q.Id == id).Name;
+        var dialog = new QuestPageWindow(read.Page, name, read.Items, read.Lots) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.Changed is not { } changed)
+            return;
+        if (await Run("Changing the quest...", () => { QuestPages.Set(current, settings, editing, changed); return true; }) != true)
+            return;
+        MarkDirty();
+        Status.Text = $"Changed quest {id}. Build and install to play it.";
+    }
+
     async void BuildToFolder(object sender, RoutedEventArgs e)
     {
         if (game is null || ChooseFolder("Build the mod into") is not { } folder)

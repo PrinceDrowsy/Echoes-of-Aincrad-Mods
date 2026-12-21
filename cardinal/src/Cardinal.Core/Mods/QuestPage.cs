@@ -73,14 +73,17 @@ public static partial class QuestPages
         entries.ForEach(project.SetListEntry);
     }
 
-    /// <summary>Every item there is, the project's own new ones last, by the category and number the game points at them by.</summary>
+    /// <summary>Every item there is, by name, the project's own new ones last, by the category and number the game points at them by.</summary>
     public static IReadOnlyList<Choice> Items(Game game, ModProject project)
     {
         var kinds = TableCatalog.Discover(game).Where(s => s.Group == "Items" && s.Target?.Map is not null && s.Name.EndsWith("Item")).ToList();
         var items = new List<Choice>();
+        // Skill points and the like have no name of their own in the game's text, so they go by their kind.
         foreach (var kind in kinds)
             foreach (var row in kind.Load(game).Rows)
-                items.Add(new Choice($"{ItemTemplate.Category(kind)} {row.Key}", $"{row.Text.GetValueOrDefault("ItemKey", "?")} ({Short(kind)} {row.Key})"));
+                items.Add(new Choice($"{ItemTemplate.Category(kind)} {row.Key}",
+                    $"{row.Text.GetValueOrDefault("ItemKey") ?? Words().Replace(Short(kind), " $1")} ({Short(kind)} {row.Key})"));
+        items.Sort((a, b) => string.Compare(a.Label, b.Label, StringComparison.OrdinalIgnoreCase));
         foreach (var row in project.AddedRows.Where(r => kinds.Any(k => k.Id == r.Table)))
         {
             var kind = kinds.First(k => k.Id == row.Table);
@@ -171,6 +174,9 @@ public static partial class QuestPages
 
     [GeneratedRegex(@"^QuestData\.(?:MobCharMap|PlacementCharMap)\[(?<spot>[^\]]+)\]\.(?:(?<rush>Rush)|Normal)?(?:EnemyAssignParams\.FloorCharAssignParams\[\d+\]\.MazeDepthCharGroupLotKeys\[\d+\]|CharGroupLotKey)$")]
     private static partial Regex LotPath();
+
+    [GeneratedRegex(@"(?<=[a-z])([A-Z])")]
+    private static partial Regex Words();
 
     [GeneratedRegex(@"/BP_E(\d{6})\.")]
     private static partial Regex Blueprint();
