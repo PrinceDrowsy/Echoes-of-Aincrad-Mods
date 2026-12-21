@@ -51,7 +51,7 @@ The game keeps each language's text in one file, `Localization/Game/<language>/G
 
 A sword that's all yours, with its own name and stats? Here's how. ( •̀ ω •́ )✧
 
-Select an item in one of the Items tables that end in `Item`, such as **UseItem** (potions and other consumables), and press **New item from this row**. The heal, Col, sphere and skill point tables aren't offered: each holds one field pickup that's used on the spot, so a copy could never be held. Give it an ID (the next free one is filled in), an English name and a description. The new item:
+Select an item in one of the Items tables that end in `Item`, such as **UseItem** (potions and other consumables), and press **New item from this row**. The heal, Col, sphere and skill point tables aren't offered: each holds one field pickup that's used on the spot, so a copy could never be held. Give it a name or an ID (see below), an English name and a description. The new item:
 
 - is a copy of the selected one, so it has the same icon, rarity, prices and effects until you change them. Its row shows up highlighted at the bottom of the table, and you can change its values there like any other. An icon of its own is a new texture made with The Seed; see [Textures with The Seed](#textures-with-the-seed).
 - gets new text keys for its name and description in the game's main string table, named like the game's own (`ItemName_Usable_<ID>`). Every language shows the English until you give it its own: new lines are listed first on the Text tab.
@@ -62,7 +62,9 @@ Select an item in one of the Items tables that end in `Item`, such as **UseItem*
 
 To get it in game, add it to a chest or an enemy's drops with a list entry (see [Lists in tables](#lists-in-tables)), point an existing recipe's result at it (`ItemData.ItemId` in a recipe table), or give it to yourself with a dev mod. Cardinal can't put it in a shop yet: the shop list can't be written back with current mappings. It also isn't added to the in-game database (`DT_ItemDatabase`).
 
-A new item changes the item asset and the main string table, so two mods that add items always replace each other's copies of those files. Merge them to keep both. Two mods adding the same ID to the same table clash, and the later one in the merge wins.
+A new item with an ID changes the item asset and the main string table, so two mods that add items always replace each other's copies of those files. Merge them to keep both. Two mods adding the same ID to the same table clash, and the later one in the merge wins.
+
+**A name instead of a number.** Are you tired of picking an ID and just *hoping* nobody else picked it too? (╯°□°)╯ Give your item a name instead, like `someone.frost:frost_mace` (the window fills one in from your project and the item's English name), or use `new item --named`. Your mod then carries the item by name, and **Patch** gives it a number on each player's PC, from a block far away from the game's own numbers. The same mods always get the same numbers on every PC, so co-op works, and no other mod or game update can take yours. Patch builds every named item on top of whatever the installed mods already change, so two mods adding named items don't knock each other's out either, no merging needed. Wherever a project needs the number, it writes `{@someone.frost:frost_mace}` and Patch fills it in. Weapons, shields, outfits, usables, materials and key items can have names; a model of its own for a named weapon comes with mesh import.
 
 ## Lists in tables
 
@@ -207,7 +209,7 @@ Cardinal.exe import mod FOLDER PROJECT.json
 Cardinal.exe set PROJECT.json TABLE ROW FIELD VALUE
 Cardinal.exe entry PROJECT.json TABLE ROW LIST [--from N] [--set FIELD=VALUE[,FIELD=VALUE...]]
 Cardinal.exe rule PROJECT.json TABLE FIELD CHANGE [--where FIELD=VALUE[,FIELD=VALUE...]]
-Cardinal.exe new item PROJECT.json --from ROW --name TEXT --description TEXT [--id ID] [--category TABLE] [--own-mesh]
+Cardinal.exe new item PROJECT.json --from ROW --name TEXT --description TEXT [--named AUTHOR.MOD:ITEM | --id ID] [--category TABLE] [--own-mesh]
 Cardinal.exe build PROJECT.json --out DIR
 Cardinal.exe build PROJECT.json --install [--force]
 Cardinal.exe clean PROJECT.json
@@ -268,7 +270,7 @@ Cardinal.exe help
 - `npc look` prints a project NPC's look, one field per line, or changes it with `FIELD=VALUE`: `Kind`, the meshes (`HeadMesh`, `HeadGearMesh` for hair, `HeadDressMesh`, `BodyMesh`, `GlovesMesh`, `LowerMesh`; a path or just a name like `SK_CHR_HJ019`, empty for none), face parts by number (`Pupil`, `Eyebrows`, `Eyeline`, `Nose`), body sliders, `MeshScale` and colours in hex. `npc choices` lists what one of them can be.
 - `new quest` adds a side quest that starts as a copy of side quest `QUEST` (a number, as in 20020); see [Adding quests](#adding-quests). Without `--id` it takes the next free number from 20900.
 - `asset show` lists every value inside the game asset `ASSET` (a `/Game` path), with the path `asset set` takes; `asset set` changes one. See [Changing values inside assets](#changing-values-inside-assets).
-- `new item` adds an item to the project; see [Adding items](#adding-items). `--category` is the item table, such as `Items/UseItem`, and is needed when `ROW` is an ID in more than one. Without `--id` it takes the next free ID. `--own-mesh` gives a weapon or shield a mesh named for its ID. For text the project adds, `text set` sets one language's line, and empty text makes that language show the English again.
+- `new item` adds an item to the project; see [Adding items](#adding-items). `--category` is the item table, such as `Items/UseItem`, and is needed when `ROW` is an ID in more than one. `--named` gives it a name that Patch numbers on each player's PC instead of an ID; without either it takes the next free ID. `--own-mesh` gives a weapon or shield a mesh named for its ID. For text the project adds, `text set` sets one language's line, and empty text makes that language show the English again.
 - `set`, `text set`, `text import`, `new item`, `new part`, `new line`, `new choice`, `new npc`, `new quest`, `npc look`, `asset set`, `check`, `build` and `merge` always work from the unmodded game and refuse `--with-mods`.
 
 Output goes to stdout, errors to stderr. Exit codes:
