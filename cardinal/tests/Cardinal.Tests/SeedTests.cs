@@ -1,5 +1,7 @@
+using System.Text.Json.Nodes;
 using Cardinal.Mods;
 using Cardinal.Seed;
+using CUE4Parse.UE4.Assets.Exports.SkeletalMesh;
 
 namespace Cardinal.Tests;
 
@@ -47,5 +49,38 @@ public class SeedTests(GameFixture fixture)
         var game = fixture.Require();
         Assert.Throws<EditException>(() => SeedProject.Textures(game, Project(Icons + "T_MyIcon.png")));
         Assert.Throws<EditException>(() => SeedProject.Textures(game, Project("ROD/Nowhere/T_Item_Thumbnail_WMA44.png")));
+    }
+
+    static JsonNode Gltf(string glb)
+    {
+        var bytes = File.ReadAllBytes(glb);
+        return JsonNode.Parse(bytes.AsSpan(20, BitConverter.ToInt32(bytes, 12)))!;
+    }
+
+    [Fact]
+    public void AGameMeshExportsWithTheGamesOwnRig()
+    {
+        var game = fixture.Require();
+        var folder = Path.Combine(Path.GetTempPath(), "SeedTests-" + Guid.NewGuid().ToString("N"));
+        var gltf = Gltf(Glb.Export(game, "SK_CHR_HG001001", folder));
+        var mesh = game.Load<USkeletalMesh>(AssetCopier.File("/Game/ROD/CHR/Humans/HeadGear/HG001001/SK_CHR_HG001001"));
+
+        var bones = mesh.ReferenceSkeleton.FinalRefBoneInfo;
+        Assert.Equal(bones.Length, gltf["skins"]![0]!["joints"]!.AsArray().Count);
+        // pelvis sits 92.88 cm up and 1.46 cm back in the game: Unreal's Z is glTF's Y, in metres.
+        var pelvis = gltf["nodes"]!.AsArray().Single(n => (string?)n!["name"] == "pelvis")!["translation"]!.AsArray().Select(v => (float)v!).ToArray();
+        Assert.Equal(0.9288f, pelvis[1], 3);
+        Assert.Equal(-0.0146f, pelvis[2], 3);
+        var primitives = gltf["meshes"]![0]!["primitives"]!.AsArray();
+        Assert.Equal(mesh.LODModels![0].NumVertices, primitives.Sum(p => (int)gltf["accessors"]![(int)p!["attributes"]!["POSITION"]!]!["count"]!));
+        Assert.Equal(["T_CHR_HG001001"], gltf["materials"]!.AsArray().Select(m => (string)m!["name"]!));
+        Assert.NotNull(primitives[0]!["attributes"]!["COLOR_0"]);
+
+        var outfit = Gltf(Glb.Export(game, "/Game/ROD/CHR/Humans/Costumes/Upper/UM001001/SK_CHR_UM001001", folder));
+        var names = outfit["meshes"]![0]!["extras"]!["targetNames"]!.AsArray().Select(n => (string)n!).ToList();
+        Assert.Contains("BS_BOD_Chest", names);
+        Assert.Equal(names.Count, outfit["meshes"]![0]!["weights"]!.AsArray().Count);
+        Assert.All(outfit["meshes"]![0]!["primitives"]!.AsArray(), p => Assert.Equal(names.Count, p!["targets"]!.AsArray().Count));
+        Assert.Throws<EditException>(() => Glb.Export(game, "SK_CHR_NoSuchHair", folder));
     }
 }

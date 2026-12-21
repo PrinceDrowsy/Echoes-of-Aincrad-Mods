@@ -82,6 +82,10 @@ static class Cli
                 to the character's mesh. ID is the end of the action's tag, such as Linear or FromParry, or the
                 whole tag.
                 Needs CUE4Parse-Natives.dll beside Cardinal.exe to decode the animation.
+          export mesh MESH --out DIR
+                DIR/MESH.glb: a character mesh from the game, such as SK_CHR_HG001001 (a hairstyle), with the game's
+                own skeleton, weights, vertex colours, UV sets and shape keys, to reshape in Blender and build back
+                with The Seed.
           set PROJECT TABLE ROW FIELD VALUE
                 Checks one change against the game and saves it in the mod project (made if missing).
                 Setting a field back to its original value removes the change.
@@ -267,6 +271,7 @@ static class Cli
                 2 when Word(0) == "export" && Word(1) == "tables" => WithGame(options, (game, _) => ExportTables(game, options)),
                 3 when Word(0) == "export" && Word(1) == "map" => WithGame(options, (game, _) => ExportMap(game, w[2], options)),
                 2 when Word(0) == "export" && Word(1) == "skills" => WithGame(options, (game, _) => ExportSkills(game, options)),
+                3 when Word(0) == "export" && Word(1) == "mesh" => WithGame(options, (game, _) => Print(Seed.Glb.Export(game, w[2], options.Required("out")))),
                 3 when Word(0) == "new" && Word(1) == "item" => WithUnmoddedGame(options, (game, settings) => NewItem(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "town" => WithUnmoddedGame(options, (game, settings) => NewTown(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
