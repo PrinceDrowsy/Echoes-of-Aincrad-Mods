@@ -52,6 +52,12 @@ public static partial class QuestTemplate
         return taken;
     }
 
+    /// <summary>The side quest a project's quest copies, and its own flow's package, or null when the project has no quest of that number.</summary>
+    public static (int From, string Flow)? Made(ModProject project, int quest) =>
+        project.FindAsset(Free + quest) is { } playable && QuestPackage().Match(playable.From) is { Success: true } source
+            ? (int.Parse(source.Groups[1].Value, CultureInfo.InvariantCulture), Flow + Short(quest))
+            : null;
+
     /// <summary>Adds the quest to the project, after checking it against the unmodded game. Returns notes for the modder.</summary>
     public static IReadOnlyList<string> Add(Game game, Settings settings, ModProject project, NewQuest quest)
     {

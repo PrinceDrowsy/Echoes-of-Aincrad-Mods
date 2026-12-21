@@ -230,6 +230,51 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ANewNpcGivesANewQuestTheWayItsGiverDoes()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // Quest 20020 is NPC 2028's, side story 2028: an offer, an offer again after a no, a scene set when it's done, a thanks.
+        var project = new ModProject { Name = "Giver" };
+        var quest = QuestTemplate.NextId(game, project);
+        QuestTemplate.Add(game, fixture.Settings, project, new NewQuest(20020, quest, "Rats in the Cellar", "Clear them out."));
+        var id = NpcTemplate.NextId(game, project);
+        Assert.Throws<EditException>(() => NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2028", id, "-1850 -4550 1800", null, Gives: 20001)));
+        Assert.Throws<EditException>(() => NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2028", id, "-1850 -4550 1800", null, "Flow_gev_S50_01_01", quest)));
+        var notes = NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2028", id, "-1850 -4550 1800", null, Gives: quest));
+        Assert.Contains("4 conversations", notes[1]);
+
+        var folder = $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}_";
+        Assert.Equal([folder + "1000", folder + "2000", folder + "4000_start", folder + "4500"],
+            project.AddedAssets.Select(a => a.Package).Where(p => p.StartsWith(folder)).Order());
+        var row = project.FindRow("Story/SubStories", id.ToString())!;
+        Assert.Equal("2028", row.From);
+        Assert.Equal(folder + "4000_start", row.Fields["ProgressInfo[2].GameStartFlowGraph"]);
+        Assert.Equal("You accepted the side quest Rats in the Cellar.", project.FindAddedText(Game.TextNamespace, $"GameAnnouncement_QuestReceived_{quest}")?.English);
+
+        // Nothing the copies say, as the build will lay them out, still names the giver, the giver's story or the old quest.
+        foreach (var talk in project.AddedAssets.Where(a => a.Package.StartsWith(folder)))
+        {
+            var planned = Script.Load(game, Script.List(game).Single(s => s.Package.Equals(talk.From, StringComparison.OrdinalIgnoreCase))).With(game, project, talk.Package);
+            foreach (var step in planned.Steps)
+            {
+                var kind = Script.KindName(step.Kind);
+                Assert.DoesNotContain("\"ID\":\"2028\"", step.Fields.ToString(Newtonsoft.Json.Formatting.None));
+                if (kind is "SetSubStory" or "SpawnCastCharacter" or "DestroyCastCharacter" or "SetCastCharacterMode")
+                    Assert.Equal(id.ToString(), (string?)step.Fields["ID"]);
+                if (kind == "ReceiveQuest")
+                    Assert.Equal([quest], step.Fields["QuestIDs"]!.Select(q => (int)q));
+                if (step.Kind == "FlowNode_Talk_C" && (string?)step.Fields["TextID"] is { } key)
+                    Assert.StartsWith($"Npc_{id}_", key);
+            }
+        }
+        // Finishing the quest moves the NPC's story to its thanks, as it moved the giver's.
+        var flow = $"/Game/ROD/Flow/FlowGraphs/Quest/Sub/Flow_QST_Sub_{quest % 10000:0000}";
+        Assert.Contains(project.NodeChanges, c => c.Asset == flow && c.Fields.GetValueOrDefault("ID") == id.ToString());
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+    }
+
+    [Fact]
     public void CopiesAreNamedTheWayTheGameLooksThemUp()
     {
         fixture.Require();

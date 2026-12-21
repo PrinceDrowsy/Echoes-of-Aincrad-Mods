@@ -10,9 +10,10 @@ namespace Cardinal.Mods;
 
 /// <summary>
 /// A new NPC: the NPC whose look it copies, its ID, where it stands (X Y Z), which way it faces (a turn in degrees, or
-/// the copied NPC's) and the script it plays when talked to, or Cardinal's starter conversation without one.
+/// the copied NPC's) and the script it plays when talked to, or Cardinal's starter conversation without one. Gives makes
+/// it the giver of one of the project's new quests, talking the way the quest's own giver does.
 /// </summary>
-public sealed record NewNpc(string From, int Id, string At, double? Turn, string? Script = null);
+public sealed record NewNpc(string From, int Id, string At, double? Turn, string? Script = null, int? Gives = null);
 
 /// <summary>
 /// The "new npc" template. An NPC is an NPCData asset (its look and when it shows), an NPCAction asset (where it stands
@@ -70,13 +71,14 @@ public static partial class NpcTemplate
         var storyRows = stories.Load(game).Rows;
         if (Taken(game, project).Contains(npc.Id) || storyRows.Any(r => r.Key == id) || project.FindRow(Stories, id) is not null)
             throw new EditException($"NPC ID {id} is already taken. The next free one is {NextId(game, project)}.");
-        var script = LineTemplate.Find(game, npc.Script ?? Starter);
-        var steps = Script.Load(game, script).Steps;
-        var lines = steps.Where(s => s.Kind == Talk).ToList();
+        if (npc.Gives is not null && npc.Script is not null)
+            throw new EditException("An NPC who gives a quest talks like the quest's own giver, so it takes no script of its own.");
+        var talks = npc.Gives is { } quest ? Giving(game, project, storyRows, quest, id) : [Talking.Of(game, LineTemplate.Find(game, npc.Script ?? Starter), $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}")];
+        var lines = talks.SelectMany(t => t.Steps).Where(s => s.Kind == Talk).ToList();
         // The NPC the script talks through: the copied one when they speak in it, else whoever says most of its lines.
         var speaker = lines.Any(s => Names((s.Fields["Target"] as JObject)!, npc.From)) ? npc.From
             : lines.Select(s => (string?)s.Fields["Target"]?["ID"]).OfType<string>().GroupBy(who => who).MaxBy(g => g.Count())?.Key
-              ?? throw new EditException($"{script.Name} has no lines for the NPC to say.");
+              ?? throw new EditException($"{talks[0].From} has no lines for the NPC to say.");
 
         var source = Fields(game, from.Package);
         var place = Place(source) ?? throw new EditException($"NPC {npc.From} has no place to stand. Pick one who does.");
@@ -107,34 +109,41 @@ public static partial class NpcTemplate
         if (npc.Turn is { } turn)
             stand.Fields["RootData[0].Rotator"] = $"0 {turn.ToString(CultureInfo.InvariantCulture)} 0";
 
-        // Its own copy of the conversation and of the talk data its lines read, so lines added to it never touch a game
-        // scene or another mod's NPC. Wherever the copy names its speaker, as a speaker, a cast member or by their side
+        // Its own copy of each conversation and of the talk data its lines read, so lines added to it never touch a game
+        // scene or another mod's NPC. Wherever a copy names its speaker, as a speaker, a cast member or by their side
         // story, it names the new NPC instead.
-        var talk = new AssetCopy(script.Package, $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}");
         var talkData = lines.Select(s => ((string?)s.Fields["EventTalkData"]?["ObjectPath"])?.Split('.')[0]).OfType<string>()
             .Select(from => AssetCopier.Spelled(game, from)).Distinct(StringComparer.OrdinalIgnoreCase)
             .Select((from, i) => new AssetCopy(from, $"/Game/ROD/DataAssets/EventTalk/Npc/{id}/DA_npc_{id}" + (i == 0 ? "" : $"_v{i + 1}")))
             .ToList();
-        var story = (string?)source["SubStoryID"];
-        var first = storyRows.Single(r => r.Key == Story).Fields["ProgressInfo"]![0]!["Progress"]!.ToString();
+        var story = npc.Gives is not null ? talks[0].Story : (string?)source["SubStoryID"];
+        var first = npc.Gives is not null ? null : storyRows.Single(r => r.Key == Story).Fields["ProgressInfo"]![0]!["Progress"]!.ToString();
         var said = new List<(string Key, string Text)>();
-        var retargets = steps.Select(step =>
+        var owned = new Dictionary<(string, string), string>();
+        var english = npc.Gives is null ? null : StepText.For(game, Text.GameText.English);
+        var retargets = talks.SelectMany(talk => talk.Steps.Select(step =>
             {
                 var fields = Mentions(step, speaker, story, id, first).ToDictionary();
+                if (npc.Gives is { } given)
+                    foreach (var (field, value) in Handing(game, project, step, speaker, id, talks[0].Quest, given, said))
+                        fields[field] = value;
                 if (step.Kind == Talk && talkData.FirstOrDefault(d => d.From.Equals(((string?)step.Fields["EventTalkData"]?["ObjectPath"])?.Split('.')[0], StringComparison.OrdinalIgnoreCase)) is { } own)
                 {
                     fields["EventTalkData"] = own.Package;
-                    if (npc.Script is null)
-                        fields["TextID"] = Starting(game, own, (string)step.Fields["TextID"]!, id, said);
+                    // A giver's lines become the NPC's own words, the giver's English to start from; the starter has its own.
+                    if ((npc.Script is null || npc.Gives is not null) && (string?)step.Fields["TextID"] is { Length: > 0 } textId)
+                        fields["TextID"] = owned.TryGetValue((own.Package, textId), out var key) ? key : owned[(own.Package, textId)] =
+                            Starting(game, own, textId, id, said, english?.Line(textId) ?? StarterLines[Math.Min(said.Count, StarterLines.Length - 1)]);
                 }
                 return new NodeChange(talk.Package, step.Id, null, fields, []);
-            })
+            }))
             .Where(change => change.Fields.Count > 0).ToList();
-        var pinned = retargets.Count(change => change.Fields.ContainsKey("NewProgress"));
+        var pinned = retargets.Count(change => change.Fields.ContainsKey("NewProgress") && first is not null);
 
         var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
-        foreach (var copy in new[] { look, stand, talk }.Concat(talkData))
-            if (AssetCopier.Check(game, settings, registry, copy) is { } problem)
+        var copies = new[] { look, stand }.Concat(talks.Select(t => new AssetCopy(t.From, t.Package))).Concat(talkData).ToList();
+        foreach (var copy in copies)
+            if (AssetCopier.Check(game, settings, registry, copy, copies) is { } problem)
                 throw new EditException($"{copy.Name}: {problem}");
 
         var mappings = new Usmap(settings.MappingsFile!);
@@ -146,38 +155,40 @@ public static partial class NpcTemplate
         var added = new[]
         {
             (list, new RowAddition(list.Id, key, rows.First().Key, new() { ["ID"] = id })),
-            (stories, new RowAddition(Stories, id, Story, new()
-            {
-                ["ProgressInfo"] = "[..1]",
-                ["ProgressInfo[0].Town"] = "ERODTown::" + town,
-                ["ProgressInfo[0].TalkFlowGraph"] = talk.Package,
-            })),
+            (stories, npc.Gives is not null ? new RowAddition(Stories, id, talks[0].Story, Steps(talks, "ERODTown::" + town))
+                : new RowAddition(Stories, id, Story, new()
+                {
+                    ["ProgressInfo"] = "[..1]",
+                    ["ProgressInfo[0].Town"] = "ERODTown::" + town,
+                    ["ProgressInfo[0].TalkFlowGraph"] = talks[0].Package,
+                })),
         };
         foreach (var (table, row) in added)
             if (EditableAsset.Load(settings, mappings, table.Target!.File).Check(table.Target, row) is { } problem)
                 throw new EditException(problem);
 
-        project.SetAsset(look);
-        project.SetAsset(stand);
-        project.SetAsset(talk);
-        talkData.ForEach(project.SetAsset);
+        copies.ForEach(project.SetAsset);
         foreach (var change in retargets)
             project.SetNode(change);
+        if (npc.Gives is { } handed)
+            Finishing(game, project, handed, talks[0].Story, id);
         foreach (var (line, text) in said)
             project.SetAddedText(new AddedText(Game.TextNamespace, line, new() { [Text.GameText.English] = text }));
         foreach (var (_, row) in added)
             project.SetRow(row);
 
         var shown = TownTemplate.Shown(game, sources.Single(s => s.Id == TownTemplate.Table).Load(game), from.Town) ?? town;
-        var spoken = npc.Script is null
-            ? $"Cardinal's starter conversation, {said.Count} lines of its own ({string.Join(", ", said.Select(s => s.Key))} in {Game.TextNamespace}; change them with text set)"
-            : $"its own copy of {script.Name}: its steps that named NPC {speaker} now name it";
+        var spoken = npc.Gives is { } gives
+            ? $"its own copies of the {talks.Count} conversations side story {talks[0].Story} has, from offering quest {gives} to thanking you for it, with {said.Count} lines of its own words (the giver's English for now, as {said[0].Key} on; change them with text set), and finishing the quest moves its story on as it did the giver's"
+            : npc.Script is null
+                ? $"Cardinal's starter conversation, {said.Count} lines of its own ({string.Join(", ", said.Select(s => s.Key))} in {Game.TextNamespace}; change them with text set)"
+                : $"its own copy of {talks[0].From}: its steps that named NPC {speaker} now name it";
         if (pinned > 0)
             spoken += $", and its story stays at step {first} wherever the conversation moved it on, so it can be talked to again";
         return
         [
             $"It looks like NPC {npc.From} and stands in {shown} from the start of the story. Change SequenceData[0].Min in {data} to bring it in later.",
-            $"Talking to it plays Flow_npc_{id}, {spoken}. Its lines go in its own talk data, {talkData[0].Package}. Add more with new line --script Flow_npc_{id}.",
+            $"Talking to it plays {string.Join(", ", talks.Select(t => t.Package[(t.Package.LastIndexOf('/') + 1)..]))}: {spoken}. Its lines go in its own talk data, {talkData[0].Package}. Add more with new line --script {talks[0].Package[(talks[0].Package.LastIndexOf('/') + 1)..]}.",
             $"Its side story {id} only starts with Cardinal's Errand installed, so list that mod as a requirement.",
             "Players need the registry patch for the game to find it. Installing from Cardinal updates it; otherwise press Patch new assets.",
         ];
@@ -208,7 +219,7 @@ public static partial class NpcTemplate
 
     // One of the starter's lines made the NPC's own: a key of their own in the main table, spelled the way the game reads
     // keys, and the talk data's entry for it silent, with nothing of the recording or its lip sync left.
-    static string Starting(Game game, AssetCopy own, string textId, string id, List<(string Key, string Text)> said)
+    static string Starting(Game game, AssetCopy own, string textId, string id, List<(string Key, string Text)> said, string text)
     {
         var key = $"Npc_{id}_{(said.Count + 1) * 100:00000}";
         var entry = LineTemplate.TalkEntries(game, own.From).FindIndex(e => (string?)e["TextID"] == textId);
@@ -217,22 +228,102 @@ public static partial class NpcTemplate
         own.Fields[$"TalkInfoArray[{entry}].bNoVioce"] = "true";
         foreach (var name in new[] { "Voice", "LipSyncData_Ja", "LipSyncData_En" })
             own.Fields[$"TalkInfoArray[{entry}].{name}"] = "";
-        said.Add((key, StarterLines[Math.Min(said.Count, StarterLines.Length - 1)]));
+        said.Add((key, text));
         return key;
     }
 
     // Field paths in a step that name the NPC, and what they say instead: a target of kind NPC or Cast with its ID (a
-    // cast number is an NPC's number) gets the new ID. A side story step moving the NPC's own story moves the new one,
-    // but only ever to its one step, since a story moved past its last step leaves the NPC with nothing to say. (´・ω・`)
-    static IEnumerable<KeyValuePair<string, string>> Mentions(ScriptStep step, string npc, string? story, string id, string first)
+    // cast number is an NPC's number), or a cast character step's own ID, gets the new ID. A side story step moving the
+    // NPC's own story moves the new one. With one step to its story (first), only ever to that step, since a story moved
+    // past its last step leaves the NPC with nothing to say. (´・ω・`)
+    static IEnumerable<KeyValuePair<string, string>> Mentions(ScriptStep step, string npc, string? story, string id, string? first)
     {
-        if (Script.KindName(step.Kind) == "SetSubStory" && story is not null && (string?)step.Fields["ID"] == story)
+        var kind = Script.KindName(step.Kind);
+        if (kind == "SetSubStory" && story is not null && (string?)step.Fields["ID"] == story)
         {
             yield return new("ID", id);
-            yield return new("NewProgress", first);
+            if (first is not null)
+                yield return new("NewProgress", first);
         }
+        else if (kind.Contains("CastCharacter") && (string?)step.Fields["ID"] == npc)
+            yield return new("ID", id);
         foreach (var target in step.Fields.Descendants().OfType<JObject>().Where(t => Names(t, npc)))
             yield return new(target.Path[step.Fields.Path.Length..].TrimStart('.') + ".ID", id);
+    }
+
+    /// <summary>One conversation the NPC gets a copy of: the game's script, the copy's package, and its steps. Story and Quest are the giver's side story and the quest it gives.</summary>
+    sealed record Talking(string From, string Package, IReadOnlyList<ScriptStep> Steps, string? Story = null, int? Quest = null, int? Progress = null, bool Starts = false)
+    {
+        public static Talking Of(Game game, ScriptSource script, string package) => new(script.Package, package, Script.Load(game, script).Steps);
+    }
+
+    // A giver's whole side story, conversation by conversation: the one offering the quest, again after a no, and the
+    // ones after it's done. The giver is whoever hands out the quest the new one copies.
+    static List<Talking> Giving(Game game, ModProject project, IReadOnlyList<TableRow> stories, int quest, string id)
+    {
+        var (source, _) = QuestTemplate.Made(project, quest)
+                          ?? throw new EditException($"The project has no quest {quest}. Make it first with new quest; a quest the game already has belongs to its own giver.");
+        var scripts = Script.List(game).ToDictionary(s => s.Package, StringComparer.OrdinalIgnoreCase);
+        static string? Flow(JToken? path) => ((path as JObject)?["AssetPathName"] ?? path)?.ToString().Split('.')[0] is { Length: > 0 } flow ? flow : null;
+        foreach (var row in stories.Where(r => int.TryParse(r.Key, CultureInfo.InvariantCulture, out var n) && n < First))
+        {
+            var steps = (row.Fields["ProgressInfo"] as JArray ?? []).Select((step, i) => (Index: i, Progress: (int?)step["Progress"],
+                Talk: Flow(step["TalkFlowGraph"]), Start: Flow(step["GameStartFlowGraph"]))).ToList();
+            var talks = steps.SelectMany(s => new[] { (s.Index, s.Progress, Flow: s.Talk, Starts: false), (s.Index, s.Progress, Flow: s.Start, Starts: true) })
+                .Where(s => s.Flow is not null && scripts.ContainsKey(s.Flow))
+                .Select(s => new Talking(scripts[s.Flow!].Package, $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}_{s.Progress}" + (s.Starts ? "_start" : ""),
+                    Script.Load(game, scripts[s.Flow!]).Steps, row.Key, source, s.Index, s.Starts))
+                .ToList();
+            if (talks.Any(t => t.Steps.Any(step => Script.KindName(step.Kind) == "ReceiveQuest"
+                    && step.Fields["QuestIDs"]?.Any(q => (int?)q == source) == true)))
+                return talks;
+        }
+        throw new EditException($"No side story's giver hands out quest {source}, the one quest {quest} copies, so there's no giver to talk like.");
+    }
+
+    // The hand-over itself: the quest the giver gave becomes the new one, and its announcement names it.
+    static IEnumerable<KeyValuePair<string, string>> Handing(Game game, ModProject project, ScriptStep step, string npc, string id, int? source, int quest, List<(string Key, string Text)> said)
+    {
+        var kind = Script.KindName(step.Kind);
+        if (kind == "ReceiveQuest")
+            foreach (var (number, i) in (step.Fields["QuestIDs"] ?? new JArray()).Select((q, i) => ((int?)q, i)))
+                if (number == source)
+                    yield return new($"QuestIDs[{i}]", quest.ToString(CultureInfo.InvariantCulture));
+        if (kind == "Announce" && (string?)step.Fields["Key"] == $"GameAnnouncement_QuestReceived_{source}")
+        {
+            var key = $"GameAnnouncement_QuestReceived_{quest}";
+            var name = project.FindAddedText(Game.TextNamespace, $"QuestName_Sub_{quest % 10000:0000}")?.English ?? "";
+            var old = game.SourceText($"QuestName_Sub_{source % 10000:0000}");
+            var text = game.SourceText($"GameAnnouncement_QuestReceived_{source}") is { } line && old is { Length: > 0 } && line.Contains(old)
+                ? line.Replace(old, name)
+                : $"You accepted the side quest {name}.";
+            project.SetAddedText(new AddedText(Game.TextNamespace, key, new() { [Text.GameText.English] = text }));
+            yield return new("Key", key);
+        }
+    }
+
+    // The side story row's steps, as the giver's, in the NPC's town and playing the NPC's own conversations.
+    static Dictionary<string, string> Steps(List<Talking> talks, string town)
+    {
+        var fields = new Dictionary<string, string>();
+        foreach (var talk in talks)
+        {
+            fields[$"ProgressInfo[{talk.Progress}].Town"] = town;
+            fields[$"ProgressInfo[{talk.Progress}].{(talk.Starts ? "GameStartFlowGraph" : "TalkFlowGraph")}"] = talk.Package;
+        }
+        return fields;
+    }
+
+    // Finishing the quest moved the giver's story on to its thank-you; now it moves the NPC's.
+    static void Finishing(Game game, ModProject project, int quest, string? story, string id)
+    {
+        var (source, flow) = QuestTemplate.Made(project, quest)!.Value;
+        foreach (var step in Script.Load(game, LineTemplate.Find(game, $"Flow_QST_Sub_{source % 10000:0000}")).Steps)
+            if (Script.KindName(step.Kind) == "SetSubStory" && (string?)step.Fields["ID"] == story)
+            {
+                var old = project.FindNode(flow, step.Id);
+                project.SetNode(new NodeChange(flow, step.Id, null, new(old?.Fields ?? []) { ["ID"] = id }, old?.Outputs ?? []));
+            }
     }
 
     [GeneratedRegex(@"/NPC/Data/((\d{3})_[^/]+)/NPCData_(\d+)\.uasset$", RegexOptions.IgnoreCase)]
