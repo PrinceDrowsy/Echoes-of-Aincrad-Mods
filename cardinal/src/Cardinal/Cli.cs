@@ -134,7 +134,8 @@ static class Cli
                 lines, the way subtitles name who talks, in place of the label they had.
           asset show ASSET
                 Every value inside one of the game's assets, a /Game path, one per line: the path asset set takes
-                and its value. For a Blueprint, such as a potion's effect GE_Item_U_00001, its defaults.
+                and its value, then the plain fields it leaves at the game's default, marked (default). For a
+                Blueprint, such as a potion's effect GE_Item_U_00001, its defaults.
           asset set PROJECT ASSET FIELD VALUE
                 Changes one value inside the asset, as asset show lists it, beyond what tables and scripts reach: a
                 potion's heal, a buff's length. A field the game leaves at its default can be set too. Two mods
@@ -837,8 +838,11 @@ static class Cli
         return Lines(notes);
     }
 
-    static int ShowAsset(Game game, Settings settings, string package) =>
-        Lines(Asset(game, settings, package).Values().Select(v => $"{v.Path}\t{v.Value}"));
+    static int ShowAsset(Game game, Settings settings, string package)
+    {
+        var asset = Asset(game, settings, package);
+        return Lines(asset.Values().Select(v => $"{v.Path}\t{v.Value}").Concat(asset.Unset().Select(f => $"{f}\t(default)")));
+    }
 
     static int SetField(Game game, Settings settings, string projectPath, string package, string field, string value)
     {

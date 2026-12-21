@@ -2122,6 +2122,8 @@ public partial class MainWindow : Window
         Status.Text = $"Reverted {selected.Count} changes.";
     }
 
+    const string Default = "(default)";
+
     void AssetSearchChanged(object sender, TextChangedEventArgs e)
     {
         if (game is null)
@@ -2158,10 +2160,12 @@ public partial class MainWindow : Window
             AssetInfo.Text = asset.Problem;
             return;
         }
-        var values = asset.Values().Select(v => new AssetRow(v.Path, v.Value, project.FindFieldEdit(package, v.Path)?.Value ?? v.Value)).ToList();
+        // Values the asset leaves at the game's default come last, so it's clear which ones it really holds.
+        var values = asset.Values().Select(v => new AssetRow(v.Path, v.Value, project.FindFieldEdit(package, v.Path)?.Value ?? v.Value))
+            .Concat(asset.Unset().Select(f => new AssetRow(f, Default, project.FindFieldEdit(package, f)?.Value ?? ""))).ToList();
         AssetGrid.ItemsSource = values;
-        AssetInfo.Text = $"{package}  |  {values.Count} values. Double-click Your mod to change one. Values the game leaves at their default " +
-                         "aren't listed; set those with asset set on the command line.";
+        AssetInfo.Text = $"{package}  |  {values.Count} values. Double-click Your mod to change one. The ones marked {Default} aren't stored " +
+                         "in the asset, so the game uses its default; leave Your mod empty to keep it.";
     }
 
     void AssetValueEdited(object sender, DataGridCellEditEndingEventArgs e)
@@ -2169,7 +2173,7 @@ public partial class MainWindow : Window
         if (e.EditAction != DataGridEditAction.Commit || shownAsset is null || e.Row.Item is not AssetRow row || e.EditingElement is not TextBox box)
             return;
         var text = box.Text.Trim();
-        if (text == row.Game)
+        if (text == row.Game || row.Game == Default && text.Length == 0)
         {
             project.RemoveFieldEdit(shownAsset, row.Path);
             MarkDirty();
@@ -2177,7 +2181,9 @@ public partial class MainWindow : Window
             return;
         }
         var edit = new FieldEdit(shownAsset, row.Path, text);
-        if (assets[game!.Spelling(AssetCopier.File(shownAsset))].Check(edit) is { } problem)
+        // Checking a value the asset doesn't hold gives it one, so that check runs on a copy of its own.
+        var file = game!.Spelling(AssetCopier.File(shownAsset));
+        if ((row.Game == Default ? EditableAsset.Load(settings, Mappings(), file) : assets[file]).Check(edit) is { } problem)
         {
             e.Cancel = true;
             // The problem names the value's own field, often just Value, so the path says which one.
