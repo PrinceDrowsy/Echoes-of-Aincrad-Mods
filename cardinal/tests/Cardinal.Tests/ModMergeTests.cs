@@ -42,6 +42,24 @@ public class ModMergeTests
     }
 
     [Fact]
+    public void ModItemsComeAlongAndTwoClaimsToOneNameClash()
+    {
+        var (merged, clashes) = ModMerge.Merge([
+            Mod("A", p => p.SetHanger(new HangerItem("a.frost:mace", "MaceWeaponItem"))),
+            Mod("B", p => p.SetHanger(new HangerItem("b.miku:coat", "OutfitSet"))),
+        ]);
+        Assert.Empty(clashes);
+        Assert.Equal(["a.frost:mace", "b.miku:coat"], merged.Hangers.Select(h => h.Name).Order());
+
+        (merged, clashes) = ModMerge.Merge([
+            Mod("A", p => p.SetHanger(new HangerItem("a.frost:mace", "MaceWeaponItem"))),
+            Mod("B", p => p.SetHanger(new HangerItem("a.frost:mace", "AxeWeaponItem"))),
+        ]);
+        Assert.Equal("B", Assert.Single(clashes).Winner);
+        Assert.Equal("AxeWeaponItem", Assert.Single(merged.Hangers).Kind);
+    }
+
+    [Fact]
     public void FieldsOfOneAssetMergeUnlessTheyClash()
     {
         const string Potion = "/Game/ROD/GameplayAbilities/Items/Use/GE_Item_U_00001";

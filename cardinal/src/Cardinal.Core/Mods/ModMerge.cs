@@ -86,6 +86,12 @@ public static class ModMerge
                 Add(rows, "new step " + added.Label, project.Name, Describe(added.Kind, added.Fields, added.Links));
                 merged.SetAddedNode(added);
             }
+            // A mod item's name belongs to the mod that adds it, so two mods adding the same one is always a clash.
+            foreach (var hanger in project.Hangers)
+            {
+                Add(rows, "mod item " + hanger.Name, project.Name, hanger.Kind);
+                merged.SetHanger(hanger);
+            }
             // Items from different mods all go in, and the same item from two mods goes in once, so lists never clash. Everyone wins (^▽^)
             foreach (var item in project.AddedListItems)
                 merged.SetListItem(item);
