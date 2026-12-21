@@ -149,6 +149,16 @@ public sealed record AddedNode(string Asset, string Node, string Kind, Dictionar
 }
 
 /// <summary>
+/// A change to one value inside one of the game's assets, beyond tables and scripts: a potion effect's heal, a buff's
+/// length. Asset is its /Game path, Field the path to the value as asset show lists it, Value written like an edit's.
+/// </summary>
+public sealed record FieldEdit(string Asset, string Field, string Value)
+{
+    [JsonIgnore]
+    public string Label => $"{Asset} / {Field}";
+}
+
+/// <summary>
 /// An item the mod adds to the end of a list in an asset, such as a new part's mesh in AvatarMesh_Pupil's AvatarMeshes.
 /// Asset is the asset's /Game path, Field the list's name, and Value the new item, written like an edit's value.
 /// </summary>
@@ -213,6 +223,7 @@ public sealed partial class ModProject
     public List<ValueRule> ValueRules { get; set; } = [];
     public List<ListItem> AddedListItems { get; set; } = [];
     public List<ListEntry> AddedListEntries { get; set; } = [];
+    public List<FieldEdit> FieldEdits { get; set; } = [];
 
     /// <summary>Every change of every kind.</summary>
     [JsonIgnore]
@@ -225,7 +236,7 @@ public sealed partial class ModProject
     /// <summary>Changes made inside the game's own assets.</summary>
     [JsonIgnore]
     public int AssetChanges => Edits.Count + AddedRows.Count + AddedText.Count + NodeChanges.Count + AddedNodes.Count + NodeRules.Count + ValueRules.Count
-                               + AddedListItems.Count + AddedListEntries.Count;
+                               + AddedListItems.Count + AddedListEntries.Count + FieldEdits.Count;
 
     public static ModProject Load(string path)
     {
@@ -384,6 +395,21 @@ public sealed partial class ModProject
 
     public bool RemoveValueRule(string label) =>
         ValueRules.FirstOrDefault(r => r.Label == label) is { } rule && ValueRules.Remove(rule);
+
+    public FieldEdit? FindFieldEdit(string asset, string field) =>
+        FieldEdits.FirstOrDefault(e => e.Asset.Equals(asset, StringComparison.OrdinalIgnoreCase) && e.Field == field);
+
+    /// <summary>Sets the field, replacing the project's earlier value for it.</summary>
+    public void SetFieldEdit(FieldEdit edit)
+    {
+        if (FindFieldEdit(edit.Asset, edit.Field) is { } old)
+            FieldEdits[FieldEdits.IndexOf(old)] = edit;
+        else
+            FieldEdits.Add(edit);
+    }
+
+    public bool RemoveFieldEdit(string asset, string field) =>
+        FindFieldEdit(asset, field) is { } edit && FieldEdits.Remove(edit);
 
     public ListItem? FindListItem(string asset, string field, string value) =>
         AddedListItems.FirstOrDefault(i => i.Asset.Equals(asset, StringComparison.OrdinalIgnoreCase) && i.Field == field && i.Value == value);

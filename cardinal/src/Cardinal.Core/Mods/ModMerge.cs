@@ -65,6 +65,12 @@ public static class ModMerge
                 Add(rows, "step " + change.Label, project.Name, Describe(change.Kind ?? "same kind", change.Fields, change.Links));
                 merged.SetNode(change);
             }
+            // Two mods setting different fields of one asset both get theirs; the same field set two ways is a clash, like a table value.
+            foreach (var edit in project.FieldEdits)
+            {
+                Add(rows, "field " + edit.Label, project.Name, edit.Value);
+                merged.SetFieldEdit(edit);
+            }
             foreach (var rule in project.NodeRules)
             {
                 Add(rows, "rule " + rule.Label, project.Name, Describe(rule.Kind ?? "same kind", rule.Fields, null));

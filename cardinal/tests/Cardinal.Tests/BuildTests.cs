@@ -154,6 +154,31 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.Equal(Attack(game, "2"), Attack(modded, id.ToString()));
     }
 
+    [Fact]
+    public void AValueInsideABlueprintsDefaultsChanges()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // The Healing Potion's heal lives on its effect's defaults, which grow from GE_ItemBase, not in any table.
+        const string Potion = "/Game/ROD/GameplayAbilities/Items/Use/GE_Item_U_00001", Heal = "Modifiers[0].ModifierMagnitude.CustomMagnitude.Coefficient.Value";
+        var project = new ModProject { Name = "Potion" };
+        project.SetFieldEdit(new FieldEdit(Potion, Heal, "23"));
+        project.SetFieldEdit(new FieldEdit(Potion, "StackLimitCount", "3"));
+        project.SetFieldEdit(new FieldEdit(Potion, "Period.Value", "soon"));
+        Assert.Contains("needs a number", Assert.Single(ModBuilder.Check(game, fixture.Settings, project)).Problem);
+        project.RemoveFieldEdit(Potion, "Period.Value");
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        JObject Defaults(Game from) => JObject.FromObject(from.Provider.LoadPackage(from.Spelling(AssetCopier.File(Potion))).GetExports()
+            .Single(e => e.Name == "Default__GE_Item_U_00001_C").Properties.ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue));
+        Assert.Equal(11.5f, (float)Defaults(game).SelectToken(Heal)!);
+        Assert.Equal(23f, (float)Defaults(modded).SelectToken(Heal)!);
+        Assert.Equal(3, (int)Defaults(modded)["StackLimitCount"]!);
+        Assert.Equal(10f, (float)Defaults(modded).SelectToken("DurationMagnitude.ScalableFloatMagnitude.Value")!);
+    }
+
     // A built mod carries whole tables from one game build, so it has to say which one.
     [Fact]
     public void BuildsSayWhichGameBuildTheyCameFrom()

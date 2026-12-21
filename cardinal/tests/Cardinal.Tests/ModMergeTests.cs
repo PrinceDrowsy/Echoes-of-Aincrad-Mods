@@ -42,6 +42,25 @@ public class ModMergeTests
     }
 
     [Fact]
+    public void FieldsOfOneAssetMergeUnlessTheyClash()
+    {
+        const string Potion = "/Game/ROD/GameplayAbilities/Items/Use/GE_Item_U_00001";
+        var (merged, clashes) = ModMerge.Merge([
+            Mod("A", p => p.SetFieldEdit(new FieldEdit(Potion, "Period.Value", "0.5"))),
+            Mod("B", p => p.SetFieldEdit(new FieldEdit(Potion, "DurationMagnitude.ScalableFloatMagnitude.Value", "20"))),
+        ]);
+        Assert.Empty(clashes);
+        Assert.Equal(2, merged.FieldEdits.Count);
+
+        (merged, clashes) = ModMerge.Merge([
+            Mod("A", p => p.SetFieldEdit(new FieldEdit(Potion, "Period.Value", "0.5"))),
+            Mod("B", p => p.SetFieldEdit(new FieldEdit(Potion, "Period.Value", "2"))),
+        ]);
+        Assert.Equal("B", Assert.Single(clashes).Winner);
+        Assert.Equal("2", Assert.Single(merged.FieldEdits).Value);
+    }
+
+    [Fact]
     public void ListItemsFromEveryModGoIn()
     {
         const string list = "/Game/ROD/DataAssets/AvatarParts/Heads/AvatarMesh_Pupil";

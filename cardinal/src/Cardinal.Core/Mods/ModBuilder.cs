@@ -30,6 +30,8 @@ public sealed record EditProblem(string Change, string Problem, bool Blocks)
 
     public EditProblem(ListItem item, string problem) : this($"new list item {item.Label}", problem, true) { }
 
+    public EditProblem(FieldEdit edit, string problem) : this($"field {edit.Label}", problem, true) { }
+
     public EditProblem(ListEntry entry, string problem) : this($"new list entry {entry.Label}", problem, true) { }
 
     public EditProblem(AddedNode added, string problem) : this($"new step {added.Label}", problem, true) { }
@@ -312,6 +314,16 @@ public static class ModBuilder
                 problems.Add(new EditProblem(rule, $"step {change.Node} in {change.Asset}: {problem}"));
             else
                 plan.Steps.Add(() => asset.Apply(change));
+        }
+
+        foreach (var edit in project.FieldEdits)
+        {
+            if (Package(edit.Asset, p => problems.Add(new EditProblem(edit, p))) is not { } asset)
+                continue;
+            if (asset.Check(edit) is { } problem)
+                problems.Add(new EditProblem(edit, problem));
+            else
+                plan.Steps.Add(() => asset.Apply(edit));
         }
 
         foreach (var item in project.AddedListItems)

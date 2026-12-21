@@ -45,13 +45,19 @@ public sealed class EditableAsset
             var asset = new UAsset(path, EngineVersion.VER_UE5_3, mappings);
             // The mappings only know native classes. For a Blueprint's fields, UAssetAPI peeks at the Blueprint's own
             // package when it sits beside the asset, and conversation steps can't live without that.
-            var blueprints = asset.Exports.OfType<RawExport>().Select(e => BlueprintPackage(asset, e)).OfType<string>().Distinct().ToList();
-            if (blueprints.Count > 0)
+            // A Blueprint's own defaults (a potion's effect) need every Blueprint it grows from, all the way up the family.
+            var blueprints = new Queue<string>(asset.Exports.OfType<RawExport>().Select(e => BlueprintPackage(asset, e.ClassIndex)).OfType<string>().Distinct());
+            var fetched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (blueprints.TryDequeue(out var package))
             {
-                foreach (var package in blueprints)
-                    Retoc.Extract(settings, Game.ContentRoot + package["/Game/".Length..] + ".uasset", work);
-                asset = new UAsset(path, EngineVersion.VER_UE5_3, mappings);
+                if (!fetched.Add(package))
+                    continue;
+                var parent = new UAsset(Retoc.Extract(settings, Game.ContentRoot + package["/Game/".Length..] + ".uasset", work), EngineVersion.VER_UE5_3, mappings);
+                foreach (var grand in parent.Exports.OfType<ClassExport>().Select(c => BlueprintPackage(parent, c.SuperIndex)).OfType<string>())
+                    blueprints.Enqueue(grand);
             }
+            if (fetched.Count > 0)
+                asset = new UAsset(path, EngineVersion.VER_UE5_3, mappings);
             // An export UAssetAPI can't decode goes back byte for byte, untouched, so it only blocks changes made inside it.
             // Change checks its own step instead.
             var raw = asset.Exports.OfType<RawExport>().FirstOrDefault();
@@ -74,8 +80,11 @@ public sealed class EditableAsset
         return new EditableAsset(AssetCopier.File(copy.Package), source.asset, source.Problem);
     }
 
-    static string? BlueprintPackage(UAsset asset, RawExport export) =>
-        export.ClassIndex.IsImport() && export.ClassIndex.ToImport(asset) is { ClassName.Value.Value: "BlueprintGeneratedClass" } import
+    // The package of the Blueprint class an index names. Defaults whose class sits beside them in the same package take
+    // their fields from the class it extends, so that's the one to fetch.
+    static string? BlueprintPackage(UAsset asset, FPackageIndex index) =>
+        (index.IsExport() && index.ToExport(asset) is ClassExport own ? own.SuperIndex : index) is var cls
+        && cls.IsImport() && cls.ToImport(asset) is { ClassName.Value.Value: "BlueprintGeneratedClass" } import
         && import.OuterIndex.IsImport() && import.OuterIndex.ToImport(asset).ObjectName.ToString() is { } package
         && package.StartsWith("/Game/")
             ? package
@@ -297,33 +306,98 @@ public sealed class EditableAsset
         }
     }
 
-    public void Apply(AssetCopy copy) => Set(copy, true);
+    public void Apply(AssetCopy copy) => Set(copy.Fields, true);
 
-    void Set(AssetCopy copy, bool commit)
+    void Set(AssetCopy copy, bool commit) => Set(copy.Fields, commit);
+
+    /// <summary>Checks that a field of the asset can be set, without changing anything it stores. Returns why not, or null.</summary>
+    public string? Check(FieldEdit edit)
+    {
+        try
+        {
+            Set(new Dictionary<string, string> { [edit.Field] = edit.Value }, false);
+            return null;
+        }
+        catch (EditException e)
+        {
+            return e.Message;
+        }
+    }
+
+    public void Apply(FieldEdit edit) => Set(new Dictionary<string, string> { [edit.Field] = edit.Value }, true);
+
+    void Set(IReadOnlyDictionary<string, string> values, bool commit)
     {
         if (Problem is not null)
             throw new EditException(Problem);
         var main = MainFields();
         var fields = MainKind();
-        // A copy is its own fresh asset, so fields its source leaves at their default grow from the mappings, the way an
-        // NPC copy gets a hat its original never wore. Paths into lists still need the entry to be there.
-        foreach (var (field, value) in copy.Fields)
+        // Fields an asset leaves at their default grow from the mappings, the way an NPC copy gets a hat its original never
+        // wore, or a potion's effect gets a number the game never bothered to write down. A grown field is empty until the
+        // value lands, which happens in the same build. Paths into lists still need the entry to be there.
+        foreach (var (field, value) in values)
             SetValue(field.Contains('[') ? Find(main, field) : Grow(main, field, fields), value, commit);
+    }
+
+    /// <summary>Every value the asset's own fields hold, by the path a field edit takes, as in Modifiers[0].Attribute.AttributeName.</summary>
+    public IEnumerable<(string Path, string Value)> Values() =>
+        Problem is not null ? throw new EditException(Problem) : MainFields().SelectMany(p => Values(p, p.Name.ToString()));
+
+    IEnumerable<(string, string)> Values(PropertyData property, string path) => property switch
+    {
+        StructPropertyData { Value: [VectorPropertyData or RotatorPropertyData or LinearColorPropertyData or SoftObjectPathPropertyData] } single =>
+            [(path, Text(single.Value[0]))],
+        StructPropertyData group => group.Value.SelectMany(p => Values(p, $"{path}.{p.Name}")),
+        ArrayPropertyData list => list.Value.SelectMany((p, i) => Values(p, $"{path}[{i}]")),
+        _ => [(path, Text(property))],
+    };
+
+    // Written the way SetValue reads them back, so a listed value can be pasted straight into an edit.
+    string Text(PropertyData property)
+    {
+        var invariant = CultureInfo.InvariantCulture;
+        return property switch
+        {
+            BoolPropertyData b => b.Value ? "true" : "false",
+            FloatPropertyData f => f.Value.ToString(invariant),
+            DoublePropertyData d => d.Value.ToString(invariant),
+            VectorPropertyData v => string.Create(invariant, $"{v.Value.X} {v.Value.Y} {v.Value.Z}"),
+            RotatorPropertyData r => string.Create(invariant, $"{r.Value.Pitch} {r.Value.Yaw} {r.Value.Roll}"),
+            LinearColorPropertyData c => string.Concat(new[] { c.Value.R, c.Value.G, c.Value.B }.Select(v => Srgb(v).ToString("X2"))) + (c.Value.A < 1 ? ((int)Math.Round(c.Value.A * 255)).ToString("X2") : ""),
+            SoftObjectPropertyData s => s.Value.AssetPath.PackageName?.ToString() is { } package and not "None" ? package : "",
+            SoftObjectPathPropertyData s => s.Value.AssetPath.PackageName?.ToString() is { } package and not "None" ? package : "",
+            ObjectPropertyData { Value: var index } when index.IsImport() && index.ToImport(asset) is var import =>
+                import.OuterIndex.IsImport() ? $"{import.OuterIndex.ToImport(asset).ObjectName}.{import.ObjectName}" : import.ObjectName.ToString(),
+            FieldPathPropertyData path => string.Join(".", path.Value.Path.Select(p => p.ToString())),
+            ObjectPropertyData { Value: var index } when index.IsExport() => index.ToExport(asset).ObjectName.ToString(),
+            ObjectPropertyData => "",
+            _ when property.RawValue is System.Collections.IEnumerable many and not string => string.Join(", ", many.Cast<object>()),
+            _ => Convert.ToString(property.RawValue, invariant) ?? "",
+        };
+    }
+
+    static int Srgb(float linear)
+    {
+        var s = linear <= 0.0031308f ? linear * 12.92f : 1.055f * MathF.Pow(linear, 1 / 2.4f) - 0.055f;
+        return (int)Math.Round(Math.Clamp(s, 0, 1) * 255);
     }
 
     Dictionary<string, UsmapProperty> MainKind()
     {
-        var export = asset.Exports.OfType<NormalExport>().First(e => e.OuterIndex.IsNull());
-        var kind = export.ClassIndex.IsImport() ? export.ClassIndex.ToImport(asset).ObjectName.ToString() : "";
+        var export = Main()!;
+        var kind = export.ClassIndex.IsImport() ? export.ClassIndex.ToImport(asset).ObjectName.ToString()
+            : export.ClassIndex.IsExport() ? export.ClassIndex.ToExport(asset).ObjectName.ToString() : "";
         return asset.Mappings.Schemas.TryGetValue(kind, out var schema)
             ? Lineage(schema).SelectMany(s => s.Properties.Values).ToDictionary(p => p.Name)
             : [];
     }
 
-    // An asset's own fields are those of its one top-level export.
+    // An asset's own fields are those of its one top-level object. A Blueprint's top level also holds its class, which
+    // counts as a NormalExport too but keeps no values; its defaults object is the one with fields.
     List<PropertyData> MainFields() =>
-        asset.Exports.OfType<NormalExport>().FirstOrDefault(e => e.OuterIndex.IsNull())?.Data
-        ?? throw new EditException($"{Path.GetFileName(File)} has no fields Cardinal can set.");
+        Main()?.Data ?? throw new EditException($"{Path.GetFileName(File)} has no fields Cardinal can set.");
+
+    NormalExport? Main() => asset.Exports.OfType<NormalExport>().FirstOrDefault(e => e.OuterIndex.IsNull() && e is not StructExport);
 
     /// <summary>Checks that an item can be added to a list without changing anything. Returns why not, or null.</summary>
     public string? Check(ListItem item)
