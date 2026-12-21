@@ -1413,6 +1413,14 @@ public partial class MainWindow : Window
         }
     }
 
+    void OpenTable(TableSource table)
+    {
+        Tabs.SelectedItem = TablesTab;
+        SearchBox.Text = "";
+        TableList.SelectedItem = table;
+        TableList.ScrollIntoView(table);
+    }
+
     void OpenRow(string table, string key)
     {
         if (sources.FirstOrDefault(s => s.Id == table) is not { } target)
@@ -2224,6 +2232,15 @@ public partial class MainWindow : Window
         AssetGrid.ItemsSource = values;
         AssetInfo.Text = $"{package}  |  {values.Count} values. Double-click Your mod to change one. The ones marked {Default} aren't stored " +
                          "in the asset, so the game uses its default; leave Your mod empty to keep it.";
+        // A table's rows aren't values of the asset, so they'd look missing here. They live on the Tables tab.
+        if (sources.FirstOrDefault(s => s.Source == package && s.Target is { Map: null }) is { } table)
+        {
+            var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(table.Id));
+            link.Click += (_, _) => OpenTable(table);
+            AssetInfo.Inlines.Add(" Its rows are on the Tables tab, as ");
+            AssetInfo.Inlines.Add(link);
+            AssetInfo.Inlines.Add(".");
+        }
     }
 
     void AssetValueEdited(object sender, DataGridCellEditEndingEventArgs e)
