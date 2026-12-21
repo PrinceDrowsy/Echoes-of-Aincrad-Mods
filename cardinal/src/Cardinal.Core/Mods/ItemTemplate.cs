@@ -187,7 +187,7 @@ public static partial class ItemTemplate
                 : $"It shows {source}'s model through its own copy of {parts.From}, so a mesh of its own can be set there later.");
         if (parts is not null && item.Hanger is null)
             notes.Add("Players need the registry patch for the game to find its model. Installing from Cardinal updates it; otherwise press Patch new assets.");
-        notes.Add($"The game can't hand it out yet: Cardinal can't add it to a shop, chest or drop list. Point an existing recipe's result at it (its ItemData.ItemId, as {key}), or give it to yourself with a dev mod to test it.");
+        notes.Add($"To hand it out, sell it in a shop (Shops... on the Mod tab), add it to a chest or an enemy's drops with a list entry, or point a recipe's result at it (its ItemData.ItemId, as {key}).");
         return notes;
     }
 
