@@ -125,7 +125,11 @@ A new face in town! ヽ(・∀・)ﾉ On the Tables tab, open a town's NPC list 
 
 **How it looks.** Select one of its assets on the Mod tab (`NPCData_90000`) and press **NPC look...**, or use `npc look`: its kind (which picks its animations), size, head, hair, hat or ornament, outfit (a whole NPC outfit, or a creator top with gloves and a lower half), eyes, eyebrows, eyeline, nose, body sliders and every colour, with Windows' own colour picker. `npc choices HeadMesh` lists what a slot can be. The first new mesh gives the NPC parts of its own, so the NPC you copied keeps their face.
 
-An NPC is its `NPCData_` asset (look, and when in the story it shows), its `NPCParts_` asset (meshes), its `NPCAction_` asset (where it stands, what it does there) and its ID on the town's list. It talks through a side story with the same ID. The copy keeps one place only and shows from the start of the story; change `SequenceData[0].Min` in its `NPCData_` to bring it in later. The game never starts a modded side story by itself, so players need **Cardinal's Errand** too, which starts every story from 90000 up when a save loads, and the registry patch, as for any new asset. Pick an NPC's ID once and keep it: a save remembers how far each side story got by ID, so a different NPC under an old ID can find its story stuck on a step it doesn't have.
+An NPC is its `NPCData_` asset (look, and when in the story it shows), its `NPCParts_` asset (meshes), its `NPCAction_` asset (where it stands, what it does there) and its ID on the town's list. It talks through a side story with the same ID. The copy starts with one place, from the start of the story.
+
+**When and where it shows up.** Select one of its assets on the Mod tab and press **NPC schedule...**: its stops over the story, the way the game's own NPCs come and go. Each stop is a stretch of the main story, picked by what happens then ("13000, Town of Beginnings: Speak with the Item Seller."), with a spot of its own, typed in or taken from where you stood in game with Ctrl+F7, and the NPC is gone between stops. A stop can also wait for the NPC's own side story, as the game's quest givers only turn up around their quest.
+
+The game never starts a modded side story by itself, so players need **Cardinal's Errand** too, which starts every story from 90000 up when a save loads, and the registry patch, as for any new asset. Pick an NPC's ID once and keep it: a save remembers how far each side story got by ID, so a different NPC under an old ID can find its story stuck on a step it doesn't have.
 
 ## Adding quests
 
