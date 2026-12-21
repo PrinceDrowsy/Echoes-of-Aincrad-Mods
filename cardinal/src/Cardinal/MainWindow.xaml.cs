@@ -601,6 +601,51 @@ public partial class MainWindow : Window
         Status.Text = $"Added {key}, highlighted in the scene. Translate it on the Text tab like any other line.";
     }
 
+    // A question goes through the same template as new choice on the command line, like a new line does.
+    async void AddQuestion(object sender, RoutedEventArgs e)
+    {
+        if (game is null || script is null || StepGrid.SelectedItem is not StepRow { Id.Length: > 0 } row)
+        {
+            Status.Text = "Pick a line of dialogue to put a question after.";
+            return;
+        }
+        var current = game;
+        barks ??= await Run("Gathering every character's barks...", () => Audio.BarkCatalogue.Build(current, settings));
+        if (barks is null)
+            return;
+        var step = script.Steps.FirstOrDefault(s => s.Id == row.Id);
+        var who = project.FindNode(script.Source.Package, row.Id)?.Fields.GetValueOrDefault("Target.ID") ?? (string?)step?.Fields["Target"]?["ID"] ?? "";
+        var voice = Audio.BarkCatalogue.VoiceOf(project, who);
+        var theirs = barks.Where(b => b.Voice == voice).ToList();
+        var speaker = theirs.FirstOrDefault()?.Speaker ?? (who.Length > 0 ? "NPC " + who : "the speaker");
+        var dialog = new NewChoiceWindow(row.Text.Trim(), speaker, theirs, Audio.BarkCatalogue.Player(current), PlayBark, PlayPlayerBark) { Owner = this };
+        if (dialog.ShowDialog() != true)
+            return;
+        var (adding, choice) = (project, new NewChoice(script.Source.Package, row.Id, dialog.Answers, dialog.Replies, dialog.Said, dialog.Gestures));
+        if (await Run("Adding the question...", () => LineTemplate.Add(current, adding, choice)) is not { } keys)
+            return;
+        MarkDirty();
+        ShowSteps();
+        ShowText();
+        Status.Text = $"Added a question with {keys.Count} answers, highlighted in the scene. Translate them on the Text tab like any other line.";
+    }
+
+    // A player bark in one of the creator's twelve voices, the first, since nobody here has picked one.
+    async void PlayPlayerBark(string voiceEvent)
+    {
+        if (game is not { } current)
+            return;
+        var wav = Path.Combine(Path.GetTempPath(), $"cardinal-bark-{voiceEvent[(voiceEvent.LastIndexOf('/') + 1)..]}.wav");
+        if (!File.Exists(wav) && await Run("Fetching the bark...", () =>
+            {
+                Audio.VoiceLines.Decode(new Audio.VoiceLines(current, settings).PlayerVoices(voiceEvent)[0].Recording, wav);
+                return true;
+            }) != true)
+            return;
+        new System.Media.SoundPlayer(wav).Play();
+        Status.Text = $"Playing {voiceEvent[(voiceEvent.LastIndexOf('/') + 1)..]} in one of the twelve player voices.";
+    }
+
     // A bark heard as the game plays it: its English recording, decoded beside the temp files and played by Windows.
     async void PlayBark(string key)
     {
