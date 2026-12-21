@@ -64,8 +64,6 @@ public sealed partial class Table
     [System.Text.RegularExpressions.GeneratedRegex(@"^(\w*Name|\w*ID|\w*Id|Title)$")]
     private static partial System.Text.RegularExpressions.Regex TopLevelIdentifying();
 
-    /// <summary>The raw value at a column's dotted path in one row, or null for the key, text and missing fields.</summary>
-    /// <summary>A field by its path, groups by name and lists by index, as in RewardParams[1].RewardLotParams[0].Weight.</summary>
     /// <summary>
     /// A value by the path the editor writes: groups by name, lists by index, maps by key, as in ShopList[1].Items or
     /// ProgressConditionMap[Defeat].Num. CUE4Parse keeps a map as a list of Key and Value pairs, so [1] there means the
