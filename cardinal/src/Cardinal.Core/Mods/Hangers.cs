@@ -1,0 +1,72 @@
+using System.Text;
+
+namespace Cardinal.Mods;
+
+/// <summary>
+/// Numbers for mod items that only have names, picked on each player's PC. Every kind of item has a pool far from the
+/// game's own numbers, and an item's number comes from its name and the other installed names alone, so the same mods
+/// get the same numbers everywhere. Co-op sends items as bare numbers, so that's not optional. (｀・ω・´)
+/// </summary>
+public static class Hangers
+{
+    /// <summary>
+    /// A kind's numbers, First to Last. Folded kinds find their model by the number's last four digits
+    /// (AvatarParts_Mace_00044 for mace 44 and for mace 10044 alike), so no two of their numbers may share those.
+    /// </summary>
+    public sealed record Pool(string Kind, int First, int Last, bool Folded = false)
+    {
+        public int Size => Last - First + 1;
+    }
+
+    // Chosen once against 1.1.1 (official weapons stop at 99, outfit sets at 52 plus 99, usables at 74) and never
+    // changed again: a moved pool would move every mod item in every save.
+    static readonly Pool[] Pools =
+    [
+        .. new[] { "OneHandedSword", "Rapier", "Dagger", "Mace", "TwoHandedSword", "Axe", "Scimitar" }
+            .Select(kind => new Pool($"{kind}WeaponItem", 1000, 9999, Folded: true)),
+        new("ShieldItem", 1000, 9999, Folded: true),
+        // Upper, Lower and Gloves share a set number (item = set × 1000 + 1), and names keep three digits of it.
+        new("OutfitSet", 500, 999),
+        new("UseItem", 10000, 59999),
+        new("MaterialItem", 10000, 59999),
+        new("KeyItem", 10000, 59999),
+    ];
+
+    /// <summary>The pool for a kind of item, or null when mod items can't be that kind.</summary>
+    public static Pool? For(string kind) => Pools.FirstOrDefault(p => p.Kind == kind);
+
+    /// <summary>
+    /// A number in the pool for every name, avoiding the taken ones: the game's own and those of mods that picked
+    /// their own. Names go in name order, each to its home slot or the next free one, so the input order never matters.
+    /// Throws EditException when the pool is full or a name comes twice.
+    /// </summary>
+    public static IReadOnlyDictionary<string, int> Assign(Pool pool, IEnumerable<string> names, IEnumerable<int> taken)
+    {
+        var used = taken.ToHashSet();
+        var models = pool.Folded ? used.Select(n => n % 10000).ToHashSet() : [];
+        var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var name in names.Order(StringComparer.Ordinal))
+        {
+            if (numbers.ContainsKey(name))
+                throw new EditException($"Two mods both add {name}. Each item's name has to be its own.");
+            var home = (int)(Fnv(name) % (ulong)pool.Size);
+            var number = Enumerable.Range(0, pool.Size).Select(i => pool.First + (home + i) % pool.Size)
+                             .FirstOrDefault(n => !used.Contains(n) && !models.Contains(n % 10000), -1);
+            if (number < 0)
+                throw new EditException($"Every {pool.Kind} number for mod items is taken, so {name} can't have one.");
+            numbers[name] = number;
+            used.Add(number);
+            models.Add(number % 10000);
+        }
+        return numbers;
+    }
+
+    /// <summary>FNV-1a, 64-bit, over the name's UTF-8 bytes. Fixed forever: saves hold the numbers it picks.</summary>
+    public static ulong Fnv(string name)
+    {
+        var hash = 0xcbf29ce484222325;
+        foreach (var b in Encoding.UTF8.GetBytes(name))
+            hash = (hash ^ b) * 0x100000001b3;
+        return hash;
+    }
+}
