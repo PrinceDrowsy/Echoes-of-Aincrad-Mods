@@ -81,6 +81,18 @@ In the window, right-click a cell holding a list in the Tables tab and choose **
 
 Entries are added after every edit, each copying an entry the game has, so a list the mod empties with `[]` can't take entries, and one cut down with `[..N]` only copies from the entries it keeps. Indexes count from 0 in the game's list, so an update that reorders a list can move what an index points at; **Check against the game** shows values that changed under your edits.
 
+## Values by level
+
+Horizontal Square hitting like a wet noodle at skill level 10? Boars too tanky at level 50? That's a curve table. (｀・ω・´)
+
+Numbers that grow with a level live in curve tables. Each row is one value, and each key on it is a point: a level (`Time`) and the value at that level (`Value`). In between, the game draws a line from one key to the next, so a boar's `MaxHealth` with keys at levels 1 and 301 covers every level in between. The Tables tab shows a key's level and value as a column each, `Keys[0].Time`, `Keys[0].Value` and so on, and you change them like any other value.
+
+- **Skills/CT_SkillLevel_...**, one per sword skill: its damage as a `BaseATK_` and `ATKModifier_` pair per hit (`_1` to `_4` for Horizontal Square's four hits), `CoolTime` and `SP`, by skill level.
+- **Enemies/CT_E...**, one per enemy, numbered like its blueprint (`CT_E001001` goes with `BP_E001001`): `MaxHealth`, `AttackPower`, `DefencePower`, the EXP and Col it gives, and more, by enemy level.
+- **Skills/CT_Concentration**, **CT_Excite** and **CT_FriendShip** for the passive skills, and **Other/CT_GrowthParam** for the hero's `VIT`, `END` and `MND` by player level.
+
+To add a point, right-click any of a row's key cells, choose **List entries**, and add a copy of a key with its own `Time` and `Value`; on the command line, `entry MyMod.json Skills/CT_SkillLevel_Linear SP Keys --set "Time=11,Value=30"`. Keep the levels in order: Unreal expects each key's level to be higher than the one before. A new row starts as a copy of an existing one, like any table's.
+
 ## New assets and the registry patch
 
 New towns, quests and the like need one extra step to be found, and this is it. A mod can add a copy of a game asset under a new name: `new asset` on the command line adds, say, `/Game/ROD/DataAssets/Town/Town_004` as `/Game/ROD/DataAssets/Town/Town_011`, with every value of the original.
