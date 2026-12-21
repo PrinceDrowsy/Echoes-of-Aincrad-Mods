@@ -29,7 +29,7 @@ public partial class QuestPageWindow : Window
         {
             var row = Row(EnemyGrid);
             Place(EnemyGrid, new TextBlock { Text = spawn.Spot, VerticalAlignment = VerticalAlignment.Center }, row, 0);
-            var lot = Picker(lots, spawn.Lot);
+            var lot = Picker.For(lots, spawn.Lot);
             Place(EnemyGrid, lot, row, 1);
             enemies.Add((spawn, lot));
         }
@@ -44,7 +44,7 @@ public partial class QuestPageWindow : Window
     (ComboBox Item, TextBox Num) AddBring(Stack stack)
     {
         var row = Row(BringGrid);
-        var line = (Item: Picker(items, stack.Item), Num: new TextBox { Text = stack.Num.ToString(), VerticalContentAlignment = VerticalAlignment.Center });
+        var line = (Item: Picker.For(items, stack.Item), Num: new TextBox { Text = stack.Num.ToString(), VerticalContentAlignment = VerticalAlignment.Center });
         var remove = new Button { Content = "✕", Padding = new Thickness(6, 0, 6, 0), ToolTip = "Leave this item out" };
         remove.Click += (_, _) =>
         {
@@ -63,26 +63,10 @@ public partial class QuestPageWindow : Window
     {
         var row = Row(RewardGrid);
         Place(RewardGrid, new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center }, row, 0);
-        var line = (Item: Picker(items, stack.Item), Num: new TextBox { Text = stack.Num.ToString(), VerticalContentAlignment = VerticalAlignment.Center });
+        var line = (Item: Picker.For(items, stack.Item), Num: new TextBox { Text = stack.Num.ToString(), VerticalContentAlignment = VerticalAlignment.Center });
         Place(RewardGrid, line.Item, row, 1);
         Place(RewardGrid, line.Num, row, 2);
         return line;
-    }
-
-    // Thousands of choices, so the list only makes the rows on screen, and typing jumps to a name.
-    static ComboBox Picker(IReadOnlyList<Choice> choices, string value)
-    {
-        var known = choices.Any(c => c.Value == value) ? choices : [new Choice(value, value), .. choices];
-        var picker = new ComboBox
-        {
-            ItemsSource = known,
-            SelectedItem = known.First(c => c.Value == value),
-            IsEditable = true,
-            IsTextSearchEnabled = true,
-            ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel))),
-        };
-        TextSearch.SetTextPath(picker, nameof(Choice.Label));
-        return picker;
     }
 
     static int Row(Grid grid)
