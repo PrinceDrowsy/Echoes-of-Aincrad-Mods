@@ -137,7 +137,8 @@ public static class TableCatalog
     static Table Quests(Game game)
     {
         var rows = new List<TableRow>();
-        foreach (var path in game.FindFiles(DataAssets + "Quests/", ".uasset").Where(p => Path.GetFileName(p).StartsWith("QST_")))
+        foreach (var path in game.FindFiles(DataAssets + "Quests/", ".uasset").Concat(game.FindFiles("ROD/DLC1/" + DataAssets + "Quests/", ".uasset"))
+                     .Where(p => Path.GetFileName(p).StartsWith("QST_")))
         {
             var fields = ToJson(game.Load<UObject>(path))["Properties"] as JObject ?? [];
             rows.Add(Row(game, Path.GetFileNameWithoutExtension(path), fields));

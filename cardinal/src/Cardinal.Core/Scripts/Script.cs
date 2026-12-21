@@ -41,13 +41,19 @@ public sealed class Script
         Steps = steps;
     }
 
+    // DLC 1 keeps its scripts beside its other content, so they're listed under a DLC1/ folder of their own.
+    const string DlcFolder = "ROD/DLC1/FlowGraphs/";
+
     public static IReadOnlyList<ScriptSource> List(Game game) =>
-        game.FindFiles(Folder, ".uasset").Select(file =>
-        {
-            var inside = file[(Game.ContentRoot + Folder).Length..^".uasset".Length];
-            var cut = inside.LastIndexOf('/');
-            return new ScriptSource(cut < 0 ? "" : inside[..cut], inside[(cut + 1)..], file);
-        }).ToList();
+        game.FindFiles(Folder, ".uasset").Select(file => Listed(file, Folder, ""))
+            .Concat(game.FindFiles(DlcFolder, ".uasset").Select(file => Listed(file, DlcFolder, "DLC1/"))).ToList();
+
+    static ScriptSource Listed(string file, string folder, string group)
+    {
+        var inside = group + file[(Game.ContentRoot + folder).Length..^".uasset".Length];
+        var cut = inside.LastIndexOf('/');
+        return new ScriptSource(cut < 0 ? "" : inside[..cut], inside[(cut + 1)..], file);
+    }
 
     public static Script Load(Game game, ScriptSource source)
     {

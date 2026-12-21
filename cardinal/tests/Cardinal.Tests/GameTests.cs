@@ -85,6 +85,9 @@ public class GameTests(GameFixture fixture)
         Assert.Equal(scripts.Count, scripts.Select(s => s.File).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         var guard = scripts.Single(s => s.Name == "Flow_pev_01_01_17");
         Assert.Equal("/Game/ROD/Flow/FlowGraphs/Event/PEV/pev_01_01_17/Flow_pev_01_01_17", guard.Package);
+        // DLC 1 keeps its scripts beside its other content.
+        Assert.Equal(("DLC1/Quest/Sub", "/Game/ROD/DLC1/FlowGraphs/Quest/Sub/Flow_QST_Sub_0061"),
+            scripts.Single(s => s.Name == "Flow_QST_Sub_0061") is var dlc ? (dlc.Folder, dlc.Package) : default);
 
         var script = Script.Load(game, guard);
         Assert.Equal(["Start", "Talk (Blueprint)", "RODTimer", "ShowTutorialWindow", "Finish"],
