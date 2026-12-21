@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
+using Cardinal.Mods;
 
 namespace Cardinal;
 
@@ -10,10 +12,26 @@ public partial class NewNpcWindow : Window
     public string At => AtBox.Text.Trim();
     public double? Turn { get; private set; }
     public string? Script => ScriptBox.Text.Trim() is { Length: > 0 } script ? script : null;
+    public int? Gives => QuestBox.SelectedItem is QuestChoice { Id: var id } ? id : null;
 
-    public NewNpcWindow(string copying, int nextId, (double X, double Y, double Z, double Turn)? spot)
+    readonly Func<GameSpot?> saved;
+    readonly Func<GameSpot, string?> fits;
+
+    /// <summary>One of the mod's quests the NPC can give, or none.</summary>
+    sealed record QuestChoice(int? Id, string Name)
+    {
+        public override string ToString() => Id is null ? Name : $"{Id}: {Name}";
+    }
+
+    public NewNpcWindow(string copying, int nextId, (double X, double Y, double Z, double Turn)? spot, IReadOnlyList<(int Id, string Name)> quests,
+        Func<GameSpot?> saved, Func<GameSpot, string?> fits)
     {
         InitializeComponent();
+        this.saved = saved;
+        this.fits = fits;
+        QuestBox.ItemsSource = quests.Select(q => new QuestChoice(q.Id, q.Name)).Prepend(new QuestChoice(null, "No quest")).ToList();
+        QuestBox.SelectedIndex = 0;
+        QuestBox.IsEnabled = quests.Count > 0;
         Intro.Text = $"A new NPC who looks like NPC {copying} and stands in the same town from the start of the story, with " +
                      "an ID and a conversation of its own. Change its look afterwards with NPC look... on the Mod tab.";
         IdBox.Text = nextId.ToString(CultureInfo.InvariantCulture);
@@ -25,6 +43,27 @@ public partial class NewNpcWindow : Window
         }
         AtBox.Focus();
     }
+
+    void SpotClicked(object sender, RoutedEventArgs e)
+    {
+        if (saved() is not { } spot)
+        {
+            MessageBox.Show(this, "No spot saved yet. With Cardinal Mappings installed, stand where the NPC should stand in game and press Ctrl+F7.",
+                "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (fits(spot) is { } elsewhere)
+        {
+            MessageBox.Show(this, elsewhere, "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        AtBox.Text = spot.At;
+        TurnBox.Text = spot.Turn.ToString(CultureInfo.InvariantCulture);
+        Title = $"New NPC (where you stood at {spot.Saved:t})";
+    }
+
+    // A giver talks the way the quest's own giver does, so a script of its own would have nowhere to go.
+    void QuestChanged(object sender, SelectionChangedEventArgs e) => ScriptBox.IsEnabled = Gives is null;
 
     void AddClicked(object sender, RoutedEventArgs e)
     {

@@ -10,11 +10,18 @@
         <TextBox x:Name="IdBox" Margin="0,4,0,12" Width="120" HorizontalAlignment="Left" />
 
         <TextBlock FontWeight="Bold" Text="Where it stands (X Y Z)" />
-        <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="Filled in with a spot a step beside the NPC it copies. Unreal units: 100 is a metre." />
-        <TextBox x:Name="AtBox" Margin="0,4,0,12" />
+        <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="Filled in with a spot a step beside the NPC it copies, which can turn out to be inside a wall. Better: stand there in game with Cardinal Mappings installed, press Ctrl+F7, then use it here. Unreal units: 100 is a metre." />
+        <DockPanel Margin="0,4,0,12">
+            <Button DockPanel.Dock="Right" Content="Where I stood in game" Padding="8,0" Margin="6,0,0,0" Click="SpotClicked" />
+            <TextBox x:Name="AtBox" />
+        </DockPanel>
 
         <TextBlock FontWeight="Bold" Text="Which way it faces (degrees)" />
         <TextBox x:Name="TurnBox" Margin="0,4,0,12" Width="120" HorizontalAlignment="Left" />
+
+        <TextBlock FontWeight="Bold" Text="Gives a quest" />
+        <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="One of your mod's new quests: the NPC talks the way that quest's original giver does, from the offer to the thanks, in words of its own you can rewrite." />
+        <ComboBox x:Name="QuestBox" Margin="0,4,0,12" SelectionChanged="QuestChanged" />
 
         <TextBlock FontWeight="Bold" Text="Conversation (optional)" />
         <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="Leave it empty for Cardinal's starter: two short lines of its own to build on. Or name a script to copy with the NPC as its speaker, as in Flow_gev_S50_01_01." />
