@@ -62,6 +62,8 @@ public partial class MainWindow : Window
     // Gathered the first time a line asks for one, and again for another game.
     IReadOnlyList<Audio.Bark>? barks;
     List<string>? assetPaths;
+    IReadOnlyList<ScriptSource> gameScripts = [];
+    IReadOnlyList<ScriptSource>? shownCopies;
     string? shownAsset;
     StepText? stepText;
     ScriptIndex? scriptIndex;
@@ -212,9 +214,9 @@ public partial class MainWindow : Window
         var view = new ListCollectionView(opened.Tables.ToList());
         view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(TableSource.Group)));
         TableList.ItemsSource = view;
-        var scripts = new ListCollectionView(opened.Scripts.ToList());
-        scripts.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ScriptSource.Folder)));
-        ScriptList.ItemsSource = scripts;
+        gameScripts = opened.Scripts;
+        shownCopies = null;
+        ShowScriptList();
         StepGrid.ItemsSource = null;
         script = null;
         stepText = null;
@@ -1506,6 +1508,21 @@ public partial class MainWindow : Window
     {
         dirty = true;
         ShowEdits();
+        ShowScriptList();
+    }
+
+    // The game's scripts and the project's own copies of them, such as a new NPC's conversations, so lines can be added
+    // to those too. Built again only when the copies change, which keeps the list where it was.
+    void ShowScriptList()
+    {
+        var copies = Script.Copies(gameScripts, project);
+        if (shownCopies is not null && copies.Select(c => c.Copy).SequenceEqual(shownCopies.Select(c => c.Copy)))
+            return;
+        shownCopies = copies;
+        var scripts = new ListCollectionView(copies.Concat(gameScripts).ToList());
+        scripts.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ScriptSource.Folder)));
+        ScriptList.ItemsSource = scripts;
+        FilterScripts();
     }
 
     void ModDetailsChanged(object sender, TextChangedEventArgs e)
@@ -1839,6 +1856,7 @@ public partial class MainWindow : Window
         project = next;
         projectPath = path;
         dirty = false;
+        ShowScriptList();
         ShowProject();
         ShowTable();
         ShowText();
