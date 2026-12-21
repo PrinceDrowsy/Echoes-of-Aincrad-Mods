@@ -272,6 +272,12 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var flow = $"/Game/ROD/Flow/FlowGraphs/Quest/Sub/Flow_QST_Sub_{quest % 10000:0000}";
         Assert.Contains(project.NodeChanges, c => c.Asset == flow && c.Fields.GetValueOrDefault("ID") == id.ToString());
         Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+
+        // Looking like someone else, in another town, works the same: the giver's lines include the hero's, which name nobody.
+        var elsewhere = new ModProject { Name = "Elsewhere" };
+        QuestTemplate.Add(game, fixture.Settings, elsewhere, new NewQuest(20020, quest, "Rats in the Cellar", "Clear them out."));
+        NpcTemplate.Add(game, fixture.Settings, elsewhere, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Gives: quest));
+        Assert.Equal("ERODTown::Hornca", elsewhere.FindRow("Story/SubStories", id.ToString())!.Fields["ProgressInfo[0].Town"]);
     }
 
     [Fact]

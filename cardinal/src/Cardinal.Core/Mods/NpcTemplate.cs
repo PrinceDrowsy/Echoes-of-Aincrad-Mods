@@ -76,7 +76,7 @@ public static partial class NpcTemplate
         var talks = npc.Gives is { } quest ? Giving(game, project, storyRows, quest, id) : [Talking.Of(game, LineTemplate.Find(game, npc.Script ?? Starter), $"/Game/ROD/Flow/FlowGraphs/SubStory/{id}/Flow_npc_{id}")];
         var lines = talks.SelectMany(t => t.Steps).Where(s => s.Kind == Talk).ToList();
         // The NPC the script talks through: the copied one when they speak in it, else whoever says most of its lines.
-        var speaker = lines.Any(s => Names((s.Fields["Target"] as JObject)!, npc.From)) ? npc.From
+        var speaker = lines.Any(s => s.Fields["Target"] is JObject target && Names(target, npc.From)) ? npc.From
             : lines.Select(s => (string?)s.Fields["Target"]?["ID"]).OfType<string>().GroupBy(who => who).MaxBy(g => g.Count())?.Key
               ?? throw new EditException($"{talks[0].From} has no lines for the NPC to say.");
 
