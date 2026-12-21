@@ -13,7 +13,7 @@ namespace Cardinal.Mods;
 /// the copied NPC's) and the script it plays when talked to, or Cardinal's starter conversation without one. Gives makes
 /// it the giver of one of the project's new quests, talking the way the quest's own giver does.
 /// </summary>
-public sealed record NewNpc(string From, int Id, string At, double? Turn, string? Script = null, int? Gives = null);
+public sealed record NewNpc(string From, int Id, string At, double? Turn, string? Script = null, int? Gives = null, string? Name = null);
 
 /// <summary>A spot the modder stood on in game, saved by Cardinal Mappings' spot key: feet as X Y Z, facing, town and when.</summary>
 public sealed record GameSpot(string At, double Turn, string Town, DateTime Saved);
@@ -136,7 +136,8 @@ public static partial class NpcTemplate
                     // A giver's lines become the NPC's own words, the giver's English to start from; the starter has its own.
                     if ((npc.Script is null || npc.Gives is not null) && (string?)step.Fields["TextID"] is { Length: > 0 } textId)
                         fields["TextID"] = owned.TryGetValue((own.Package, textId), out var key) ? key : owned[(own.Package, textId)] =
-                            Starting(game, own, textId, id, said, english?.Line(textId) ?? StarterLines[Math.Min(said.Count, StarterLines.Length - 1)]);
+                            Starting(game, own, textId, id, said, Labelled(english?.Line(textId) ?? StarterLines[Math.Min(said.Count, StarterLines.Length - 1)],
+                                step.Fields["Target"] is JObject target && (string?)target["ID"] == speaker ? npc.Name : null));
                 }
                 return new NodeChange(talk.Package, step.Id, null, fields, []);
             }))
@@ -238,6 +239,11 @@ public static partial class NpcTemplate
 
     static bool Names(JObject target, string npc) =>
         (string?)target["Target"] is "EFlowTarget::NPC" or "EFlowTarget::Cast" && (string?)target["ID"] == npc;
+
+    // Subtitles name who talks at the start of the line, as in "Merchant: Welcome!", so a named NPC's own lines say its
+    // name there, in place of whoever's they were.
+    static string Labelled(string text, string? name) =>
+        name is null ? text : LineTemplate.Speaker(text) is { } old ? name + text[old.Length..] : $"{name}: {text}";
 
     // One of the starter's lines made the NPC's own: a key of their own in the main table, spelled the way the game reads
     // keys, and the talk data's entry for it silent, with nothing of the recording or its lip sync left.

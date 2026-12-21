@@ -69,7 +69,9 @@ public static partial class LineTemplate
 
         var lines = Text.GameText.Load(game, Text.GameText.English).Lines.Where(l => l.Namespace == ns).ToList();
         var key = NextKey(lines, project, ns, prefix);
-        var english = Speaker(line.Text) is null && Speaker(lines.FirstOrDefault(l => l.Key == Spelled(textId))?.Text) is { } label
+        // The speaker's label comes from the line it follows, the game's or one the project wrote, like a new NPC's own.
+        var anchorText = lines.FirstOrDefault(l => l.Key == Spelled(textId))?.Text ?? project.AddedText.FirstOrDefault(t => t.Namespace == ns && t.Key.Equals(textId, StringComparison.OrdinalIgnoreCase))?.English;
+        var english = Speaker(line.Text) is null && Speaker(anchorText) is { } label
             ? $"{label}: {line.Text}"
             : line.Text;
 
@@ -318,7 +320,7 @@ public static partial class LineTemplate
     static string Spelled(string key) => char.ToUpperInvariant(key[0]) + key[1..].ToLowerInvariant();
 
     // The speaker label a line starts with, as in "{Rep_PartnerName_IOM}: Spears, huh?", the way subtitles name who talks.
-    static string? Speaker(string? line) =>
+    internal static string? Speaker(string? line) =>
         line?.IndexOf(": ", StringComparison.Ordinal) is > 0 and < 40 and var colon && !line[..colon].Contains('\n') ? line[..colon] : null;
 
     [GeneratedRegex(@"^(.+)_(\d+)$")]

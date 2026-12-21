@@ -281,8 +281,16 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         // Looking like someone else, in another town, works the same: the giver's lines include the hero's, which name nobody.
         var elsewhere = new ModProject { Name = "Elsewhere" };
         QuestTemplate.Add(game, fixture.Settings, elsewhere, new NewQuest(20020, quest, "Rats in the Cellar", "Clear them out."));
-        NpcTemplate.Add(game, fixture.Settings, elsewhere, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Gives: quest));
+        NpcTemplate.Add(game, fixture.Settings, elsewhere, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Gives: quest, Name: "Ayla"));
         Assert.Equal("ERODTown::Hornca", elsewhere.FindRow("Story/SubStories", id.ToString())!.Fields["ProgressInfo[0].Town"]);
+        // Named, its own lines say so in place of the giver's label; the hero's nod stays the hero's.
+        var words = elsewhere.AddedText.Where(t => t.Key.StartsWith($"Npc_{id}_")).Select(t => t.English).ToList();
+        Assert.Contains("Ayla: Might I ask you to take on a request for me?", words);
+        Assert.DoesNotContain(words, w => w.StartsWith("Noble:"));
+        Assert.Contains("Nod", words);
+        // A line added to its conversation takes the name too.
+        var added = LineTemplate.Add(game, elsewhere, new NewLine($"Flow_npc_{id}_1000", "14", "Mind the rats.", null, Silent: true));
+        Assert.Equal("Ayla: Mind the rats.", elsewhere.FindAddedText(Game.TextNamespace, added)?.English);
     }
 
     [Fact]
