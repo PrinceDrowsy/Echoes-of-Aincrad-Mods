@@ -1,8 +1,14 @@
+using System.Text.Json.Nodes;
 using System.Text.Json;
 using Cardinal.Mods;
 using CUE4Parse.UE4.Assets.Exports;
+using CUE4Parse.UE4.Assets.Exports.SkeletalMesh;
 using CUE4Parse.UE4.Assets.Exports.Texture;
 using CUE4Parse.UE4.Objects.UObject;
+using UAssetAPI;
+using EngineVersion = UAssetAPI.UnrealTypes.EngineVersion;
+using FString = UAssetAPI.UnrealTypes.FString;
+using UAssetAPI.Unversioned;
 
 namespace Cardinal.Seed;
 
@@ -12,19 +18,30 @@ namespace Cardinal.Seed;
 /// </summary>
 public sealed record SeedTexture(string File, string Package, string Compression, string Group, bool Srgb, bool Mips, int Width, int Height, string? Like = null);
 
+/// <summary>
+/// A .glb in a Seed project, the mesh it becomes, and the game mesh it takes its skeleton, physics and materials from:
+/// the mesh it replaces, or for a new one, the game mesh of its kind whose physics bones it shares.
+/// </summary>
+public sealed record SeedMesh(string File, string Package, string Donor, string Skeleton, string? Physics, string? PostProcess, IReadOnlyList<SeedSlot> Slots);
+
+/// <summary>A material slot by name, and the game material it wears there, with that material's class; none for an empty slot.</summary>
+public sealed record SeedSlot(string Name, string? Material, string? Class);
+
 /// <summary>What a Seed build made, and notes for the modder, such as an image whose size differs from the game's.</summary>
 public sealed record SeedBuild(IReadOnlyList<string> Files, IReadOnlyList<string> Notes);
 
 /// <summary>
 /// The Seed: a little Unreal Engine 5.3 project dressed up as the game, which Cardinal drives to cook what only the
-/// editor can make. So far it makes textures: each image in Textures sits at its texture's path, replacing the game's own
-/// there or making a new one, gets imported with the right settings, and is cooked and packed into a mod. The stock 5.3 editor's cooked files load
-/// in the game just fine, and naming the project after the game makes them land at the game's own paths ٩(◕‿◕)۶
+/// editor can make: textures from the images in Textures, and character meshes, such as hair and outfits, from the .glb
+/// files in Meshes. Each sits at the path of what it becomes, replacing the game's own there or making a new one, and is
+/// imported, cooked and packed into a mod. The stock 5.3 editor's cooked files load in the game just fine, and naming the
+/// project after the game makes them land at the game's own paths ٩(◕‿◕)۶
 /// </summary>
 public static class SeedProject
 {
     const string Name = "EchoesofAincrad";
     public const string TexturesFolder = "Textures";
+    public const string MeshesFolder = "Meshes";
     static readonly string[] Images = [".png", ".jpg", ".jpeg", ".tga", ".bmp"];
 
     public static bool IsProject(string folder) => File.Exists(Path.Combine(folder, Name + ".uproject"));
@@ -36,6 +53,7 @@ public static class SeedProject
             throw new IOException($"{folder} already has a Seed project.");
         Directory.CreateDirectory(Path.Combine(folder, "Config"));
         Directory.CreateDirectory(Path.Combine(folder, TexturesFolder));
+        Directory.CreateDirectory(Path.Combine(folder, MeshesFolder));
         File.WriteAllText(project, ProjectFile);
         File.WriteAllText(Path.Combine(folder, "Config", "DefaultGame.ini"), GameConfig);
         File.WriteAllText(Path.Combine(folder, "Read me.txt"), ReadMe);
@@ -94,25 +112,125 @@ public static class SeedProject
     static string Setting(UObject texture, string name, string fallback) =>
         texture.GetOrDefault<FName>(name) is { IsNone: false } value ? value.Text[(value.Text.LastIndexOf(':') + 1)..] : fallback;
 
+    /// <summary>The project's meshes, each with the game mesh it borrows from. Throws EditException for one Cardinal can't place.</summary>
+    public static IReadOnlyList<SeedMesh> Meshes(Game game, string folder)
+    {
+        var root = Path.Combine(folder, MeshesFolder);
+        if (!Directory.Exists(root))
+            return [];
+        var meshes = new List<SeedMesh>();
+        foreach (var file in Directory.EnumerateFiles(root, "*.glb", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            relative = relative[..relative.LastIndexOf('.')];
+            var package = "/Game/" + relative;
+            var gltf = Glb.Json(file);
+            var donor = game.Provider.Files.ContainsKey(AssetCopier.File(package)) ? package
+                : Donor(game, package, gltf) ?? throw new EditException(
+                    $"{MeshesFolder}/{relative} isn't a mesh in the game, and nothing of its kind is named like it. A new mesh goes in a " +
+                    "folder of its own beside the game's of its kind and is numbered like them, so it can borrow their skeleton and physics: " +
+                    $"{MeshesFolder}/ROD/CHR/Humans/HeadGear/HG001901/SK_CHR_HG001901.glb is a hairstyle.");
+            if (game.Load<UObject>(AssetCopier.File(donor)) is not USkeletalMesh mesh)
+                throw new EditException($"{donor} isn't a character mesh.");
+            var slots = mesh.SkeletalMaterials.Select(m => m.MaterialInterface?.ResolvedObject is { } material
+                ? new SeedSlot(m.MaterialSlotName.Text, PackageOf(m.MaterialInterface), material.Class!.Name.Text)
+                : new SeedSlot(m.MaterialSlotName.Text, null, null)).ToList();
+            foreach (var material in gltf["materials"]?.AsArray().Select(m => (string?)m?["name"]) ?? [])
+                if (!slots.Any(s => s.Name == material))
+                    throw new EditException($"{MeshesFolder}/{relative}: its material {material} isn't one of {donor}'s slots " +
+                                            $"({string.Join(", ", slots.Select(s => s.Name).Distinct())}). Name each material after the slot whose look it takes.");
+            meshes.Add(new SeedMesh(file, package, donor, PackageOf(mesh.Skeleton),
+                mesh.PhysicsAsset?.ResolvedObject is null ? null : PackageOf(mesh.PhysicsAsset),
+                mesh.GetOrDefault<FPackageIndex?>("PostProcessAnimBlueprint") is { ResolvedObject: not null } post ? PackageOf(post) : null, slots));
+        }
+        return meshes;
+    }
+
+    static string PackageOf(FPackageIndex index) => index.ResolvedObject!.GetPathName().Split('.')[0];
+
+    // A new mesh takes after the game mesh of its kind (same folder of folders, same name up to the number) whose physics
+    // bones it shares most, since those decide which physics graph can swing it. Ties go to the lowest number, and a mesh
+    // with no physics bones at all skips the bone count and goes straight to that.
+    static string? Donor(Game game, string package, JsonNode gltf)
+    {
+        var name = package[(package.LastIndexOf('/') + 1)..];
+        var stem = name.TrimEnd("0123456789".ToCharArray());
+        if (stem.Length == name.Length)
+            return null;
+        var file = AssetCopier.File(package);
+        var kind = file[..file.LastIndexOf('/')];
+        kind = kind[..(kind.LastIndexOf('/') + 1)];
+        var bones = gltf["nodes"]!.AsArray().Select(n => (string?)n?["name"]).Where(n => n?.StartsWith("p_") == true).ToHashSet();
+        return game.Provider.Files.Keys
+            .Where(k => k.StartsWith(kind, StringComparison.OrdinalIgnoreCase) && k.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase)
+                        && k.IndexOf('/', kind.Length) is var slash and > 0 && k.IndexOf('/', slash + 1) < 0)
+            .Select(k => (File: k, Name: k[(k.LastIndexOf('/') + 1)..^".uasset".Length]))
+            .Where(c => c.Name.StartsWith(stem, StringComparison.OrdinalIgnoreCase) && c.Name.Length > stem.Length && c.Name[stem.Length..].All(char.IsAsciiDigit))
+            .OrderBy(c => long.Parse(c.Name[stem.Length..]))
+            .Select(c => (c.File, Shared: bones.Count == 0 ? 0 : game.Load<UObject>(c.File) is USkeletalMesh m ? m.ReferenceSkeleton.FinalRefBoneInfo.Count(b => bones.Contains(b.Name.Text)) : -1))
+            .Where(c => c.Shared >= 0)
+            .OrderByDescending(c => c.Shared)
+            .Select(c => AssetCopier.Spelled(game, "/Game/" + c.File[Game.ContentRoot.Length..^".uasset".Length]))
+            .FirstOrDefault();
+    }
+
+    // Each mesh's borrowed assets get stand-ins of the same name under /Game/Seed/MESH, so every mesh keeps a rig of its own
+    // in the editor. After the cook, the mesh's name map points those paths back at the game's, which the game then loads.
+    static Dictionary<string, string> StandIns(SeedMesh mesh)
+    {
+        IEnumerable<string> borrowed = [mesh.Skeleton, .. new[] { mesh.Physics, mesh.PostProcess }.Concat(mesh.Slots.Select(s => s.Material)).OfType<string>()];
+        return borrowed.Distinct().ToDictionary(path => Twin(mesh, path), path => path);
+    }
+
+    static string Twin(SeedMesh mesh, string path) => $"/Game/Seed/{mesh.Package[(mesh.Package.LastIndexOf('/') + 1)..]}/{path[(path.LastIndexOf('/') + 1)..]}";
+
+    // Repoints the stand-ins, then makes sure the cooked mesh asks only for the game's assets, the engine's, or this build's
+    // own: under unversioned properties anything else is a crash at load, not a warning.
+    static void Rewire(Game game, Usmap mappings, string file, SeedMesh mesh, IReadOnlyCollection<string> built)
+    {
+        var asset = new UAsset(file, EngineVersion.VER_UE5_3, mappings, CustomSerializationFlags.SkipParsingExports);
+        var standIns = StandIns(mesh);
+        var names = asset.GetNameMapIndexList();
+        for (var i = 0; i < names.Count; i++)
+            if (standIns.TryGetValue(names[i].Value, out var real))
+                asset.SetNameReference(i, new FString(real));
+        var strays = asset.Imports.Where(i => i.ClassName.Value.Value == "Package").Select(i => i.ObjectName.Value.Value)
+            .Where(p => !p.StartsWith("/Script/") && !built.Contains(p) && !game.Provider.Files.ContainsKey(AssetCopier.File(p))).ToList();
+        if (strays.Count > 0)
+            throw new IOException($"{mesh.Package} still points at {string.Join(", ", strays)}, which the game doesn't have, so it would crash the game. " +
+                                  "Its log is in the project's Saved/Logs folder.");
+        asset.Write(file);
+    }
+
     public static SeedBuild Build(Game game, Settings settings, string folder, string output)
     {
         var project = Path.Combine(folder, Name + ".uproject");
         if (!IsProject(folder))
             throw new EditException($"{folder} isn't a Seed project. Make one with seed new, or New project on The Seed tab.");
         var textures = Textures(game, folder);
-        if (textures.Count == 0)
-            throw new EditException($"There are no images in {Path.Combine(folder, TexturesFolder)} to build.");
+        var meshes = Meshes(game, folder);
+        if (textures.Count == 0 && meshes.Count == 0)
+            throw new EditException($"There are no images in {Path.Combine(folder, TexturesFolder)} or meshes in {Path.Combine(folder, MeshesFolder)} to build.");
         var editor = Editor(settings);
 
         var work = Path.Combine(folder, "Saved", "Seed");
         Directory.CreateDirectory(work);
-        File.WriteAllText(Path.Combine(work, "job.json"), JsonSerializer.Serialize(textures));
+        File.WriteAllText(Path.Combine(work, "job.json"), JsonSerializer.Serialize(new
+        {
+            Textures = textures,
+            Meshes = meshes.Select(m => new
+            {
+                m.File, m.Package, Skeleton = Twin(m, m.Skeleton), Physics = m.Physics is null ? null : Twin(m, m.Physics),
+                PostProcess = m.PostProcess is null ? null : Twin(m, m.PostProcess),
+                Slots = m.Slots.Select(s => new { s.Name, Material = s.Material is null ? null : Twin(m, s.Material), s.Class }),
+            }),
+        }));
         File.WriteAllText(Path.Combine(work, "import.py"), ImportScript);
         var result = Path.Combine(work, "result.json");
         File.Delete(result);
         Unreal(editor, project, "-run=pythonscript", "-script=" + Path.Combine(work, "import.py"));
         if (!File.Exists(result))
-            throw new IOException("Unreal didn't finish importing the images. Its log is in the project's Saved/Logs folder.");
+            throw new IOException("Unreal didn't finish importing. Its log is in the project's Saved/Logs folder.");
         var notes = JsonSerializer.Deserialize<List<SeedTexture>>(File.ReadAllText(result))!
             .Join(textures, i => i.Package, t => t.Package, (i, t) => (i, t))
             .Where(p => (p.i.Width, p.i.Height) != (p.t.Width, p.t.Height))
@@ -123,19 +241,30 @@ public static class SeedProject
         Unreal(editor, project, "-run=cook", "-targetplatform=Windows", "-unversioned");
         var cooked = Path.Combine(folder, "Saved", "Cooked", "Windows", Name, "Content");
         var stage = EditableAsset.WorkFolder();
+        string Stage(string package)
+        {
+            var relative = package["/Game/".Length..];
+            var from = Path.Combine(cooked, Path.GetDirectoryName(relative)!);
+            var to = Path.Combine(stage, Name, "Content", Path.GetDirectoryName(relative)!);
+            var files = Directory.Exists(from) ? Directory.GetFiles(from, Path.GetFileName(relative) + ".*") : [];
+            if (files.Length == 0)
+                throw new IOException($"Unreal didn't cook {package}. Its log is in the project's Saved/Logs folder.");
+            Directory.CreateDirectory(to);
+            foreach (var file in files)
+                File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
+            return Path.Combine(to, Path.GetFileName(relative) + ".uasset");
+        }
+
         try
         {
             foreach (var texture in textures)
+                Stage(texture.Package);
+            if (meshes.Count > 0)
             {
-                var relative = texture.Package["/Game/".Length..];
-                var from = Path.Combine(cooked, Path.GetDirectoryName(relative)!);
-                var to = Path.Combine(stage, Name, "Content", Path.GetDirectoryName(relative)!);
-                var files = Directory.Exists(from) ? Directory.GetFiles(from, Path.GetFileName(relative) + ".*") : [];
-                if (files.Length == 0)
-                    throw new IOException($"Unreal didn't cook {texture.Package}. Its log is in the project's Saved/Logs folder.");
-                Directory.CreateDirectory(to);
-                foreach (var file in files)
-                    File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
+                var mappings = new Usmap(settings.MappingsFile!);
+                var built = textures.Select(t => t.Package).Concat(meshes.Select(m => m.Package)).ToHashSet();
+                foreach (var mesh in meshes)
+                    Rewire(game, mappings, Stage(mesh.Package), mesh, built);
             }
             return new SeedBuild(Retoc.Pack(stage, output, Mod(folder).FileName()), notes);
         }
@@ -221,12 +350,25 @@ public static class SeedProject
 
         Then point the item at it in Cardinal: for a mace, the ThumbnailTexture column of its row in Other/DT_MaceThumbnail.
 
+        Hair and outfits go in the Meshes folder as .glb files, the same way. Start from one of the game's:
+
+            Cardinal.exe export mesh SK_CHR_HG001001 --out "somewhere"
+
+        gives you that hairstyle with the game's own skeleton. Reshape it in Blender (keep the skeleton and the bone
+        names), export it as .glb, and put it at the path of the mesh it becomes. A new hairstyle gets a folder of its
+        own next to the game's, numbered like them:
+
+            Meshes/ROD/CHR/Humans/HeadGear/HG001901/SK_CHR_HG001901.glb
+
+        It borrows its look and physics from the game mesh it was made from, so keep each material named after the
+        slot it came from (T_CHR_HG001001 here) and keep the physics bones (p_...) to keep the swing.
+
         Then build the mod:
 
             Cardinal.exe seed build "this folder" --install
 
-        Cardinal reads the original textures' settings from your game, imports your images to match, cooks them with
-        Unreal Engine 5.3 and installs the mod, named after this folder. You don't need to open Unreal yourself.
+        Cardinal reads the original textures' settings from your game, imports your images and meshes to match, cooks
+        them with Unreal Engine 5.3 and installs the mod, named after this folder. You don't need to open Unreal yourself.
         """;
 
     // Runs inside the Unreal editor. The import shrugs off destination_name and names the asset after the image file,
@@ -244,8 +386,10 @@ public static class SeedProject
             return next(getattr(kind, m) for m in dir(kind) if m.replace("_", "").upper() == key)
 
         tools = unreal.AssetToolsHelpers.get_asset_tools()
+        library = unreal.EditorAssetLibrary
+        job = json.load(open(work + "job.json", encoding="utf-8"))
         imported = []
-        for texture in json.load(open(work + "job.json", encoding="utf-8")):
+        for texture in job["Textures"]:
             folder, name = texture["Package"].rsplit("/", 1)
             task = unreal.AssetImportTask()
             task.filename = texture["File"]
@@ -262,6 +406,60 @@ public static class SeedProject
                                       else unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
             unreal.EditorAssetLibrary.save_loaded_asset(asset)
             imported.append(dict(texture, Width=asset.blueprint_get_size_x(), Height=asset.blueprint_get_size_y()))
+
+        # Every build starts each mesh from scratch, stand-ins and all, so nothing from an older build lingers.
+        def fresh(path):
+            if library.does_asset_exist(path):
+                library.delete_asset(path)
+
+        def leaf(path):
+            return path.rsplit("/", 1)
+
+        for mesh in job["Meshes"]:
+            folder, name = leaf(mesh["Package"])
+            fresh(mesh["Package"])
+            library.delete_directory("/Game/Seed/" + name)
+            task = unreal.AssetImportTask()
+            task.filename = mesh["File"]
+            task.destination_path = folder
+            task.replace_existing = True
+            task.automated = True
+            task.save = True
+            tools.import_asset_tasks([task])
+            asset = unreal.load_asset(mesh["Package"] + "." + name)
+            skeleton = asset.skeleton
+            tools.rename_assets([unreal.AssetRenameData(skeleton, *leaf(mesh["Skeleton"]))])
+            physics = asset.physics_asset
+            if mesh["Physics"]:
+                tools.rename_assets([unreal.AssetRenameData(physics, *leaf(mesh["Physics"]))])
+            elif physics:
+                asset.set_editor_property("physics_asset", None)
+                library.delete_loaded_asset(physics)
+            # Unreal's Python hands out a copy of each slot, so a changed slot has to go back into the list by hand.
+            slots = asset.materials
+            for i in range(len(slots)):
+                slot = slots[i]
+                game = next(s for s in mesh["Slots"] if s["Name"] == str(slot.get_editor_property("material_slot_name")))
+                if game["Material"] is None:
+                    twin = None
+                elif library.does_asset_exist(game["Material"]):
+                    twin = unreal.load_asset(game["Material"])
+                elif game["Class"] == "MaterialInstanceConstant":
+                    twin = tools.create_asset(leaf(game["Material"])[1], leaf(game["Material"])[0], unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+                    twin.set_editor_property("parent", slot.get_editor_property("material_interface"))
+                else:
+                    twin = tools.create_asset(leaf(game["Material"])[1], leaf(game["Material"])[0], unreal.Material, unreal.MaterialFactoryNew())
+                slot.set_editor_property("material_interface", twin)
+                slots[i] = slot
+            asset.set_editor_property("materials", slots)
+            if mesh["PostProcess"]:
+                factory = unreal.AnimBlueprintFactory()
+                factory.set_editor_property("target_skeleton", skeleton)
+                factory.set_editor_property("parent_class", unreal.AnimInstance)
+                graph = tools.create_asset(leaf(mesh["PostProcess"])[1], leaf(mesh["PostProcess"])[0], unreal.AnimBlueprint, factory)
+                unreal.BlueprintEditorLibrary.compile_blueprint(graph)
+                asset.set_editor_property("post_process_anim_blueprint", unreal.BlueprintEditorLibrary.generated_class(graph))
+            library.save_directory("/Game", False, True)
         json.dump(imported, open(work + "result.json", "w", encoding="utf-8"))
         """;
 }

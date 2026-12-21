@@ -208,14 +208,17 @@ static class Cli
                 Combines the projects into one {ModMerge.Name}_{ModProject.MergedPriority}_P patch. Where two change the
                 value or line of text, the one listed later wins. --remove-single-builds deletes their own builds from ~mods.
           seed new FOLDER
-                Makes a Seed project in FOLDER: Cardinal's Unreal Engine 5.3 project for replacing the game's
-                textures. Put each image in its Textures folder at the path of the texture it replaces, such as
-                Textures/ROD/DataAssets/Items/Textures/T_Item_M1.png.
+                Makes a Seed project in FOLDER: Cardinal's Unreal Engine 5.3 project for the game's textures and
+                character meshes. Put each image in its Textures folder at the path of the texture it replaces, such
+                as Textures/ROD/DataAssets/Items/Textures/T_Item_M1.png, and each .glb (from export mesh, reshaped)
+                in its Meshes folder at the path of the mesh it becomes, such as
+                Meshes/ROD/CHR/Humans/HeadGear/HG001901/SK_CHR_HG001901.glb for a new hairstyle.
           seed build FOLDER --out DIR
           seed build FOLDER --install [--force]
-                Imports the project's images with each original texture's settings, cooks them with Unreal Engine 5.3
-                and packs them into a mod named after FOLDER. Needs the free Unreal Engine 5.3 from the Epic Games
-                launcher; set its folder with setup --unreal if Cardinal doesn't find it.
+                Imports the project's images with each original texture's settings and its meshes onto the game's
+                skeleton, with the materials and physics of the game mesh each was made from, cooks them with Unreal
+                Engine 5.3 and packs them into a mod named after FOLDER. Needs the free Unreal Engine 5.3 from the
+                Epic Games launcher; set its folder with setup --unreal if Cardinal doesn't find it.
           conflicts
                 Lists files that more than one installed mod replaces, and which copy the game loads.
           patch
@@ -1008,7 +1011,7 @@ static class Cli
     static int NewSeed(string folder)
     {
         SeedProject.Create(folder);
-        return Print($"Made a Seed project in {folder}. Put your images in its {SeedProject.TexturesFolder} folder; its Read me.txt explains where.");
+        return Print($"Made a Seed project in {folder}. Put your images in its {SeedProject.TexturesFolder} folder and meshes in its {SeedProject.MeshesFolder} folder; its Read me.txt explains where.");
     }
 
     static int BuildSeed(Game game, Settings settings, string folder, Options options)

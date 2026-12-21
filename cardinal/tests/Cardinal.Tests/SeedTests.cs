@@ -83,4 +83,46 @@ public class SeedTests(GameFixture fixture)
         Assert.All(outfit["meshes"]![0]!["primitives"]!.AsArray(), p => Assert.Equal(names.Count, p!["targets"]!.AsArray().Count));
         Assert.Throws<EditException>(() => Glb.Export(game, "SK_CHR_NoSuchHair", folder));
     }
+
+    // Exports a game mesh into a Seed project's Meshes folder under the name it should become.
+    string Mesh(string folder, string from, string package)
+    {
+        var file = Path.Combine(folder, SeedProject.MeshesFolder, package["/Game/".Length..] + ".glb");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.Move(Glb.Export(fixture.Require(), from, Path.Combine(folder, "export")), file);
+        return file;
+    }
+
+    [Fact]
+    public void ANewMeshBorrowsFromTheGameMeshWhosePhysicsBonesItShares()
+    {
+        var game = fixture.Require();
+        var folder = Project();
+        Mesh(folder, "SK_CHR_HG002001", "/Game/ROD/CHR/Humans/HeadGear/HG001901/SK_CHR_HG001901");
+        Mesh(folder, "SK_CHR_UM001001", "/Game/ROD/CHR/Humans/Costumes/Upper/UM001901/SK_CHR_UM001901");
+        var meshes = SeedProject.Meshes(game, folder);
+
+        var hair = meshes.Single(m => m.Package.EndsWith("HG001901"));
+        Assert.Equal("/Game/ROD/CHR/Humans/HeadGear/HG002001/SK_CHR_HG002001", hair.Donor);
+        Assert.Equal("/Game/ROD/CHR/Humans/Shared/HS_Male/SKEL_HS_Male", hair.Skeleton);
+        Assert.Equal("/Game/ROD/CHR/Humans/HeadGear/HG002001/PPABP_CHR_HG002001", hair.PostProcess);
+        var top = meshes.Single(m => m.Package.EndsWith("UM001901"));
+        Assert.Equal("/Game/ROD/CHR/Humans/Costumes/Upper/UM001001/SK_CHR_UM001001", top.Donor);
+        Assert.Null(top.Slots.Single(s => s.Name == "T_CHR_UM001001_cd").Material);
+        Assert.Equal("MaterialInstanceConstant", top.Slots.Single(s => s.Name == "T_CHR_UM001001").Class);
+    }
+
+    [Fact]
+    public void AMeshNeedsAKindToBorrowFromAndItsDonorsSlotNames()
+    {
+        var game = fixture.Require();
+        var folder = Project();
+        Mesh(folder, "SK_CHR_HG001001", "/Game/ROD/CHR/Humans/HeadGear/MyHair/SK_MyHair");
+        Assert.Throws<EditException>(() => SeedProject.Meshes(game, folder));
+
+        folder = Project();
+        Mesh(folder, "SK_CHR_UM001001", "/Game/ROD/CHR/Humans/HeadGear/HG001901/SK_CHR_HG001901");
+        var wrong = Assert.Throws<EditException>(() => SeedProject.Meshes(game, folder));
+        Assert.Contains("T_CHR_UM001001", wrong.Message);
+    }
 }

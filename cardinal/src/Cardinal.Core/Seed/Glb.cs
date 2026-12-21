@@ -237,6 +237,18 @@ public static class Glb
         output.Write(new byte[binLength - bin.Length]);
     }
 
+    /// <summary>The JSON half of a .glb, for reading its joints and materials.</summary>
+    public static JsonNode Json(string file)
+    {
+        using var reader = new BinaryReader(File.OpenRead(file));
+        if (reader.ReadUInt32() != 0x46546C67u)
+            throw new EditException($"{file} isn't a binary glTF (.glb) file.");
+        reader.ReadBytes(8);
+        var length = reader.ReadInt32();
+        reader.ReadUInt32();
+        return JsonNode.Parse(reader.ReadBytes(length))!;
+    }
+
     static byte[] Bytes<T>(T[] values) where T : unmanaged => System.Runtime.InteropServices.MemoryMarshal.AsBytes(values.AsSpan()).ToArray();
     static float Min(float[] xyz, int axis) => Enumerable.Range(0, xyz.Length / 3).Min(i => xyz[i * 3 + axis]);
     static float Max(float[] xyz, int axis) => Enumerable.Range(0, xyz.Length / 3).Max(i => xyz[i * 3 + axis]);

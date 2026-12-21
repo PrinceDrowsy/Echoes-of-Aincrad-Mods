@@ -296,7 +296,7 @@ public partial class MainWindow : Window
         else
         {
             SeedProject.Create(folder);
-            Status.Text = $"Made a Seed project in {folder}. Put your images in its Textures folder.";
+            Status.Text = $"Made a Seed project in {folder}. Put your images in its Textures folder and meshes in its Meshes folder.";
         }
         settings.SeedFolder = folder;
         settings.Save();
