@@ -279,7 +279,7 @@ public sealed class EditableAsset
     }
 
     // UAssetAPI's Clone copies a list but shares its entries, so editing a copied row's entry would quietly edit the game's
-    // row too. This copies lists and groups all the way down. Maps stay shared, since no path reaches into one.
+    // row too. This copies lists, groups and maps all the way down, since a path can reach into any of them.
     static T Copy<T>(T property) where T : PropertyData
     {
         var copy = (T)property.Clone();
@@ -290,6 +290,12 @@ public sealed class EditableAsset
                 break;
             case StructPropertyData group:
                 group.Value = group.Value.Select(Copy).ToList();
+                break;
+            case MapPropertyData map:
+                var entries = map.Value.ToList();
+                map.Value = new UAssetAPI.UnrealTypes.TMap<PropertyData, PropertyData>();
+                foreach (var (key, value) in entries)
+                    map.Value.Add(Copy(key), Copy(value));
                 break;
         }
         return copy;
