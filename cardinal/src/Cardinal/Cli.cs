@@ -121,12 +121,13 @@ static class Cli
                 KEY, a bark from barks, on the speaker as the line appears, with its lip sync; a line without one
                 needs --silent, so none goes silent by accident. The text stays up for the game's reading time
                 either way. --camera cuts to the speaker first, copying one of the scene's own shots of them.
-          new choice PROJECT --script SCRIPT --after STEP --answers "A|B[|C|D]" [--replies "R1|R2..." --voices "KEY|silent..."] [--said "KIND|..."]
+          new choice PROJECT --script SCRIPT --after STEP --answers "A|B[|C|D]" [--replies "R1|R2..." --voices "KEY|silent..."] [--said "KIND|..." [--look]]
                 Adds a question for the player right after the line at STEP: two to four answers, split by |. With
                 --replies, the line's speaker says one back to each answer, voiced by the bark at the same place in
                 --voices or silent on purpose; every branch then goes on to where the scene went. Add more lines to
                 a branch after its reply with new line. --said gives answers a player bark (barks --player lists
-                the kinds, empty for none), said in the voice each player picked in the creator.
+                the kinds, empty for none), said in the voice each player picked in the creator; the scene waits
+                for the longest of the twelve voices before going on, and --look turns the camera to the player.
           new npc PROJECT --from NPC --at "X Y Z" [--name NAME] [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
                 Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z (or "here",
                 where you last pressed Ctrl+F7 in game with Cardinal Mappings installed), facing
@@ -264,7 +265,7 @@ static class Cli
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "line" => WithUnmoddedGame(options, (game, _) => NewLine(game, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "npc" => WithUnmoddedGame(options, (game, settings) => NewNpc(game, settings, w[2], options)),
-                3 when Word(0) == "new" && Word(1) == "choice" => WithUnmoddedGame(options, (game, _) => NewChoice(game, w[2], options)),
+                3 when Word(0) == "new" && Word(1) == "choice" => WithUnmoddedGame(options, (game, settings) => NewChoice(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "quest" => WithUnmoddedGame(options, (game, settings) => NewQuest(game, settings, w[2], options)),
                 3 when Word(0) == "asset" && Word(1) == "show" => WithUnmoddedGame(options, (game, settings) => ShowAsset(game, settings, w[2])),
                 6 when Word(0) == "asset" && Word(1) == "set" => WithUnmoddedGame(options, (game, settings) => SetField(game, settings, w[2], w[3], w[4], w[5])),
@@ -888,7 +889,7 @@ static class Cli
         return Print($"Changed {changes.Count} {(changes.Count == 1 ? "thing" : "things")} about NPC {id}'s look in {projectPath}.");
     }
 
-    static int NewChoice(Game game, string projectPath, Options options)
+    static int NewChoice(Game game, Settings settings, string projectPath, Options options)
     {
         static string[] Split(string text) => text.Split('|', StringSplitOptions.TrimEntries);
         var answers = Split(options.Required("answers"));
@@ -904,16 +905,18 @@ static class Cli
                 ? new ChoiceReply(text, Silent: true)
                 : new ChoiceReply(text, voice)).ToList();
         }
-        List<string?>? spoken = null;
+        List<SaidLine?>? spoken = null;
         if (options.Value("said") is { } kinds)
         {
             var player = Audio.BarkCatalogue.Player(game);
+            var voices = new Audio.VoiceLines(game, settings);
             spoken = Split(kinds).Select(kind => kind.Length == 0 ? null
-                : (player.FirstOrDefault(b => b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase))
-                   ?? throw new ArgumentException($"There's no player bark {kind}. barks --player lists them.")).Event).ToList();
+                : player.FirstOrDefault(b => b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)) is { } bark
+                    ? new SaidLine(bark.Event, voices.Longest(bark.Event))
+                    : throw new ArgumentException($"There's no player bark {kind}. barks --player lists them.")).ToList();
         }
         var project = ModProject.Load(projectPath);
-        var keys = LineTemplate.Add(game, project, new NewChoice(options.Required("script"), options.Required("after"), answers, replies, spoken));
+        var keys = LineTemplate.Add(game, project, new NewChoice(options.Required("script"), options.Required("after"), answers, replies, spoken, options.Has("look")));
         project.Save(projectPath);
         return Print($"Added a choice with {keys.Count} answers ({string.Join(", ", keys)}) to {projectPath}. Translate them on the Text tab like any other line.");
     }
@@ -1053,7 +1056,7 @@ static class Cli
 
     sealed class Options
     {
-        static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player"];
+        static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player", "look"];
         static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "answers", "replies", "voices", "said"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
