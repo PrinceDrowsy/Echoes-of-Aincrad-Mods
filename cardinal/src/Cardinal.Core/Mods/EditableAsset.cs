@@ -591,10 +591,9 @@ public sealed class EditableAsset
     {
         var (graphIndex, graph) = Graph();
         var steps = (MapPropertyData)graph.Data.First(p => p.Name.ToString() == "Nodes");
-        var source = added.From is { } from ? Copied(from, added.Kind)
-            : Schema(added.Kind).ModulePath.StartsWith("/Game/") && !vouched.Contains(added.Kind)
-                ? throw new EditException($"{added.Kind} is made in Blueprint, so a new one starts as a copy: set from to one in the graph.")
-                : null;
+        // A Blueprint kind is fine fresh too, once its layout is known: from the Blueprint sitting beside the graph, like
+        // Talk's, or vouched for, like Choice's.
+        var source = added.From is { } from ? Copied(from, added.Kind) : null;
         var sibling = source ?? asset.Exports.OfType<NormalExport>().First(e => NodeGuid(e) is not null);
         var fields = StepFields(added.Kind);
         var data = source?.Data.Where(p => p.Name.ToString() is not ("NodeGuid" or "Connections"))
@@ -802,9 +801,6 @@ public sealed class EditableAsset
             ? schema
             : throw new EditException($"The game has no kind of step called {name}.");
 
-    // Blueprint step kinds the mappings didn't list, which BlueprintKind vouched for: they can be made fresh.
-    readonly HashSet<string> vouched = [];
-
     // A Blueprint kind the mappings don't list gets a layout of its own that adds nothing to the native class it grows
     // from, under its short name and its full path, the two ways UAssetAPI asks for it. Only kinds whose Blueprint
     // keeps no fields of its own fit that, like FlowNode_Choice_C over FlowNode_ChoiceBase.
@@ -818,7 +814,6 @@ public sealed class EditableAsset
         };
         asset.Mappings.Schemas[kind] = layout;
         asset.Mappings.Schemas[$"{blueprint.Package}.{kind}"] = layout;
-        vouched.Add(kind);
         return true;
     }
 

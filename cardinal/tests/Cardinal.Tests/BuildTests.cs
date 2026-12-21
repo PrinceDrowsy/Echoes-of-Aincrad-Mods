@@ -643,10 +643,9 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
             new() { ["Completed"] = next }) { From = talk };
 
         var wrong = new ModProject { Name = "Wrong" };
-        wrong.SetAddedNode(copy with { From = null });
         wrong.SetAddedNode(copy with { Node = "C0DE0002-00000000-00000000-00000002", From = tutorial });
         wrong.SetAddedNode(copy with { Node = "C0DE0002-00000000-00000000-00000003", From = "C0DE0002-00000000-00000000-00000009" });
-        Assert.Equal(3, ModBuilder.Check(game, fixture.Settings, wrong).Count(p => p.Blocks));
+        Assert.Equal(2, ModBuilder.Check(game, fixture.Settings, wrong).Count(p => p.Blocks));
 
         var project = new ModProject { Name = "TalkAdded" };
         project.SetNode(new NodeChange(graph, talk, null, [], [], new() { ["Completed"] = line }));
