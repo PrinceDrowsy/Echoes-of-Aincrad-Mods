@@ -1635,7 +1635,7 @@ public partial class MainWindow : Window
             .Concat(project.AddedListItems.Select(i => new ChangeRow("New item", $"{i.Asset} / {i.Field}", null, i.Value, i)))
             .Concat(project.FieldEdits.Select(f => new ChangeRow("Field", f.Label, null, f.Value, f)))
             .Concat(project.AddedAssets.Select(a => new ChangeRow("New asset", a.Label, $"copy of {a.From}",
-                string.Join(", ", a.Fields.Select(f => $"{f.Key} {f.Value}")), a)))
+                string.Join(", ", a.Fields.Select(f => $"{f.Key} {f.Value}").Concat(a.Voice is { } v ? [$"lips follow {v[(v.LastIndexOf('/') + 1)..]}"] : [])), a)))
             .Concat(project.NodeChanges.Select(c => new ChangeRow("Step", c.Label, null, Describe(c.Kind, c.Fields), c)))
             .Concat(project.AddedNodes.Select(n => new ChangeRow("New step", n.Label, null, Describe(n.Kind, n.Fields), n)))
             .Concat(project.NodeRules.Select(r => new ChangeRow("Step rule", r.Label, null, Describe(r.Kind, r.Fields), r)))

@@ -79,6 +79,8 @@ public static partial class AssetCopier
             return $"the game already has an asset {copy.Package}.";
         if (registry.Named(copy.Name) is { } other)
             return $"the game already has an asset named {copy.Name}, {other}, which it would load instead.";
+        if (copy.Voice is { } voice && !game.Provider.Files.ContainsKey(File(voice)))
+            return $"the game has no voice event {voice} for its mouth to follow.";
         if (copy.Fields.Count == 0)
             return null;
         var source = EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), File(copy.From));

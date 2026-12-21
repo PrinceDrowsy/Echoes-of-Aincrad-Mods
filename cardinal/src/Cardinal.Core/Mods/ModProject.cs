@@ -74,11 +74,15 @@ public sealed record AddedText(string Namespace, string Key, Dictionary<string, 
 /// A new game asset the mod adds as a copy of an existing one, such as a town: From and Package are /Game paths, and
 /// Package's last segment becomes the copy's name. Fields then sets values of the copy, by field name or dotted path,
 /// as an added row's Fields do. The game only finds primary assets through its asset registry, so the registry patch
-/// lists every installed copy (see RegistryPatch).
+/// lists every installed copy (see RegistryPatch). A copy of a lip sync can follow Voice, a voice event such as one of
+/// the player's barks: its mouth track is made from that event's recordings when the mod is built, in the language of
+/// the folder it was copied from.
 /// </summary>
 public sealed record AssetCopy(string From, string Package)
 {
     public Dictionary<string, string> Fields { get; init; } = [];
+
+    public string? Voice { get; init; }
 
     [JsonIgnore]
     public string Label => Package;

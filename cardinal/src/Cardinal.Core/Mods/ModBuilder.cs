@@ -167,6 +167,7 @@ public static class ModBuilder
         // A copy holds what its source holds.
         (string, string)? ClassOf(string package) => AssetCopier.ClassOf(game, package, copies);
         // Copies go in first, so the rest of the project can change their steps and lists as if the game had them.
+        Audio.VoiceLines? voices = null;
         foreach (var copy in copies)
         {
             var asset = EditableAsset.Copy(settings, mappings, copy);
@@ -176,6 +177,12 @@ public static class ModBuilder
             plan.Assets.Add(asset);
             if (copy.Fields.Count > 0)
                 plan.Steps.Add(() => asset.Apply(copy));
+            if (copy.Voice is { } voice)
+            {
+                voices ??= new Audio.VoiceLines(game, settings);
+                var language = copy.From.Contains("_JP/", StringComparison.OrdinalIgnoreCase) ? "Japanese" : "English";
+                plan.Steps.Add(() => asset.Mouth(Audio.LipSync.Track(voices.PlayerTakes(voice, language))));
+            }
         }
         EditableAsset Asset(string file)
         {

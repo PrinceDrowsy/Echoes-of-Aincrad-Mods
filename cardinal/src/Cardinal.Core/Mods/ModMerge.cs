@@ -56,7 +56,7 @@ public static class ModMerge
             }
             foreach (var copy in project.AddedAssets)
             {
-                Add(rows, "new asset " + copy.Label, project.Name, $"copy of {copy.From}" + string.Concat(copy.Fields.Select(f => $", {f.Key} {f.Value}")));
+                Add(rows, "new asset " + copy.Label, project.Name, $"copy of {copy.From}" + string.Concat(copy.Fields.Select(f => $", {f.Key} {f.Value}")) + (copy.Voice is { } voice ? $", lips follow {voice}" : ""));
                 merged.SetAsset(copy);
             }
             // Same story for a step changed by two mods: each expects its own version, so that's always a clash.

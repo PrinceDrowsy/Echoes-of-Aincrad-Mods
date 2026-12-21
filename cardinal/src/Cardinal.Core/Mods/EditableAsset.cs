@@ -337,6 +337,36 @@ public sealed class EditableAsset
 
     public void Apply(AssetCopy copy) => Set(copy.Fields, true);
 
+    /// <summary>Swaps a lip sync's mouth track for frames.</summary>
+    public void Mouth(IReadOnlyList<Audio.LipFrame> frames)
+    {
+        var track = MainFields().OfType<ArrayPropertyData>().FirstOrDefault(p => p.Name.ToString() == "LipSyncParams")
+                    ?? throw new EditException($"{Path.GetFileName(File)} isn't a lip sync.");
+        // Fields at zero aren't stored at all, so the frame and the shape every new one copies are ones that store all
+        // of theirs.
+        static bool Whole(PropertyData p, params string[] names) =>
+            p is StructPropertyData s && names.All(n => s.Value.Any(f => f.Name.ToString() == n));
+        var shape = track.Value.SelectMany(f => f is StructPropertyData s && s.Value.FirstOrDefault(v => v.Name.ToString() == "Vowels") is ArrayPropertyData vowels
+                ? vowels.Value : []).FirstOrDefault(v => Whole(v, "VowelIndex", "Power"))
+            ?? throw new EditException($"{Path.GetFileName(File)} has no mouth shape to copy.");
+        var frame = track.Value.FirstOrDefault(f => Whole(f, "MSec", "Tongue", "Vowels"))
+                    ?? throw new EditException($"{Path.GetFileName(File)} has no whole frame to copy.");
+        track.Value = frames.Select(PropertyData (f) =>
+        {
+            var made = (StructPropertyData)Copy(frame);
+            SetField(made.Value, "MSec", f.MSec.ToString(CultureInfo.InvariantCulture), true);
+            SetField(made.Value, "Tongue", "0", true);
+            ((ArrayPropertyData)Find(made.Value, "Vowels")).Value = f.Vowels.Select(PropertyData (v) =>
+            {
+                var open = (StructPropertyData)Copy(shape);
+                SetField(open.Value, "VowelIndex", v.Vowel.ToString(CultureInfo.InvariantCulture), true);
+                SetField(open.Value, "Power", v.Power.ToString("R", CultureInfo.InvariantCulture), true);
+                return open;
+            }).ToArray();
+            return made;
+        }).ToArray();
+    }
+
     void Set(AssetCopy copy, bool commit) => Set(copy.Fields, commit);
 
     /// <summary>Checks that a field of the asset can be set, without changing anything it stores. Returns why not, or null.</summary>
