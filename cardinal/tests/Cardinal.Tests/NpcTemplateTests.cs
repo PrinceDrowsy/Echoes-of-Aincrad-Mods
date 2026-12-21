@@ -313,10 +313,15 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var player = Cardinal.Audio.BarkCatalogue.Player(game);
         Assert.Equal(24, player.Count);
         var thanks = player.Single(b => b.Kind == "Thanks");
-        Assert.Equal(12, new Cardinal.Audio.VoiceLines(game, fixture.Settings).PlayerVoices(thanks.Event).Count);
+        var voices = new Cardinal.Audio.VoiceLines(game, fixture.Settings);
+        Assert.Equal(12, voices.PlayerVoices(thanks.Event).Count);
+        // "Got it." runs well under two seconds in every voice; the scene waits out the longest.
+        var response = player.Single(b => b.Kind == "Response");
+        var longest = voices.Longest(response.Event);
+        Assert.InRange(longest, 0.3, 2.0);
         var keys = LineTemplate.Add(game, project, new NewChoice(script, "13", ["Sure, I'll help.", "Not right now."],
             [new ChoiceReply("Oh, thank you!", "Sub_gev_S50_01_01_00400"), new ChoiceReply("Maybe next time, then.", Silent: true)],
-            [player.Single(b => b.Kind == "Response").Event, null]));
+            [new SaidLine(response.Event, longest), null], Look: true));
         Assert.Equal(2, keys.Count);
         Assert.Equal("Sure, I'll help.", project.FindAddedText(Game.TextNamespace, keys[0])?.English);
 
@@ -338,9 +343,18 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.Equal(keys, asked.Fields["ChoiceText"]!.Select(t => (string)t["Key"]!));
         Assert.All(asked.Fields["ChoiceText"]!, t => Assert.Contains("ST_GeneralLocalizeList", (string)t["TableId"]!));
         Assert.Equal(["0", "1"], asked.Links.Select(l => l.Output).Order());
-        // Picking the first answer, the player says their Response ("Got it.") in their own voice before the reply.
-        var said = built.Steps.Single(s => s.Id == asked.Links.Single(l => l.Output == "0").To);
+        // Picking the first answer turns to the player, who says their Response ("Got it.") in their own voice, and the
+        // reply waits until the longest voice is done.
+        var turn = built.Steps.Single(s => s.Id == asked.Links.Single(l => l.Output == "0").To);
+        Assert.Equal("FlowNode_ChangeViewTarget", turn.Kind);
+        var said = built.Steps.Single(s => s.Id == turn.Links.Single().To);
         Assert.Equal("FlowNode_PlayAkEvent", said.Kind);
+        var wait = built.Steps.Single(s => s.Id == said.Links.Single().To);
+        Assert.Equal("FlowNode_RODTimer", wait.Kind);
+        Assert.InRange((double)wait.Fields["CompletionTime"]!, longest, longest + 0.5);
+        // Then the reply, opening with its own bark on the NPC.
+        var reply = built.Steps.Single(s => s.Id == wait.Links.Single(l => l.Output == "Completed").To);
+        Assert.Equal(("FlowNode_PlayAkEvent", "EFlowTarget::NPC"), (reply.Kind, (string?)reply.Fields["Target"]!["Target"]));
         Assert.Equal("EFlowTarget::Hero", (string?)said.Fields["Target"]!["Target"]);
         Assert.Contains("Play_VOFX_Chat_Response", said.Fields["AkEvent"]!.ToString());
     }

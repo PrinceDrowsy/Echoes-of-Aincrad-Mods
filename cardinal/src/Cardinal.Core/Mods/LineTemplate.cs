@@ -17,11 +17,15 @@ public sealed record NewLine(string Script, string At, string Text, string? Voic
 /// <summary>
 /// A question for the player right after the line At of Script: two to four Answers to pick from, and for each, if
 /// Replies are given, what the line's speaker says back. Said gives an answer a player bark (an event from
-/// BarkCatalogue.Player, or null), which the player says in their own voice the moment they pick it. Every branch then
-/// goes on to where the scene was going.
+/// BarkCatalogue.Player, or null), which the player says in their own voice the moment they pick it, and the scene waits
+/// for it before going on; with Look, the camera turns to the player while they say it. Every branch then goes on to where
+/// the scene was going.
 /// </summary>
 public sealed record NewChoice(string Script, string At, IReadOnlyList<string> Answers, IReadOnlyList<ChoiceReply>? Replies = null,
-    IReadOnlyList<string?>? Said = null);
+    IReadOnlyList<SaidLine?>? Said = null, bool Look = false);
+
+/// <summary>A player bark an answer is said with: its event, and how long its longest voice runs, which the scene waits out.</summary>
+public sealed record SaidLine(string Event, double Seconds);
 
 /// <summary>What the speaker says back to one answer: its words, and a bark to voice it or silence on purpose.</summary>
 public sealed record ChoiceReply(string Text, string? Voice = null, bool Silent = false);
@@ -34,7 +38,10 @@ public sealed record ChoiceReply(string Text, string? Voice = null, bool Silent 
 public static partial class LineTemplate
 {
     const string Talk = "FlowNode_Talk_C", Out = "Completed", TalkInfo = "TalkInfoArray";
-    const string Bark = "FlowNode_PlayAkEvent", Shot = "FlowNode_ChangeViewTarget", StepOut = "Out", Choice = "FlowNode_Choice_C";
+    const string Bark = "FlowNode_PlayAkEvent", Shot = "FlowNode_ChangeViewTarget", StepOut = "Out", Choice = "FlowNode_Choice_C", Timer = "FlowNode_RODTimer";
+
+    // A beat after the player's line before the reply, the way people leave a moment before answering.
+    const double Breath = 0.3;
 
     // New lines count up from here, far above the game's own numbers, so lines a game update adds can't take their keys.
     const int First = 90000, Gap = 10;
@@ -81,15 +88,22 @@ public static partial class LineTemplate
             var branch = choice.Replies?[i] is { } reply
                 ? Write(game, project, at, reply.Text, reply.Voice, reply.Silent, false, next).Head
                 : next;
-            // The player says their answer in the voice they picked in the creator: one event, whichever voice that is.
-            if (choice.Said?[i] is { Length: > 0 } said)
+            // The player says their answer in the voice they picked in the creator: one event, whichever voice that is. A
+            // sound doesn't wait for itself, so a timer as long as its longest voice keeps the reply from talking over it.
+            if (choice.Said?[i] is { } said)
+            {
+                var wait = Math.Round(said.Seconds + Breath, 2).ToString(CultureInfo.InvariantCulture);
+                branch = Before(project, at.Script, at.Graph, branch, new AddedNode(at.Graph, "", Timer, new() { ["CompletionTime"] = wait }, []), Out);
                 branch = Before(project, at.Script, at.Graph, branch, new AddedNode(at.Graph, "", Bark, new()
                 {
-                    ["AkEvent"] = said,
+                    ["AkEvent"] = said.Event,
                     ["bSpecifyTarget"] = "true",
                     ["Target.Target"] = "EFlowTarget::Hero",
                     ["Target.ID"] = "Speaker",
                 }, []));
+                if (choice.Look)
+                    branch = Before(project, at.Script, at.Graph, branch, HeroShot(game, project, at));
+            }
             links[i.ToString(CultureInfo.InvariantCulture)] = branch;
         }
         var id = NewId(at.Script, project, at.Graph);
@@ -219,12 +233,29 @@ public static partial class LineTemplate
         }
     }
 
-    // Adds a step leading into head and returns it as the new head.
-    static string Before(ModProject project, Script script, string graph, string head, AddedNode step)
+    // Adds a step leading into head, through its output, and returns it as the new head.
+    static string Before(ModProject project, Script script, string graph, string head, AddedNode step, string output = StepOut)
     {
         var id = NewId(script, project, graph);
-        project.SetAddedNode(step with { Node = id, Links = new() { [StepOut] = head } });
+        project.SetAddedNode(step with { Node = id, Links = new() { [output] = head } });
         return id;
+    }
+
+    // A copy of one of the scene's own shots of the player, as the scene frames them when they react. A scene that never
+    // looks at the player lends one of its other shots instead: the game's shots are framings aimed at whoever they name.
+    static AddedNode HeroShot(Game game, ModProject project, Place at)
+    {
+        var shots = at.Script.With(game, project, at.Graph).Steps.Where(s => s.Kind == Shot && s.Fields["TargetInfo"] is JObject).ToList();
+        var hero = shots.FirstOrDefault(s => (string?)s.Fields["TargetInfo"]!["Target"] is null or "EFlowTarget::Hero" && (string?)s.Fields["TargetInfo"]!["ID"] == "Speaker");
+        var shot = hero ?? shots.FirstOrDefault()
+                   ?? throw new EditException($"{at.Script.Source.Name} has no camera shots at all, so the answer can't turn to the player.");
+        var fields = new Dictionary<string, string>(project.FindNode(at.Graph, shot.Id)?.Fields ?? []);
+        if (hero is null)
+        {
+            fields["TargetInfo.Target"] = "EFlowTarget::Hero";
+            fields["TargetInfo.ID"] = "Speaker";
+        }
+        return new AddedNode(at.Graph, "", Shot, fields, []) { From = shot.Id };
     }
 
     // A copy of one of the scene's own shots of the speaker, so the cut looks like the rest of the scene.
