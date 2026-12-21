@@ -12,7 +12,14 @@ namespace Cardinal.Mods;
 /// one is Silent, and only ever on purpose. Either way it stays up for the game's reading time, so a short bark can
 /// carry a long line. Camera cuts to the speaker first, with one of the scene's own shots of them.
 /// </summary>
-public sealed record NewLine(string Script, string At, string Text, string? Voice = null, bool Before = false, bool Camera = false, bool Silent = false);
+public sealed record NewLine(string Script, string At, string Text, string? Voice = null, bool Before = false, bool Camera = false, bool Silent = false)
+{
+    /// <summary>Says the line only if the player picked this option when a choice remembered it; otherwise the scene goes on without it.</summary>
+    public Remembered? If { get; init; }
+}
+
+/// <summary>An earlier pick: the name a choice remembered it by, and the option, counting from 1.</summary>
+public sealed record Remembered(string Name, int Pick);
 
 /// <summary>
 /// Dialogue options for the player right after the line At of Script: two to four Options to pick from. Each option is said by
@@ -21,7 +28,11 @@ public sealed record NewLine(string Script, string At, string Text, string? Voic
 /// speaker responds. Every branch then goes on to where the scene was going.
 /// </summary>
 public sealed record NewChoice(string Script, string At, IReadOnlyList<string> Options, IReadOnlyList<ChoiceResponse>? Responses = null,
-    IReadOnlyList<string?>? Said = null, IReadOnlyList<Gesture>? Gestures = null);
+    IReadOnlyList<string?>? Said = null, IReadOnlyList<Gesture>? Gestures = null)
+{
+    /// <summary>A name to remember the pick by, for lines later on (NewLine.If), in this scene or any other.</summary>
+    public string? Remember { get; init; }
+}
 
 /// <summary>How the player moves as they speak: not at all, a nod, or a shake of the head.</summary>
 public enum Gesture { None, Nod, Shake }
@@ -38,6 +49,7 @@ public static partial class LineTemplate
 {
     const string Talk = "FlowNode_Talk_C", Out = "Completed", TalkInfo = "TalkInfoArray";
     const string Bark = "FlowNode_PlayAkEvent", Shot = "FlowNode_ChangeViewTarget", StepOut = "Out", Choice = "FlowNode_Choice_C", Timer = "FlowNode_RODTimer";
+    const string Check = "FlowNode_CheckSubStory", Equal = "[=] Equal";
 
     // The game's shots of the player: from the waist up while they choose, closer while they speak.
     const string Choosing = "/Game/ROD/Blueprints/GeneralEvent/Camera/BP_GeneralEventCamera_4P_US_R.BP_GeneralEventCamera_4P_US_R_C",
@@ -60,6 +72,15 @@ public static partial class LineTemplate
         var at = Locate(game, project, line.Script, line.At);
         var next = line.Before ? at.Anchor : at.Next ?? throw new EditException($"Step {line.At} leads nowhere, so there's no place after it to put a line.");
         var (key, head) = Write(game, project, at, line.Text, line.Voice, line.Silent, line.Camera, next);
+        // Asked about a pick that wasn't that option, or never made, the scene skips the line and goes on.
+        if (line.If is { } earlier)
+        {
+            var check = NewId(at.Script, project, at.Graph);
+            project.SetAddedNode(new AddedNode(at.Graph, check, Check,
+                new() { ["ID"] = Flag(project, earlier.Name), ["CheckProgress"] = earlier.Pick.ToString(CultureInfo.InvariantCulture) },
+                new() { [Equal] = head, ["[<] Less than"] = next, ["[>] Greater than"] = next }));
+            head = check;
+        }
         if (line.Before)
             Redirect(game, project, at.Script, at.Graph, at.Anchor, head);
         else
@@ -97,6 +118,7 @@ public static partial class LineTemplate
         // Each option plays the way the game's own choices do (quest 20020's offer, say): the player reacts, looks at
         // whoever's talking, the camera finds them, and they say their option as a line of their own, in their own voice
         // when it has a bark; then the camera goes back and the response comes. The line is what waits for the voice.
+        var remembered = choice.Remember is { } name ? Flag(project, name) : null;
         for (var i = 0; i < choice.Options.Count; i++)
         {
             // Options are the player's words, so they carry no speaker's label; the game's own say things like "Nod".
@@ -149,6 +171,8 @@ public static partial class LineTemplate
                 branch = Lead(branch, Step("FlowNode_SetEmotion", new() { ["Target.ID"] = "Speaker", ["Emotion"] = mood.Emotion }));
                 branch = Lead(branch, Step("FlowNode_PlayAnimation", new() { ["Target.ID"] = "Speaker", ["SwitchAnimationData"] = mood.Moves }));
             }
+            if (remembered is not null)
+                branch = Lead(branch, Step("FlowNode_SetSubStory", new() { ["ID"] = remembered, ["NewProgress"] = (i + 1).ToString(CultureInfo.InvariantCulture) }));
             links[i.ToString(CultureInfo.InvariantCulture)] = branch;
         }
 
@@ -372,9 +396,18 @@ public static partial class LineTemplate
     // The steps a new line brings, from its first (a camera cut or a bark) to the line itself.
     static IEnumerable<string> Chain(ModProject project, string graph, string head)
     {
-        for (var step = project.FindAddedNode(graph, head); step is not null; step = step.Kind == Talk ? null : project.FindAddedNode(graph, step.Links[StepOut]))
+        for (var step = project.FindAddedNode(graph, head); step is not null;
+             step = step.Kind == Talk ? null : project.FindAddedNode(graph, step.Links[step.Kind == Check ? Equal : StepOut]))
             yield return step.Node;
     }
+
+    // A pick is remembered the way the game keeps its own story flags: as a side story's step, under an ID of the
+    // mod's own, so no other mod's flag or game story can ever share it.
+    static string Flag(ModProject project, string name) =>
+        FlagName().IsMatch(name) ? $"{project.BaseName()}.{name}" : throw new EditException($"\"{name}\" can't name a pick. Use letters, digits and underscores.");
+
+    [GeneratedRegex(@"^[A-Za-z0-9_]+$")]
+    private static partial Regex FlagName();
 
     /// <summary>
     /// Takes a line the project added back out of the game's script: its text, its talk data entry, its step and the
@@ -390,8 +423,9 @@ public static partial class LineTemplate
         var key = line.Fields["TextID"];
         var next = line.Links.GetValueOrDefault(Out, "");
         var chain = new List<string> { line.Node };
-        while (project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && n.Kind is Bark or Shot
-                                                      && n.Links.GetValueOrDefault(StepOut) == chain[^1]) is { } brought)
+        while (project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase)
+                                                      && (n.Kind is Bark or Shot && n.Links.GetValueOrDefault(StepOut) == chain[^1]
+                                                          || n.Kind == Check && n.Links.GetValueOrDefault(Equal) == chain[^1])) is { } brought)
             chain.Add(brought.Node);
         var head = chain[^1];
 

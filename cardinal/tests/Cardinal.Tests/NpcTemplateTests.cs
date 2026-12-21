@@ -380,6 +380,47 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         }
     }
 
+    // A pick is kept the way the game keeps its own story flags, so a line much later can depend on it.
+    [Fact]
+    public void ALaterLineDependsOnARememberedPick()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        var project = new ModProject { Name = "Memory" };
+        var id = NpcTemplate.NextId(game, project);
+        NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Name: "Ayla"));
+        var script = $"Flow_npc_{id}";
+        Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewChoice(script, "13", ["Yes", "No"]) { Remember = "not a name" }));
+        LineTemplate.Add(game, project, new NewChoice(script, "13", ["Sure, I'll help.", "Not right now."]) { Remember = "helped" });
+        var thanks = LineTemplate.Add(game, project, new NewLine(script, "18", "Thanks again for helping!", Silent: true) { If = new Remembered("helped", 1) });
+
+        var graph = project.AddedAssets.Single(a => a.Name == script).Package;
+        var flag = $"{project.BaseName()}.helped";
+        var sets = project.AddedNodes.Where(n => n.Kind == "FlowNode_SetSubStory").ToList();
+        Assert.Equal(["1", "2"], sets.Select(s => s.Fields["NewProgress"]).Order());
+        Assert.All(sets, s => Assert.Equal(flag, s.Fields["ID"]));
+        var check = Assert.Single(project.AddedNodes, n => n.Kind == "FlowNode_CheckSubStory");
+        Assert.Equal((flag, "1"), (check.Fields["ID"], check.Fields["CheckProgress"]));
+        var line = project.AddedNodes.Single(n => n.Kind == "FlowNode_Talk_C" && n.Fields["TextID"] == thanks);
+        Assert.Equal(line.Links["Completed"], check.Links["[<] Less than"]);
+        Assert.Equal(line.Links["Completed"], check.Links["[>] Greater than"]);
+
+        Assert.DoesNotContain(ModBuilder.Check(game, fixture.Settings, project), p => p.Blocks);
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        using (var modded = Game.Open(fixture.Settings, true))
+        {
+            var built = Script.Load(modded, Script.List(modded).Single(s => s.Package.Equals(graph, StringComparison.OrdinalIgnoreCase)));
+            var asked = built.Steps.Single(s => s.Id == check.Node);
+            Assert.Equal(flag, (string?)asked.Fields["ID"]);
+            Assert.Equal(line.Node, asked.Links.Single(l => l.Output == "[=] Equal").To);
+        }
+
+        // Taking the line back out takes its check too.
+        var copy = Script.Copies(Script.List(game), project).Single(s => s.Package.Equals(graph, StringComparison.OrdinalIgnoreCase));
+        LineTemplate.Remove(Script.Load(game, copy), project, line.Node);
+        Assert.DoesNotContain(project.AddedNodes, n => n.Kind == "FlowNode_CheckSubStory");
+    }
+
     // A schedule is the game's own: story windows, each with a place of its own, read and written as stops.
     [Fact]
     public void ANewNpcKeepsASchedule()
