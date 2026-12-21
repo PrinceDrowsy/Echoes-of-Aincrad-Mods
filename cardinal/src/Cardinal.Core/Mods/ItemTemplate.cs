@@ -63,6 +63,31 @@ public static partial class ItemTemplate
         var name => name[..^"Item".Length],
     };
 
+    /// <summary>Every item there is, by name, the project's own new ones last, by the category and number the game points at them by.</summary>
+    public static IReadOnlyList<Choice> Choices(Game game, ModProject project)
+    {
+        var kinds = TableCatalog.Discover(game).Where(s => s.Group == "Items" && s.Target?.Map is not null && s.Name.EndsWith("Item")).ToList();
+        var items = new List<Choice>();
+        // Skill points and the like have no name of their own in the game's text, so they go by their kind.
+        foreach (var kind in kinds)
+            foreach (var row in kind.Load(game).Rows)
+                items.Add(new Choice($"{ItemTemplate.Category(kind)} {row.Key}",
+                    $"{row.Text.GetValueOrDefault("ItemKey") ?? Words().Replace(Short(kind), " $1")} ({Short(kind)} {row.Key})"));
+        items.Sort((a, b) => string.Compare(a.Label, b.Label, StringComparison.OrdinalIgnoreCase));
+        foreach (var row in project.AddedRows.Where(r => kinds.Any(k => k.Id == r.Table)))
+        {
+            var kind = kinds.First(k => k.Id == row.Table);
+            var name = row.Fields.GetValueOrDefault("ItemKey") is { } key ? project.FindAddedText(Game.TextNamespace, key)?.English : null;
+            items.Add(new Choice($"{ItemTemplate.Category(kind)} {row.Key}", $"{name ?? row.Key} ({Short(kind)}, your mod)"));
+        }
+        return items;
+    }
+
+    static string Short(TableSource kind) => Category(kind)["ItemCategory_".Length..];
+
+    [GeneratedRegex(@"(?<=[a-z])([A-Z])")]
+    private static partial Regex Words();
+
     /// <summary>Whether items of a kind can have a name instead of an ID.</summary>
     public static bool Nameable(TableSource kind) => Hangers.For(kind.Name is "UpperItem" or "LowerItem" or "GloveItem" ? "OutfitSet" : kind.Name) is not null;
 

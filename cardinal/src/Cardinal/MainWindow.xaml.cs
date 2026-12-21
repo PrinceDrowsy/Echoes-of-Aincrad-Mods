@@ -2296,7 +2296,7 @@ public partial class MainWindow : Window
         if (await Run("Reading the quest...", () => new
             {
                 Page = QuestPages.Read(settings, editing, id),
-                Items = QuestPages.Items(current, editing),
+                Items = ItemTemplate.Choices(current, editing),
                 Lots = QuestPages.Lots(current),
             }) is not { } read)
             return;
@@ -2308,6 +2308,30 @@ public partial class MainWindow : Window
             return;
         MarkDirty();
         Status.Text = $"Changed quest {id}. Build and install to play it.";
+    }
+
+    async void EditShops(object sender, RoutedEventArgs e)
+    {
+        if (game is null)
+            return;
+        var (current, editing) = (game, project);
+        if (await Run("Reading the shops...", () => new { Shops = Shops.Read(current, editing), Items = ItemTemplate.Choices(current, editing) }) is not { } read)
+            return;
+        var dialog = new ShopsWindow(read.Shops, read.Items) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.Changes is not { Count: > 0 } changes)
+            return;
+        if (await Run("Changing the shops...", () =>
+            {
+                foreach (var (shop, item, sell) in changes)
+                    if (sell)
+                        Shops.Sell(current, settings, editing, shop, item);
+                    else
+                        Shops.Unsell(editing, shop, item);
+                return true;
+            }) != true)
+            return;
+        MarkDirty();
+        Status.Text = $"Made {changes.Count} {(changes.Count == 1 ? "change" : "changes")} to the shops. They're on the Mod tab with your other changes.";
     }
 
     async void BuildToFolder(object sender, RoutedEventArgs e)

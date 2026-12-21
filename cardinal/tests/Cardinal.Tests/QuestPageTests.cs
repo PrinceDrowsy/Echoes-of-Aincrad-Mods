@@ -27,7 +27,7 @@ public sealed class QuestPageTests(GameFixture fixture) : IDisposable
 
         var lots = QuestPages.Lots(game);
         Assert.Contains("Troll Reaver", lots.Single(l => l.Value == "Mob_QST_20020_F1").Label);
-        Assert.Contains(QuestPages.Items(game, project), i => i.Value == "ItemCategory_Material 17");
+        Assert.Contains(ItemTemplate.Choices(game, project), i => i.Value == "ItemCategory_Material 17");
 
         var spot = page.Spawns.First(s => s.Spot == "MobPopPoint001");
         var changed = page with
