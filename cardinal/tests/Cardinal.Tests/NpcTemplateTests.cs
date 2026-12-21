@@ -297,6 +297,44 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ANewNpcAsksAQuestionWithAReplyToEachAnswer()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // The starter has no choice of its own to copy, so the choice step is a fresh FlowNode_Choice_C, a Blueprint the
+        // mappings don't list, read as the native FlowNode_ChoiceBase it grows from.
+        var project = new ModProject { Name = "Choice" };
+        var id = NpcTemplate.NextId(game, project);
+        NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Name: "Ayla"));
+        var script = $"Flow_npc_{id}";
+        Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewChoice(script, "13", ["Only one"])));
+        Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewChoice(script, "13", ["Yes", "No"], [new ChoiceReply("Hm.")])));
+        var keys = LineTemplate.Add(game, project, new NewChoice(script, "13", ["Sure, I'll help.", "Not right now."],
+            [new ChoiceReply("Oh, thank you!", "Sub_gev_S50_01_01_00400"), new ChoiceReply("Maybe next time, then.", Silent: true)]));
+        Assert.Equal(2, keys.Count);
+        Assert.Equal("Sure, I'll help.", project.FindAddedText(Game.TextNamespace, keys[0])?.English);
+
+        var graph = project.AddedAssets.Single(a => a.Name == script).Package;
+        var choice = Assert.Single(project.AddedNodes, n => n.Kind == "FlowNode_Choice_C");
+        Assert.Equal(["0", "1"], choice.Links.Keys.Order());
+        var replies = project.AddedNodes.Where(n => n.Kind == "FlowNode_Talk_C").ToList();
+        Assert.Equal(2, replies.Count);
+        Assert.Contains(replies, r => project.FindAddedText(Game.TextNamespace, r.Fields["TextID"])?.English == "Ayla: Oh, thank you!");
+        // Both branches go on to where the line went before, and the line now leads to the question.
+        Assert.Single(replies.Select(r => r.Links["Completed"]).Distinct());
+        Assert.Equal(choice.Node, project.NodeChanges.Single(c => c.Asset == graph && c.Links?.ContainsValue(choice.Node) == true).Links!.Values.Single(v => v == choice.Node));
+
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        using var modded = Game.Open(fixture.Settings, true);
+        var built = Script.Load(modded, Script.List(modded).Single(s => s.Package.Equals(graph, StringComparison.OrdinalIgnoreCase)));
+        var asked = Assert.Single(built.Steps, s => s.Kind == "FlowNode_Choice_C");
+        Assert.Equal(keys, asked.Fields["ChoiceText"]!.Select(t => (string)t["Key"]!));
+        Assert.All(asked.Fields["ChoiceText"]!, t => Assert.Contains("ST_GeneralLocalizeList", (string)t["TableId"]!));
+        Assert.Equal(["0", "1"], asked.Links.Select(l => l.Output).Order());
+    }
+
+    [Fact]
     public void ASpotSavedInGameNamesItsTown()
     {
         var game = fixture.Require();

@@ -15,6 +15,15 @@ namespace Cardinal.Mods;
 public sealed record NewLine(string Script, string At, string Text, string? Voice = null, bool Before = false, bool Camera = false, bool Silent = false);
 
 /// <summary>
+/// A question for the player right after the line At of Script: two to four Answers to pick from, and for each, if
+/// Replies are given, what the line's speaker says back. Every branch then goes on to where the scene was going.
+/// </summary>
+public sealed record NewChoice(string Script, string At, IReadOnlyList<string> Answers, IReadOnlyList<ChoiceReply>? Replies = null);
+
+/// <summary>What the speaker says back to one answer: its words, and a bark to voice it or silence on purpose.</summary>
+public sealed record ChoiceReply(string Text, string? Voice = null, bool Silent = false);
+
+/// <summary>
 /// The "new line" template. A line on screen is three things: its text in the scene's own string table, an entry in the
 /// scene's talk data, and a Talk step. The step's entry names the table, and the game reads the key from it spelled
 /// its own way (see Spelled), so a new key copies its scene's lines and the modder never picks it. (｀・ω・´)
@@ -22,7 +31,7 @@ public sealed record NewLine(string Script, string At, string Text, string? Voic
 public static partial class LineTemplate
 {
     const string Talk = "FlowNode_Talk_C", Out = "Completed", TalkInfo = "TalkInfoArray";
-    const string Bark = "FlowNode_PlayAkEvent", Shot = "FlowNode_ChangeViewTarget", StepOut = "Out";
+    const string Bark = "FlowNode_PlayAkEvent", Shot = "FlowNode_ChangeViewTarget", StepOut = "Out", Choice = "FlowNode_Choice_C";
 
     // New lines count up from here, far above the game's own numbers, so lines a game update adds can't take their keys.
     const int First = 90000, Gap = 10;
@@ -30,56 +39,112 @@ public static partial class LineTemplate
     /// <summary>Adds the line to the project and returns its text key. Throws EditException when it can't go where asked.</summary>
     public static string Add(Game game, ModProject project, NewLine line)
     {
-        if (string.IsNullOrWhiteSpace(line.Text))
-            throw new EditException("A new line needs its text.");
         if (line.Voice is not null && line.Silent)
             throw new EditException("A line is either silent or voiced by a bark, not both.");
-        var (source, graph) = Resolve(game, project, line.Script);
+        var at = Locate(game, project, line.Script, line.At);
+        var next = line.Before ? at.Anchor : at.Next ?? throw new EditException($"Step {line.At} leads nowhere, so there's no place after it to put a line.");
+        var (key, head) = Write(game, project, at, line.Text, line.Voice, line.Silent, line.Camera, next);
+        if (line.Before)
+            Redirect(game, project, at.Script, at.Graph, at.Anchor, head);
+        else
+            Follow(project, at, head);
+        return key;
+    }
+
+    /// <summary>
+    /// Adds the question after the line At and returns the answers' text keys. Each answer can have a reply from the
+    /// line's speaker; every branch then goes on to where the scene was going. Throws EditException when it can't.
+    /// </summary>
+    public static IReadOnlyList<string> Add(Game game, ModProject project, NewChoice choice)
+    {
+        if (choice.Answers.Count is < 2 or > 4 || choice.Answers.Any(string.IsNullOrWhiteSpace))
+            throw new EditException("A choice needs two to four answers, each with its words.");
+        if (choice.Replies is { } given && given.Count != choice.Answers.Count)
+            throw new EditException("Give one reply per answer, or none at all; an answer without one goes straight on.");
+        var at = Locate(game, project, choice.Script, choice.At);
+        var next = at.Next ?? throw new EditException($"Step {choice.At} leads nowhere, so there's no place after it for a choice.");
+        // Answers are the player's words, so they carry no speaker's label; the game's own say things like "Nod".
+        var keys = new List<string>();
+        var answers = new Dictionary<string, string>();
+        var links = new Dictionary<string, string>();
+        for (var i = 0; i < choice.Answers.Count; i++)
+        {
+            var key = NextKey(at.Lines, project, at.Namespace, at.Prefix);
+            project.SetAddedText(new AddedText(at.Namespace, key, new() { [Text.GameText.English] = choice.Answers[i].Trim() }));
+            keys.Add(key);
+            answers[$"ChoiceText[{i}]"] = $"{at.Table}.{at.Namespace} {key}";
+            links[i.ToString(CultureInfo.InvariantCulture)] = choice.Replies?[i] is { } reply
+                ? Write(game, project, at, reply.Text, reply.Voice, reply.Silent, false, next).Head
+                : next;
+        }
+        var id = NewId(at.Script, project, at.Graph);
+        project.SetAddedNode(new AddedNode(at.Graph, id, Choice, answers, links));
+        Follow(project, at, id);
+        return keys;
+    }
+
+    // Where a new line or choice goes: after the line At, a Talk step of the game's or one the project added, and what
+    // that line's text, talk data and next step are as the project leaves them.
+    sealed record Place(Script Script, string Graph, AddedNode? Added, ScriptStep Talk, string Anchor, string? Next, string TextId, string Prefix,
+        string Data, List<JToken> Entries, int From, string Table, string Namespace, List<Text.TextLine> Lines);
+
+    static Place Locate(Game game, ModProject project, string name, string at)
+    {
+        var (source, graph) = Resolve(game, project, name);
         var script = Script.Load(game, source);
 
         // At is the game's Talk step, or one the project added, which copies one of the game's.
-        var added = project.FindAddedNode(graph, line.At);
-        var copied = added?.From ?? Step(script, line.At).Id;
+        var added = project.FindAddedNode(graph, at);
+        var copied = added?.From ?? Step(script, at).Id;
         var anchor = added?.Node ?? copied;
         var talk = script.Steps.First(s => s.Id == copied);
         if (talk.Kind != Talk)
-            throw new EditException($"Step {line.At} is a {Script.KindName(talk.Kind)}, not a line. A new line goes next to one.");
-        var next = line.Before ? anchor
-            : (added is not null
-                  ? added.Links.GetValueOrDefault(Out)
-                  : project.FindNode(graph, talk.Id)?.Links?.GetValueOrDefault(Out) ?? talk.Links.FirstOrDefault(l => l.Output == Out)?.To)
-              ?? throw new EditException($"Step {line.At} leads nowhere, so there's no place after it to put a line.");
+            throw new EditException($"Step {at} is a {Script.KindName(talk.Kind)}, not a line. New lines and choices go next to one.");
+        var next = added is not null
+            ? added.Links.GetValueOrDefault(Out)
+            : project.FindNode(graph, talk.Id)?.Links?.GetValueOrDefault(Out) ?? talk.Links.FirstOrDefault(l => l.Output == Out)?.To;
 
         // The step as the project leaves it: a new NPC's copy reads its own talk data and keys, not the scene's.
         var changed = project.FindNode(graph, talk.Id)?.Fields ?? [];
-        var textId = changed.GetValueOrDefault("TextID") ?? (string?)talk.Fields["TextID"] ?? throw new EditException($"Step {line.At} has no line.");
+        var textId = changed.GetValueOrDefault("TextID") ?? (string?)talk.Fields["TextID"] ?? throw new EditException($"Step {at} has no line.");
         var prefix = KeyPrefix().Match(Spelled(textId)) is { Success: true } m
             ? m.Groups[1].Value
-            : throw new EditException($"Step {line.At}'s line {textId} isn't named like a scene's lines, so there's no name to give a new one.");
+            : throw new EditException($"Step {at}'s line {textId} isn't named like a scene's lines, so there's no name to give a new one.");
         var data = changed.GetValueOrDefault("EventTalkData") ?? ((string?)talk.Fields["EventTalkData"]?["ObjectPath"])?.Split('.')[0]
-                   ?? throw new EditException($"Step {line.At} has no talk data.");
+                   ?? throw new EditException($"Step {at} has no talk data.");
         var entries = Entries(game, project, data);
         var from = entries.FindIndex(e => (string?)e["TextID"] == textId);
         if (from < 0)
             throw new EditException($"{data} has no entry for {textId} to copy.");
-        var entry = entries[from];
-        var table = ((string?)entry["StringTable"]?["ObjectPath"])?.Split('.')[0]
+        var table = ((string?)entries[from]["StringTable"]?["ObjectPath"])?.Split('.')[0]
                     ?? throw new EditException($"{data} doesn't say which string table {textId} is in.");
         var ns = table[(table.LastIndexOf('/') + 1)..];
-
         var lines = Text.GameText.Load(game, Text.GameText.English).Lines.Where(l => l.Namespace == ns).ToList();
-        var key = NextKey(lines, project, ns, prefix);
+        return new Place(script, graph, added, talk, anchor, next, textId, prefix, data, entries, from, table, ns, lines);
+    }
+
+    // One line of dialogue said by the speaker of the line at place, leading on to next: its text, its talk data entry
+    // and its Talk step, with a bark and a camera cut in front when asked. Returns its key and its first step.
+    static (string Key, string Head) Write(Game game, ModProject project, Place at, string text, string? voiceKey, bool silent, bool camera, string next)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            throw new EditException("A new line needs its text.");
+        if (voiceKey is not null && silent)
+            throw new EditException("A line is either silent or voiced by a bark, not both.");
+        var (script, graph, talk, entry) = (at.Script, at.Graph, at.Talk, at.Entries[at.From]);
+        var key = NextKey(at.Lines, project, at.Namespace, at.Prefix);
         // The speaker's label comes from the line it follows, the game's or one the project wrote, like a new NPC's own.
-        var anchorText = lines.FirstOrDefault(l => l.Key == Spelled(textId))?.Text ?? project.AddedText.FirstOrDefault(t => t.Namespace == ns && t.Key.Equals(textId, StringComparison.OrdinalIgnoreCase))?.English;
-        var english = Speaker(line.Text) is null && Speaker(anchorText) is { } label
-            ? $"{label}: {line.Text}"
-            : line.Text;
+        var anchorText = at.Lines.FirstOrDefault(l => l.Key == Spelled(at.TextId))?.Text
+                         ?? project.AddedText.FirstOrDefault(t => t.Namespace == at.Namespace && t.Key.Equals(at.TextId, StringComparison.OrdinalIgnoreCase))?.English;
+        var english = Speaker(text) is null && Speaker(anchorText) is { } label
+            ? $"{label}: {text}"
+            : text;
 
         // The copy keeps the speaker's table and settings but never speaks itself: a voiced line ends with its voice, so
         // a bark would wipe a long line off the screen after a second. Unvoiced, the game holds it for a reading time
         // worked out from its length, while the bark plays beside it and its lip sync still moves the mouth.
         var fields = new Dictionary<string, string> { ["TextID"] = key };
-        var voice = line.Voice is { } borrowed ? Recording(game, borrowed) : [];
+        var voice = voiceKey is { } borrowed ? Recording(game, borrowed) : [];
         if ((bool?)entry["bNoVioce"] != true)
             fields["bNoVioce"] = "true";
         if (entry["Voice"] is { Type: not JTokenType.Null })
@@ -90,27 +155,27 @@ public static partial class LineTemplate
             else if (entry[name] is { Type: not JTokenType.Null })
                 fields[name] = "";
 
+        var said = new Dictionary<string, string>(project.FindNode(graph, talk.Id)?.Fields ?? []) { ["TextID"] = key };
+        // A bark makes a written line sound like the game's own, so going without one is a choice, never a slip.
+        if (voiceKey is null && !silent)
+            throw new EditException($"Pick a bark for the line with --voice KEY (barks {Audio.BarkCatalogue.VoiceOf(project, said.GetValueOrDefault("Target.ID") ?? (string?)talk.Fields["Target"]?["ID"] ?? "")} lists the speaker's), or make it silent on purpose with --silent.");
         var id = NewId(script, project, graph);
-        project.SetAddedText(new AddedText(ns, key, new() { [Text.GameText.English] = english }));
-        project.SetListEntry(new ListEntry(data, "", TalkInfo, from, fields));
+        project.SetAddedText(new AddedText(at.Namespace, key, new() { [Text.GameText.English] = english }));
+        project.SetListEntry(new ListEntry(at.Data, "", TalkInfo, at.From, fields));
         // New steps are made before changes land, so the line takes the copied step's changes along: a speaker the
         // project moved to another NPC says the new line too.
-        var said = new Dictionary<string, string>(project.FindNode(graph, talk.Id)?.Fields ?? []) { ["TextID"] = key };
         // The speaker and their mood carry over; staging meant for the copied line doesn't. A line that hides the UI
         // (its words shown somewhere else, like a choice) or can't be skipped would make a new line vanish or stick.
         foreach (var setting in new[] { "bHiddenUI", "bDisableSkip" })
             if ((bool?)talk.Fields[setting] == true)
                 said[setting] = "false";
         project.SetAddedNode(new AddedNode(graph, id, Talk, said, new() { [Out] = next }) { From = talk.Id });
-        // The bark goes off on the speaker just before the line, as the game's own scenes play a voice on a character,
-        // and doesn't wait for itself to finish.
-        // A bark makes a written line sound like the game's own, so going without one is a choice, never a slip.
-        if (line.Voice is null && !line.Silent)
-            throw new EditException($"Pick a bark for the line with --voice KEY (barks {Audio.BarkCatalogue.VoiceOf(project, said.GetValueOrDefault("Target.ID") ?? (string?)talk.Fields["Target"]?["ID"] ?? "")} lists the speaker's), or make it silent on purpose with --silent.");
         var speaker = talk.Fields["Target"] is JObject target
             ? ((string)target["Target"]!, said.GetValueOrDefault("Target.ID") ?? (string)target["ID"]!)
             : ((string, string)?)null;
         var head = id;
+        // The bark goes off on the speaker just before the line, as the game's own scenes play a voice on a character,
+        // and doesn't wait for itself to finish.
         if (voice.TryGetValue("Voice", out var recording))
         {
             var bark = new Dictionary<string, string> { ["AkEvent"] = recording };
@@ -122,19 +187,21 @@ public static partial class LineTemplate
             }
             head = Before(project, script, graph, head, new AddedNode(graph, "", Bark, bark, []));
         }
-        if (line.Camera)
-            head = Before(project, script, graph, head, Camera(game, project, script, graph, speaker, line.At));
+        if (camera)
+            head = Before(project, script, graph, head, Camera(game, project, script, graph, speaker, at.Anchor));
+        return (key, head);
+    }
 
-        if (line.Before)
-            Redirect(game, project, script, graph, anchor, head);
-        else if (added is not null)
+    // The line at place goes on to head instead of where it went.
+    static void Follow(ModProject project, Place at, string head)
+    {
+        if (at.Added is { } added)
             project.SetAddedNode(added with { Links = new(added.Links) { [Out] = head } });
         else
         {
-            var change = project.FindNode(graph, talk.Id) ?? new NodeChange(graph, talk.Id, null, [], []);
+            var change = project.FindNode(at.Graph, at.Talk.Id) ?? new NodeChange(at.Graph, at.Talk.Id, null, [], []);
             project.SetNode(change with { Links = new(change.Links ?? []) { [Out] = head } });
         }
-        return key;
     }
 
     // Adds a step leading into head and returns it as the new head.
