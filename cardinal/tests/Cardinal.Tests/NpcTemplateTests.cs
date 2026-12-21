@@ -268,6 +268,11 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
                     Assert.StartsWith($"Npc_{id}_", key);
             }
         }
+        // The Scripts tab lists them, and the quest's own story, under the copies' own paths.
+        var copies = Script.Copies(Script.List(game), project);
+        Assert.Equal(5, copies.Count);
+        Assert.All(copies, c => Assert.Equal(Script.YourMod, c.Folder));
+        Assert.Contains(copies, c => c.Package == folder + "1000" && c.Name == $"Flow_npc_{id}_1000" && c.File.Contains("Flow_gev_S74_01_01"));
         // Finishing the quest moves the NPC's story to its thanks, as it moved the giver's.
         var flow = $"/Game/ROD/Flow/FlowGraphs/Quest/Sub/Flow_QST_Sub_{quest % 10000:0000}";
         Assert.Contains(project.NodeChanges, c => c.Asset == flow && c.Fields.GetValueOrDefault("ID") == id.ToString());

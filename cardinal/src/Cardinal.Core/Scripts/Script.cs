@@ -7,10 +7,10 @@ using Newtonsoft.Json.Linq;
 namespace Cardinal.Scripts;
 
 /// <summary>One of the game's Flow graphs: the scripts behind story events, quests and tutorials.</summary>
-public sealed record ScriptSource(string Folder, string Name, string File)
+public sealed record ScriptSource(string Folder, string Name, string File, string? Copy = null)
 {
-    /// <summary>The /Game path step changes in a project refer to it by.</summary>
-    public string Package => "/Game/" + File[Game.ContentRoot.Length..^".uasset".Length];
+    /// <summary>The /Game path step changes in a project refer to it by: the script's own, or the project's copy of it.</summary>
+    public string Package => Copy ?? "/Game/" + File[Game.ContentRoot.Length..^".uasset".Length];
 }
 
 /// <summary>Where one of a step's outputs leads: the next step's id and the input it arrives at.</summary>
@@ -54,6 +54,17 @@ public sealed class Script
         var cut = inside.LastIndexOf('/');
         return new ScriptSource(cut < 0 ? "" : inside[..cut], inside[(cut + 1)..], file);
     }
+
+    /// <summary>The project's own copies of scripts, such as a new NPC's conversations: each reads its game script, and its changes go under the copy.</summary>
+    public static IReadOnlyList<ScriptSource> Copies(IReadOnlyList<ScriptSource> scripts, ModProject project)
+    {
+        var byPackage = scripts.Where(s => s.Copy is null).ToDictionary(s => s.Package, StringComparer.OrdinalIgnoreCase);
+        return project.AddedAssets.Where(a => byPackage.ContainsKey(a.From))
+            .Select(a => byPackage[a.From] with { Folder = YourMod, Name = a.Name, Copy = a.Package }).ToList();
+    }
+
+    /// <summary>The folder the Scripts tab lists a project's copies under.</summary>
+    public const string YourMod = "Your mod";
 
     public static Script Load(Game game, ScriptSource source)
     {
