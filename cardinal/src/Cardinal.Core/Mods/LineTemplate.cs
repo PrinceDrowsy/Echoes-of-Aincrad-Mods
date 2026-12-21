@@ -245,7 +245,7 @@ public static partial class LineTemplate
     // looks at the player lends one of its other shots instead: the game's shots are framings aimed at whoever they name.
     static AddedNode HeroShot(Game game, ModProject project, Place at)
     {
-        var shots = at.Script.With(game, project, at.Graph).Steps.Where(s => s.Kind == Shot && s.Fields["TargetInfo"] is JObject).ToList();
+        var shots = Owned(game, project, at.Script, at.Graph).Where(s => s.Kind == Shot && s.Fields["TargetInfo"] is JObject).ToList();
         var hero = shots.FirstOrDefault(s => (string?)s.Fields["TargetInfo"]!["Target"] is null or "EFlowTarget::Hero" && (string?)s.Fields["TargetInfo"]!["ID"] == "Speaker");
         var shot = hero ?? shots.FirstOrDefault()
                    ?? throw new EditException($"{at.Script.Source.Name} has no camera shots at all, so the answer can't turn to the player.");
@@ -263,10 +263,18 @@ public static partial class LineTemplate
     {
         if (speaker is not var (kind, who))
             throw new EditException($"Step {at} has no speaker for the camera to turn to.");
-        var shot = script.With(game, project, graph).Steps.FirstOrDefault(s => s.Kind == Shot && s.Fields["TargetInfo"] is JObject t
-                                                                         && (string?)t["Target"] == kind && (string?)t["ID"] == who)
+        var shot = Owned(game, project, script, graph).FirstOrDefault(s => s.Kind == Shot && s.Fields["TargetInfo"] is JObject t
+                                                                     && (string?)t["Target"] == kind && (string?)t["ID"] == who)
                    ?? throw new EditException($"{script.Source.Name} has no camera shot of its speaker to copy, so the line can't cut to them.");
         return new AddedNode(graph, "", Shot, new(project.FindNode(graph, shot.Id)?.Fields ?? []), []) { From = shot.Id };
+    }
+
+    // The scene's own steps as the project leaves them: what a new step can be a copy of. Steps the project added can't
+    // be, since a copy is made from the game's file, where they aren't.
+    static IEnumerable<ScriptStep> Owned(Game game, ModProject project, Script script, string graph)
+    {
+        var own = script.Steps.Select(s => s.Id).ToHashSet();
+        return script.With(game, project, graph).Steps.Where(s => own.Contains(s.Id));
     }
 
     // Everything that led into a step leads into head instead.

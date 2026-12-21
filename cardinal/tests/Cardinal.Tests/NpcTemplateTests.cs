@@ -321,7 +321,7 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.InRange(longest, 0.3, 2.0);
         var keys = LineTemplate.Add(game, project, new NewChoice(script, "13", ["Sure, I'll help.", "Not right now."],
             [new ChoiceReply("Oh, thank you!", "Sub_gev_S50_01_01_00400"), new ChoiceReply("Maybe next time, then.", Silent: true)],
-            [new SaidLine(response.Event, longest), null], Look: true));
+            [new SaidLine(response.Event, longest), new SaidLine(player.Single(b => b.Kind == "Apology").Event, 1.0)], Look: true));
         Assert.Equal(2, keys.Count);
         Assert.Equal("Sure, I'll help.", project.FindAddedText(Game.TextNamespace, keys[0])?.English);
 
