@@ -134,6 +134,11 @@ static class Cli
                 Changes one value inside the asset, as asset show lists it, beyond what tables and scripts reach: a
                 potion's heal, a buff's length. A field the game leaves at its default can be set too. Two mods
                 setting different fields of one asset merge; the same field set two ways is a clash.
+          new quest PROJECT --from QUEST --name NAME [--description TEXT] [--id ID]
+                Adds a side quest that starts as a copy of side quest QUEST (a number, as in 20020): its place,
+                enemies, goal and rewards, running its own copy of the story. It gets the next free number from
+                20900 (or ID, which must start with 2 and be free), and NAME and TEXT under the keys the game reads
+                for that number. Change what it asks with asset set, and hand it out from an NPC's conversation.
           npc look PROJECT ID [FIELD=VALUE...]
                 The look of the project's NPC ID, one field per line, or changes to it: Kind (which picks the
                 animations), the meshes (HeadMesh, HeadGearMesh for hair, HeadDressMesh for a hat or ornament,
@@ -195,7 +200,7 @@ static class Cli
 
         --paks, --key, --usmap and --oodle also work on any command, for that run only.
         --with-mods reads the game as installed mods change it (Paks\~mods) instead of unmodded.
-        set, rule, text set, text import, import table, new item, new town, new part, new line, new npc, npc look, asset set, new asset, clean, check, build and merge always work from the unmodded game.
+        set, rule, text set, text import, import table, new item, new town, new part, new line, new npc, new quest, npc look, asset set, new asset, clean, check, build and merge always work from the unmodded game.
 
         Exit codes: 0 ok, 1 bad arguments or a change that can't be made, 2 setup missing or wrong,
         3 a game file couldn't be read, 4 writing failed or a build is already installed,
@@ -247,6 +252,7 @@ static class Cli
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "line" => WithUnmoddedGame(options, (game, _) => NewLine(game, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "npc" => WithUnmoddedGame(options, (game, settings) => NewNpc(game, settings, w[2], options)),
+                3 when Word(0) == "new" && Word(1) == "quest" => WithUnmoddedGame(options, (game, settings) => NewQuest(game, settings, w[2], options)),
                 3 when Word(0) == "asset" && Word(1) == "show" => WithUnmoddedGame(options, (game, settings) => ShowAsset(game, settings, w[2])),
                 6 when Word(0) == "asset" && Word(1) == "set" => WithUnmoddedGame(options, (game, settings) => SetField(game, settings, w[2], w[3], w[4], w[5])),
                 >= 4 when Word(0) == "npc" && Word(1) == "look" => WithUnmoddedGame(options, (game, settings) => Look(game, settings, w[2], w[3], w.Skip(4).ToList())),
@@ -843,6 +849,19 @@ static class Cli
             c => c[(c.IndexOf('=') + 1)..]));
         project.Save(projectPath);
         return Print($"Changed {changes.Count} {(changes.Count == 1 ? "thing" : "things")} about NPC {id}'s look in {projectPath}.");
+    }
+
+    static int NewQuest(Game game, Settings settings, string projectPath, Options options)
+    {
+        var project = OpenOrNew(projectPath);
+        int Number(string text, string option) => int.TryParse(text, out var n) ? n : throw new ArgumentException($"--{option} needs a quest number, as in 20020.");
+        var quest = new NewQuest(Number(options.Required("from"), "from"),
+            options.Value("id") is { } id ? Number(id, "id") : QuestTemplate.NextId(game, project),
+            options.Required("name"), options.Value("description") ?? "");
+        var notes = QuestTemplate.Add(game, settings, project, quest);
+        project.Save(projectPath);
+        Console.WriteLine($"Added quest {quest.Id} to {projectPath}.");
+        return Lines(notes);
     }
 
     static int NewAsset(Game game, Settings settings, string projectPath, string from, string package)
