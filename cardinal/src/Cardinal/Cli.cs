@@ -122,7 +122,8 @@ static class Cli
                 needs --silent, so none goes silent by accident. The text stays up for the game's reading time
                 either way. --camera cuts to the speaker first, copying one of the scene's own shots of them.
           new npc PROJECT --from NPC --at "X Y Z" [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
-                Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z, facing
+                Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z (or "here",
+                where you last pressed Ctrl+F7 in game with Cardinal Mappings installed), facing
                 DEGREES (or the way NPC faces), with its own ID from 90000 (the next free one if left out).
                 Talking to it plays its own conversation, through a side story with its ID that Cardinal's Errand
                 starts: a short starter with two lines of its own, or a copy of SCRIPT with the NPC as its speaker.
@@ -818,7 +819,17 @@ static class Cli
         int? gives = options.Value("gives") is { } quest
             ? int.TryParse(quest, out var number) ? number : throw new ArgumentException("--gives needs a quest number, as in 20900.")
             : null;
-        var npc = new NewNpc(options.Required("from"), id, options.Required("at"), turn, options.Value("script"), gives);
+        var at = options.Required("at");
+        if (at == "here")
+        {
+            var spot = NpcTemplate.LastSpot(settings.PaksFolder)
+                       ?? throw new ArgumentException("No spot saved yet. With Cardinal Mappings installed, stand where the NPC should and press Ctrl+F7 in game.");
+            if (NpcTemplate.Fits(game, spot, options.Required("from")) is { } elsewhere)
+                throw new ArgumentException(elsewhere);
+            (at, turn) = (spot.At, turn ?? spot.Turn);
+            Console.WriteLine($"Standing it where you stood at {spot.Saved:t}: {spot.At}, facing {spot.Turn}.");
+        }
+        var npc = new NewNpc(options.Required("from"), id, at, turn, options.Value("script"), gives);
         var notes = NpcTemplate.Add(game, settings, project, TableCatalog.Discover(game), npc);
         project.Save(projectPath);
         Console.WriteLine($"Added NPC {id} to {projectPath}.");
