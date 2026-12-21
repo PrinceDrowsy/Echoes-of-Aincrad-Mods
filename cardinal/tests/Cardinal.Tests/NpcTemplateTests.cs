@@ -309,8 +309,14 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var script = $"Flow_npc_{id}";
         Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewChoice(script, "13", ["Only one"])));
         Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewChoice(script, "13", ["Yes", "No"], [new ChoiceReply("Hm.")])));
+        // The player's own barks: every kind of quick chat, each in all twelve of the creator's voices.
+        var player = Cardinal.Audio.BarkCatalogue.Player(game);
+        Assert.Equal(24, player.Count);
+        var thanks = player.Single(b => b.Kind == "Thanks");
+        Assert.Equal(12, new Cardinal.Audio.VoiceLines(game, fixture.Settings).PlayerVoices(thanks.Event).Count);
         var keys = LineTemplate.Add(game, project, new NewChoice(script, "13", ["Sure, I'll help.", "Not right now."],
-            [new ChoiceReply("Oh, thank you!", "Sub_gev_S50_01_01_00400"), new ChoiceReply("Maybe next time, then.", Silent: true)]));
+            [new ChoiceReply("Oh, thank you!", "Sub_gev_S50_01_01_00400"), new ChoiceReply("Maybe next time, then.", Silent: true)],
+            [player.Single(b => b.Kind == "Response").Event, null]));
         Assert.Equal(2, keys.Count);
         Assert.Equal("Sure, I'll help.", project.FindAddedText(Game.TextNamespace, keys[0])?.English);
 
@@ -332,6 +338,11 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.Equal(keys, asked.Fields["ChoiceText"]!.Select(t => (string)t["Key"]!));
         Assert.All(asked.Fields["ChoiceText"]!, t => Assert.Contains("ST_GeneralLocalizeList", (string)t["TableId"]!));
         Assert.Equal(["0", "1"], asked.Links.Select(l => l.Output).Order());
+        // Picking the first answer, the player says their Response ("Got it.") in their own voice before the reply.
+        var said = built.Steps.Single(s => s.Id == asked.Links.Single(l => l.Output == "0").To);
+        Assert.Equal("FlowNode_PlayAkEvent", said.Kind);
+        Assert.Equal("EFlowTarget::Hero", (string?)said.Fields["Target"]!["Target"]);
+        Assert.Contains("Play_VOFX_Chat_Response", said.Fields["AkEvent"]!.ToString());
     }
 
     [Fact]

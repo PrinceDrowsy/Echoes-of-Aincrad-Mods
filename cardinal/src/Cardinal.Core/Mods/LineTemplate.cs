@@ -16,9 +16,12 @@ public sealed record NewLine(string Script, string At, string Text, string? Voic
 
 /// <summary>
 /// A question for the player right after the line At of Script: two to four Answers to pick from, and for each, if
-/// Replies are given, what the line's speaker says back. Every branch then goes on to where the scene was going.
+/// Replies are given, what the line's speaker says back. Said gives an answer a player bark (an event from
+/// BarkCatalogue.Player, or null), which the player says in their own voice the moment they pick it. Every branch then
+/// goes on to where the scene was going.
 /// </summary>
-public sealed record NewChoice(string Script, string At, IReadOnlyList<string> Answers, IReadOnlyList<ChoiceReply>? Replies = null);
+public sealed record NewChoice(string Script, string At, IReadOnlyList<string> Answers, IReadOnlyList<ChoiceReply>? Replies = null,
+    IReadOnlyList<string?>? Said = null);
 
 /// <summary>What the speaker says back to one answer: its words, and a bark to voice it or silence on purpose.</summary>
 public sealed record ChoiceReply(string Text, string? Voice = null, bool Silent = false);
@@ -61,6 +64,8 @@ public static partial class LineTemplate
             throw new EditException("A choice needs two to four answers, each with its words.");
         if (choice.Replies is { } given && given.Count != choice.Answers.Count)
             throw new EditException("Give one reply per answer, or none at all; an answer without one goes straight on.");
+        if (choice.Said is { } spoken && spoken.Count != choice.Answers.Count)
+            throw new EditException("Give one player bark per answer, or none at all; leave an answer's empty to keep it unspoken.");
         var at = Locate(game, project, choice.Script, choice.At);
         var next = at.Next ?? throw new EditException($"Step {choice.At} leads nowhere, so there's no place after it for a choice.");
         // Answers are the player's words, so they carry no speaker's label; the game's own say things like "Nod".
@@ -73,9 +78,19 @@ public static partial class LineTemplate
             project.SetAddedText(new AddedText(at.Namespace, key, new() { [Text.GameText.English] = choice.Answers[i].Trim() }));
             keys.Add(key);
             answers[$"ChoiceText[{i}]"] = $"{at.Table}.{at.Namespace} {key}";
-            links[i.ToString(CultureInfo.InvariantCulture)] = choice.Replies?[i] is { } reply
+            var branch = choice.Replies?[i] is { } reply
                 ? Write(game, project, at, reply.Text, reply.Voice, reply.Silent, false, next).Head
                 : next;
+            // The player says their answer in the voice they picked in the creator: one event, whichever voice that is.
+            if (choice.Said?[i] is { Length: > 0 } said)
+                branch = Before(project, at.Script, at.Graph, branch, new AddedNode(at.Graph, "", Bark, new()
+                {
+                    ["AkEvent"] = said,
+                    ["bSpecifyTarget"] = "true",
+                    ["Target.Target"] = "EFlowTarget::Hero",
+                    ["Target.ID"] = "Speaker",
+                }, []));
+            links[i.ToString(CultureInfo.InvariantCulture)] = branch;
         }
         var id = NewId(at.Script, project, at.Graph);
         project.SetAddedNode(new AddedNode(at.Graph, id, Choice, answers, links));
