@@ -38,6 +38,36 @@ local function gameStamp()
     return tostring(size)
 end
 
+-- Where a new NPC should stand is something only the game can see: Cardinal knows nothing of walls. So the modder
+-- walks there, presses the key, and Cardinal reads it back. The NPC data keeps an NPC's feet, not its middle.
+local SPOT = folder .. "spot.txt"
+local spotKey = mod.settings and mod.settings.SPOT_KEY
+if spotKey and Key[spotKey] then
+    RegisterKeyBind(Key[spotKey], { ModifierKey.CONTROL }, function()
+        ExecuteInGameThread(function()
+            local controller = FindFirstOf("RODInGamePlayerController")
+            if not (controller and controller:IsValid() and controller.Pawn:IsValid()) then
+                mod.log("no character to take a spot from; load a save first")
+                return
+            end
+            local hero = controller.Pawn
+            local at, turn = hero:K2_GetActorLocation(), hero:K2_GetActorRotation()
+            local feet = at.Z - hero.CapsuleComponent:GetScaledCapsuleHalfHeight()
+            local okTown, town = pcall(function() return FindFirstOf("RODWorldGameState").VisitTownID:ToString() end)
+            local yaw = (turn.Yaw % 360 + 360) % 360
+            local line = string.format("%.0f %.0f %.0f\t%.0f\t%s", at.X, at.Y, feet, yaw, okTown and town or "")
+            local file = io.open(SPOT, "wb")
+            if not file then
+                mod.log("couldn't save the spot to " .. SPOT)
+                return
+            end
+            file:write(line)
+            file:close()
+            mod.log("saved this spot for Cardinal: " .. line)
+        end)
+    end)
+end
+
 local stamp = gameStamp()
 if not stamp then
     mod.log("couldn't find the game exe, so game updates won't trigger a new dump")
