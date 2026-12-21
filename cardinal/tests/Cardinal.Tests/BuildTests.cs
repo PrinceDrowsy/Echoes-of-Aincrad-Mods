@@ -155,6 +155,33 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ANewQuestRunsItsOwnCopiedFlow()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // A quest's asset names its flow and the playable quest names its parent: both must be able to point at the
+        // mod's own copies, or a new quest could only ever run a story the game already has.
+        const string Flows = "/Game/ROD/Flow/FlowGraphs/Quest/Sub/", Assets = "/Game/ROD/DataAssets/QuestAssets/Sub/", Quests = "/Game/ROD/DataAssets/Quests/";
+        var project = new ModProject { Name = "OwnFlow" };
+        project.SetAsset(new AssetCopy(Flows + "Flow_QST_Sub_0020", Flows + "Flow_QST_Sub_0901"));
+        project.SetAsset(new AssetCopy(Assets + "DA_QuestAsset_Sub_0020", Assets + "DA_QuestAsset_Sub_0901") { Fields = { ["QuestFlowGraph"] = Flows + "Flow_QST_Sub_0901" } });
+        project.SetAsset(new AssetCopy(Quests + "Sub/QST_Sub_0020", Quests + "Sub/QST_Sub_0901") { Fields = { ["QuestAsset"] = Assets + "DA_QuestAsset_Sub_0901" } });
+        project.SetAsset(new AssetCopy(Quests + "Free/Free_Sub/QST_Free_20020", Quests + "Free/Free_Sub/QST_Free_20901") { Fields = { ["ParentData"] = Quests + "Sub/QST_Sub_0901" } });
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        // Pointing at a copy nobody made is still caught.
+        project.SetAsset(new AssetCopy(Assets + "DA_QuestAsset_Sub_0020", Assets + "DA_QuestAsset_Sub_0901") { Fields = { ["QuestFlowGraph"] = Flows + "Flow_QST_Sub_0902" } });
+        Assert.Contains("doesn't have", Assert.Single(ModBuilder.Check(game, fixture.Settings, project)).Problem);
+        project.SetAsset(new AssetCopy(Assets + "DA_QuestAsset_Sub_0020", Assets + "DA_QuestAsset_Sub_0901") { Fields = { ["QuestFlowGraph"] = Flows + "Flow_QST_Sub_0901" } });
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        string Field(string package, string field) => JObject.FromObject(modded.Load<UObject>(modded.Spelling(AssetCopier.File(package))).Properties
+            .ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue))[field]!.ToString(Newtonsoft.Json.Formatting.None);
+        Assert.Contains("Flow_QST_Sub_0901", Field(Assets + "DA_QuestAsset_Sub_0901", "QuestFlowGraph"));
+        Assert.Contains("QST_Sub_0901", Field(Quests + "Free/Free_Sub/QST_Free_20901", "ParentData"));
+    }
+
+    [Fact]
     public void AValueInsideABlueprintsDefaultsChanges()
     {
         var game = fixture.Require();

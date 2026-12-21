@@ -30,8 +30,14 @@ public static partial class AssetCopier
         return type?.Outer is { } outer ? (outer.Name.Text, type.Name.Text) : null;
     }
 
+    /// <summary>The same, where a package can also be one of the mod's own copies, which holds what its source holds.</summary>
+    public static (string Package, string Name)? ClassOf(Game game, string package, IEnumerable<AssetCopy> copies) =>
+        ClassOf(game, package)
+        ?? (copies.FirstOrDefault(c => c.Package.Equals(package, StringComparison.OrdinalIgnoreCase)) is { } copy ? ClassOf(game, copy.From) : null);
+
     /// <summary>Why the copy can't be made, or null when it can.</summary>
-    public static string? Check(Game game, Settings settings, AssetRegistry registry, AssetCopy copy)
+    /// <remarks>Others are the mod's other copies, which the copy's fields may point at, as a new quest's asset points at its own flow.</remarks>
+    public static string? Check(Game game, Settings settings, AssetRegistry registry, AssetCopy copy, IReadOnlyList<AssetCopy>? others = null)
     {
         if (!copy.From.StartsWith("/Game/") || !copy.Package.StartsWith("/Game/"))
             return "both paths must start with /Game/, as in /Game/ROD/DataAssets/Town/Town_004.";
@@ -46,7 +52,7 @@ public static partial class AssetCopier
         if (copy.Fields.Count == 0)
             return null;
         var source = EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), File(copy.From));
-        source.ClassOf = package => ClassOf(game, package);
+        source.ClassOf = package => ClassOf(game, package, others ?? []);
         return source.Check(copy);
     }
 

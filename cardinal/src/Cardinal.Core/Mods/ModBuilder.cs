@@ -152,7 +152,7 @@ public static class ModBuilder
         {
             var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
             foreach (var copy in project.AddedAssets)
-                if (AssetCopier.Check(game, settings, registry, copy) is { } problem)
+                if (AssetCopier.Check(game, settings, registry, copy, project.AddedAssets) is { } problem)
                     problems.Add(new EditProblem(copy, problem));
                 else
                     copies.Add(copy);
@@ -165,8 +165,7 @@ public static class ModBuilder
         // Paths load case-insensitively, so two spellings of one file have to share one copy, or they'd quietly overwrite each other.
         var assets = new Dictionary<string, EditableAsset>(StringComparer.OrdinalIgnoreCase);
         // A copy holds what its source holds.
-        (string, string)? ClassOf(string package) => AssetCopier.ClassOf(game, package)
-            ?? (copies.FirstOrDefault(c => c.Package.Equals(package, StringComparison.OrdinalIgnoreCase)) is { } copy ? AssetCopier.ClassOf(game, copy.From) : null);
+        (string, string)? ClassOf(string package) => AssetCopier.ClassOf(game, package, copies);
         // Copies go in first, so the rest of the project can change their steps and lists as if the game had them.
         foreach (var copy in copies)
         {
