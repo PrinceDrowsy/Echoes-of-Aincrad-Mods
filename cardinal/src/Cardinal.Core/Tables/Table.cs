@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -65,7 +66,31 @@ public sealed partial class Table
 
     /// <summary>The raw value at a column's dotted path in one row, or null for the key, text and missing fields.</summary>
     /// <summary>A field by its path, groups by name and lists by index, as in RewardParams[1].RewardLotParams[0].Weight.</summary>
-    public JToken? Field(int row, string column) => Rows[row].Fields.SelectToken(column);
+    /// <summary>
+    /// A value by the path the editor writes: groups by name, lists by index, maps by key, as in ShopList[1].Items or
+    /// ProgressConditionMap[Defeat].Num. CUE4Parse keeps a map as a list of Key and Value pairs, so [1] there means the
+    /// key 1, never the second pair.
+    /// </summary>
+    public JToken? Field(int row, string column)
+    {
+        JToken? at = Rows[row].Fields;
+        foreach (Match part in PathPart().Matches(column))
+        {
+            at = at?[part.Groups["name"].Value];
+            foreach (Capture key in part.Groups["key"].Captures)
+                at = at switch
+                {
+                    JArray map when map.Count > 0 && map.All(e => e is JObject pair && pair.ContainsKey("Key") && pair.ContainsKey("Value")) =>
+                        map.FirstOrDefault(e => e["Key"]?.ToString() is { } k && (k == key.Value || k.EndsWith("::" + key.Value)))?["Value"],
+                    JArray list when int.TryParse(key.Value, out var index) && index >= 0 && index < list.Count => list[index],
+                    _ => null,
+                };
+        }
+        return at;
+    }
+
+    [GeneratedRegex(@"(?<name>[^.\[\]]+)(?:\[(?<key>[^\]]+)\])*")]
+    private static partial Regex PathPart();
 
     static Dictionary<string, string> Flatten(TableRow row)
     {
