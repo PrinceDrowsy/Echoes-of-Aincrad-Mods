@@ -336,12 +336,21 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.Equal(keys, asked.Fields["ChoiceText"]!.Select(t => (string)t["Key"]!));
         Assert.All(asked.Fields["ChoiceText"]!, t => Assert.Contains("ST_GeneralLocalizeList", (string)t["TableId"]!));
         Assert.Equal(["0", "1"], asked.Links.Select(l => l.Output).Order());
-        // Staged the way side story 2028's offer is: the player looks at Ayla and the camera finds them before the menu...
+        // Staged the way quest 20020's offer is: the player looks at Ayla and the camera finds them before the menu...
         var before = built.Steps.Single(s => s.Links.Any(l => l.To == asked.Id));
         Assert.Equal("FlowNode_ChangeViewTarget", before.Kind);
         Assert.Equal("Speaker", (string?)before.Fields["TargetInfo"]!["ID"]);
         Assert.Null(before.Fields["TargetInfo"]!["Target"]);
         Assert.Contains("4P_US_R", before.Fields["CameraClass"]!.ToString());
+        // The starter chat hides the player, so the choice shows them first and hides them again after each reply.
+        var shown = built.Steps.Single(s => s.Id == Assert.Single(built.Steps.Single(t => t.Id == "24B2B10F-4C28C356-E114F396-B87CEC24").Links).To);
+        Assert.Equal("FlowNode_SetActorVisible", shown.Kind);
+        Assert.True((bool?)shown.Fields["bVisible"]);
+        var thanked = built.Steps.Single(s => s.Kind == "FlowNode_Talk_C" && s.Fields["TextID"]?.ToString() is { } k
+                                              && project.FindAddedText(Game.TextNamespace, k)?.English == "Ayla: Oh, thank you!");
+        var hid = built.Steps.Single(s => s.Id == Assert.Single(thanked.Links).To);
+        Assert.Equal("FlowNode_SetActorVisible", hid.Kind);
+        Assert.NotEqual(true, (bool?)hid.Fields["bVisible"]);
         // ...and the first answer runs nod, face, look, a moment, the camera on them, their bark, their own line, a beat,
         // then the camera back on Ayla for her reply.
         var kinds = new List<string>();
@@ -350,6 +359,8 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
             kinds.Add(Script.KindName(step.Kind));
         Assert.Equal(["PlayAnimation", "SetEmotion", "LookAt", "RODTimer", "ChangeViewTarget", "PlayAkEvent", "Talk (Blueprint)", "RODTimer",
             "ChangeViewTarget", "PlayAkEvent", "Talk (Blueprint)"], kinds);
+        var nod = built.Steps.Single(s => s.Id == asked.Links.Single(l => l.Output == "0").To);
+        Assert.Contains("DA_SwitchAnim_EvAct_Agree_00", nod.Fields["SwitchAnimationData"]!.ToString());
         var own = built.Steps.Single(s => s.Kind == "FlowNode_Talk_C" && (string?)s.Fields["TextID"] == keys[0]);
         Assert.Null(own.Fields["Target"]);
         Assert.Equal(id.ToString(), (string?)own.Fields["SpeakerLookAtTarget"]!["ID"]);

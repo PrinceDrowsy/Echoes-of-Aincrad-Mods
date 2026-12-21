@@ -86,6 +86,11 @@ public static partial class LineTemplate
         var links = new Dictionary<string, string>();
         string Lead(string head, AddedNode step, string output = StepOut) => Before(project, at.Script, at.Graph, head, step, output);
 
+        // Chats that only ever film the NPC, like the starter chats, hide the player, and a camera on an invisible
+        // player films the wall behind them. The choice brings them out and hides them again where the scene picks up.
+        var hidden = Hidden(game, project, at);
+        var rejoin = hidden ? Lead(next, Visible(false)) : next;
+
         // Each answer plays the way the game's own choices do (quest 20020's offer, say): the player reacts, looks at
         // whoever asked, the camera finds them, and they say their answer as a line of their own, in their own voice
         // when it has a bark; then the camera goes back and the reply comes. The line is what waits for the voice.
@@ -99,8 +104,8 @@ public static partial class LineTemplate
             answers[$"ChoiceText[{i}]"] = $"{at.Table}.{at.Namespace} {key}";
 
             var branch = choice.Replies?[i] is { } reply
-                ? Write(game, project, at, reply.Text, reply.Voice, reply.Silent, true, next).Head
-                : Lead(next, Camera(game, project, at.Script, at.Graph, npc, choice.At));
+                ? Write(game, project, at, reply.Text, reply.Voice, reply.Silent, true, rejoin).Head
+                : Lead(rejoin, Camera(game, project, at.Script, at.Graph, npc, choice.At));
             branch = Lead(branch, Step(Timer, new() { ["CompletionTime"] = Breath }), Out);
             var gesture = choice.Gestures?[i] ?? Gesture.None;
             var line = new Dictionary<string, string>
@@ -129,7 +134,7 @@ public static partial class LineTemplate
             if (Moods.TryGetValue(gesture, out mood))
             {
                 branch = Lead(branch, Step("FlowNode_SetEmotion", new() { ["Target.ID"] = "Speaker", ["Emotion"] = mood.Emotion }));
-                branch = Lead(branch, Step("FlowNode_PlayAnimation", new() { ["Target.ID"] = "Speaker", ["Montage"] = mood.Montage }));
+                branch = Lead(branch, Step("FlowNode_PlayAnimation", new() { ["Target.ID"] = "Speaker", ["SwitchAnimationData"] = mood.Moves }));
             }
             links[i.ToString(CultureInfo.InvariantCulture)] = branch;
         }
@@ -140,13 +145,14 @@ public static partial class LineTemplate
         var head = Lead(id, PlayerShot(Choosing));
         head = Lead(head, Step(Timer, new() { ["CompletionTime"] = Settle }), Out);
         head = Lead(head, LookingAt(npc, nod: false));
+        if (hidden)
+            head = Lead(head, Visible(true));
         Follow(project, at, head);
         return keys;
 
         AddedNode Step(string kind, Dictionary<string, string> fields) => new(at.Graph, "", kind, fields, []);
 
-        // The game writes the player as the ID Speaker and no Target at all; naming Hero outright isn't the same to a
-        // camera, which then finds whoever stands in the wrong spot. Sneaky! (・_・;)
+        // The player, the way the game writes them everywhere: the ID Speaker, and no Target at all.
         AddedNode PlayerShot(string framing) => Step(Shot, new() { ["TargetInfo.ID"] = "Speaker", ["CameraClass"] = framing });
 
         AddedNode LookingAt((string Kind, string Who) whom, bool nod)
@@ -156,13 +162,24 @@ public static partial class LineTemplate
                 look["LookAtMode"] = "EGEVLookAtMode::Nod";
             return Step("FlowNode_LookAt", look);
         }
+
+        AddedNode Visible(bool shown) => Step("FlowNode_SetActorVisible", new() { ["Target.ID"] = "Speaker", ["bVisible"] = shown ? "true" : "false" });
     }
 
-    // The game's two answers to an offer: a nod with a smile, or a shake of the head with a sad face.
-    static readonly Dictionary<Gesture, (string Montage, string Emotion)> Moods = new()
+    // Whether the scene has hidden the player by the line at place: the last word on it before that line, in story order.
+    static bool Hidden(Game game, ModProject project, Place at) =>
+        Owned(game, project, at.Script, at.Graph)
+            .Where(s => s.Number < at.Talk.Number && s.Kind == "FlowNode_SetActorVisible" && s.Fields["Target"] is JObject target
+                        && (string?)target["Target"] is null or "EFlowTarget::Hero"
+                        && string.Equals((string?)target["ID"], "Speaker", StringComparison.OrdinalIgnoreCase))
+            .MaxBy(s => s.Number) is { } last && (bool?)last.Fields["bVisible"] != true;
+
+    // The game's two answers to an offer: a nod with a smile, or a shake of the head with a sad face. The moves are
+    // switches, which play the male or the female take to match the player's body.
+    static readonly Dictionary<Gesture, (string Moves, string Emotion)> Moods = new()
     {
-        [Gesture.Nod] = ("/Game/ROD/ANM/CHR/Humans/Hero/Male/NON/00/EvAct/Agree_00/AM_HS_Male_NON_00_EvAct_Agree_00", "EEmotionType::Joy00"),
-        [Gesture.Shake] = ("/Game/ROD/ANM/CHR/Humans/Hero/Male/NON/00/EvAct/Disagree_00/AM_HS_Male_NON_00_EvAct_Disagree_00", "EEmotionType::Sorrow01"),
+        [Gesture.Nod] = ("/Game/ROD/DataAssets/Character/Animation/SwitchAnim/DA_SwitchAnim_EvAct_Agree_00", "EEmotionType::Joy00"),
+        [Gesture.Shake] = ("/Game/ROD/DataAssets/Character/Animation/SwitchAnim/DA_SwitchAnim_EvAct_Disagree_00", "EEmotionType::Sorrow01"),
     };
 
     // The speaker of the line at place, as the project leaves it: its kind of target and ID.
