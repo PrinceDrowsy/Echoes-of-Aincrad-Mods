@@ -64,8 +64,13 @@ public static class ModBuilder
         // retoc and repak run from Cardinal's own folder, so a relative output would wander off and land there.
         output = Path.GetFullPath(output);
 
-        var (plan, problems) = Plan(game, settings, project, over);
-        var (text, textProblems) = PlanText(game, project, true);
+        // Changes that name mod items wait for Patch, which picks their numbers on each player's PC, and ride along as
+        // a manifest. They're checked here all the same, numbered as this game alone would number them.
+        var (named, plain) = Hangers.Split(project);
+        var (plan, problems) = Plan(game, settings, plain, over);
+        if (named is not null)
+            problems.AddRange(Plan(game, settings, Hangers.Provisional(game, named), over).Problems);
+        var (text, textProblems) = PlanText(game, plain, true);
         problems.AddRange(textProblems);
         if (problems.Any(p => p.Blocks))
             throw new EditException(string.Join(Environment.NewLine, problems.Where(p => p.Blocks)));
@@ -90,8 +95,10 @@ public static class ModBuilder
             var loose = Path.Combine(stage, "pak");
             foreach (var (culture, file) in text)
                 Write(Path.Combine(loose, GameText.FilePath(culture)), file.Write());
-            if (project.AddedAssets.Count > 0)
-                Write(Path.Combine(loose, RegistryPatch.ListPath(project)), RegistryPatch.List(project.AddedAssets));
+            if (plain.AddedAssets.Count > 0)
+                Write(Path.Combine(loose, RegistryPatch.ListPath(project)), RegistryPatch.List(plain.AddedAssets));
+            if (named is not null)
+                Write(Path.Combine(loose, HangerPatch.ManifestPath(project)), named.ToBytes());
             Write(Path.Combine(loose, StampFolder + project.BaseName() + ".json"), JsonSerializer.SerializeToUtf8Bytes(
                 new BuildStamp(Snapshot.GameVersion(settings), Diagnostics.Version), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
             if (Directory.Exists(loose))
@@ -114,6 +121,7 @@ public static class ModBuilder
     /// </summary>
     public static IReadOnlyList<EditProblem> Check(Game game, Settings settings, ModProject project)
     {
+        project = Hangers.Provisional(game, project);
         var (_, problems) = Plan(game, settings, project);
         var broken = problems.Select(p => p.Change).ToHashSet();
         var sources = TableCatalog.Discover(game).ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
@@ -416,7 +424,7 @@ public static class ModBuilder
         File.WriteAllBytes(path, bytes);
     }
 
-    static readonly string[] Extensions = [".utoc", ".ucas", ".pak"];
+    internal static readonly string[] Extensions = [".utoc", ".ucas", ".pak"];
 
     /// <summary>
     /// The entry as it can be checked before anything is built. A row the project adds doesn't exist until then, so an

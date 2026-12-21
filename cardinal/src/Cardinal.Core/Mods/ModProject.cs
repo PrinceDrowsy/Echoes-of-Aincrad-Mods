@@ -246,6 +246,10 @@ public sealed partial class ModProject
     [JsonIgnore]
     public int Changes => TextEdits.Count + AddedAssets.Count + AssetChanges;
 
+    /// <summary>Whether players need Patch after installing it: for the copies it adds, or for its mod items' numbers.</summary>
+    [JsonIgnore]
+    public bool NeedsPatch => AddedAssets.Count > 0 || Hangers.Count > 0;
+
     /// <summary>Whether a build has a container (.utoc and .ucas) besides the .pak: anything but text changes.</summary>
     [JsonIgnore]
     public bool HasContainer => AddedAssets.Count + AssetChanges > 0;
@@ -280,6 +284,39 @@ public sealed partial class ModProject
     {
         Hangers.RemoveAll(h => h.Name == hanger.Name);
         Hangers.Add(hanger);
+    }
+
+    /// <summary>
+    /// Two copies of the project: one with the changes marked picks out of every list, one with the rest. A change is
+    /// judged by everything it holds, written out as the project file writes it.
+    /// </summary>
+    public (ModProject Marked, ModProject Others) Split(Func<string, bool> marked)
+    {
+        var tree = JsonSerializer.SerializeToNode(this, JsonOptions)!.AsObject();
+        var rest = tree.DeepClone().AsObject();
+        foreach (var (name, value) in tree.ToList())
+            if (value is System.Text.Json.Nodes.JsonArray list)
+            {
+                tree[name] = new System.Text.Json.Nodes.JsonArray(list.Where(c => marked(c!.ToJsonString(JsonOptions))).Select(c => c!.DeepClone()).ToArray());
+                rest[name] = new System.Text.Json.Nodes.JsonArray(list.Where(c => !marked(c!.ToJsonString(JsonOptions))).Select(c => c!.DeepClone()).ToArray());
+            }
+        return (tree.Deserialize<ModProject>(JsonOptions)!, rest.Deserialize<ModProject>(JsonOptions)!);
+    }
+
+    /// <summary>The project as its file holds it, for a mod to carry inside its build.</summary>
+    public byte[] ToBytes() => JsonSerializer.SerializeToUtf8Bytes(this, JsonOptions);
+
+    /// <summary>A project read back from ToBytes; null when the bytes aren't one.</summary>
+    public static ModProject? FromBytes(byte[] bytes)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<ModProject>(bytes, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>A copy of the project with every text value passed through change, wherever it sits.</summary>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Cardinal.Tables;
 
 namespace Cardinal.Mods;
 
@@ -62,6 +63,51 @@ public static partial class Hangers
         }
         return numbers;
     }
+
+    /// <summary>
+    /// A number for every mod item, each kind in its pool, around the numbers the game's tables hold as game shows
+    /// them: unmodded when a modder checks a project, as the installed mods leave them at Patch.
+    /// </summary>
+    public static IReadOnlyDictionary<string, int> Numbers(Game game, IReadOnlyCollection<HangerItem> items)
+    {
+        if (items.FirstOrDefault(i => !Named(i.Name)) is { } odd)
+            throw new EditException($"{odd.Name} can't name a mod item. Names look like author.mod:item, in lower case.");
+        if (items.GroupBy(i => i.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            throw new EditException($"Two mods both add {twice.Key}. Each item's name has to be its own.");
+        var sources = TableCatalog.Discover(game);
+        var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var kind in items.GroupBy(i => i.Kind))
+        {
+            var pool = For(kind.Key) ?? throw new EditException($"{kind.First().Name} is a {kind.Key}, which mod items can't be.");
+            foreach (var (name, number) in Assign(pool, kind.Select(i => i.Name), Taken(game, sources, kind.Key)))
+                numbers[name] = number;
+        }
+        return numbers;
+    }
+
+    // Outfits share one set number between the three pieces, so a set is taken when any piece has it.
+    static IEnumerable<int> Taken(Game game, IReadOnlyList<TableSource> sources, string kind) =>
+        (kind == "OutfitSet" ? ["UpperItem", "LowerItem", "GloveItem"] : new[] { kind })
+            .SelectMany(table => sources.First(s => s.Id == "Items/" + table).Load(game).Rows)
+            .Select(row => int.TryParse(row.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : -1)
+            .Where(n => n >= 0)
+            .Select(n => kind == "OutfitSet" ? n / 1000 : n);
+
+    /// <summary>
+    /// The project in two: the changes that name a mod item, which wait for Patch to know the numbers, with the mod
+    /// items they name; and the rest, which builds now. Named is null when nothing names a mod item.
+    /// </summary>
+    public static (ModProject? Named, ModProject Plain) Split(ModProject project)
+    {
+        var (named, plain) = project.Split(text => Token().IsMatch(text));
+        named.Hangers = [.. project.Hangers];
+        plain.Hangers = [];
+        return named.Hangers.Count == 0 ? (null, plain) : (named, plain);
+    }
+
+    /// <summary>The project numbered as it would be on this game alone, for checking it before any player patches.</summary>
+    public static ModProject Provisional(Game game, ModProject project) =>
+        project.Hangers.Count == 0 ? project : Resolve(project, Numbers(game, project.Hangers));
 
     /// <summary>Whether a name has the shape every hanger name needs: author.mod:key, lower case.</summary>
     public static bool Named(string name) => NameShape().IsMatch(name);
