@@ -2,7 +2,7 @@
 
 Do you want to make mods for Echoes of Aincrad, but bounce right off of Unreal's tools? Are you tired of digging through thousands of files in FModel just to find out how much a sword costs? (╯°□°)╯
 
-The Cardinal System, Cardinal for short, is a modding tool for Echoes of Aincrad in the spirit of Skyrim's Creation Kit. It reads the game, builds data and text mods from your changes, adds new items, towns, creator parts, NPCs and lines of dialogue, makes textures with The Seed, and merges mods that would otherwise fight over the same files. The goal: anyone can mod this game, no Unreal knowledge needed! (ง •̀_•́)ง
+The Cardinal System, Cardinal for short, is a modding tool for Echoes of Aincrad in the spirit of Skyrim's Creation Kit. It reads the game, builds data and text mods from your changes, adds new items, towns, creator parts, NPCs and lines of dialogue, makes textures, hair and outfits with The Seed, and merges mods that would otherwise fight over the same files. The goal: anyone can mod this game, no Unreal knowledge needed! (ง •̀_•́)ง
 
 - **Tables:** browse the game's items, recipes, enemies, skills, quests and every other data table, with English text next to each text key. Search, export to CSV or JSON, and import a CSV you've edited in a spreadsheet back as changes.
 - **Used by:** right-click a row or value to see everything in the game that refers to it: the shops, drops, recipes, quests and scripts that hand out or ask for an item, or every row and script step with a text key, a character's ID or an asset path. Double-click one to go there.
@@ -167,7 +167,7 @@ Values inside lists go by number (`[0]`), and values inside maps by their key (`
 
 The Seed is Cardinal's Unreal kit: a small Unreal Engine 5.3 project shaped like the game, which Cardinal drives for the things only Unreal's editor can make. You never need to open Unreal yourself (phew!), but it has to be installed: in the Epic Games launcher, open Unreal Engine, then Library, and add version 5.3 (it's free). Cardinal finds it by itself; if it doesn't, give its folder with `setup --unreal`.
 
-So far The Seed makes textures: it replaces the game's own, such as item icons, and adds new ones, such as an icon for a new item.
+The Seed makes textures: it replaces the game's own, such as item icons, and adds new ones, such as an icon for a new item. It also makes hair and outfits; see [Hair and outfits with The Seed](#hair-and-outfits-with-the-seed).
 
 In the window, **The Seed** tab does it all: **New project** or **Open project**, **Open the Textures folder**, a list of every image with the texture it becomes (replacing the game's, or new and set up like which one), and **Build mod into a folder** or **Build and install into ~mods**. If Cardinal didn't find Unreal, **Choose Unreal folder** points it there. On the command line:
 
@@ -177,6 +177,19 @@ In the window, **The Seed** tab does it all: **New project** or **Open project**
 3. `Cardinal.exe seed build "D:\Mods\My Icons" --install` reads each original texture's settings from your game (compression, texture group, sRGB, mipmaps), imports your images to match, cooks them with Unreal and installs the mod into `~mods`, named after the project's folder. `--out DIR` builds without installing.
 
 A build takes a few minutes, most of it Unreal starting up and cooking. Virtual textures aren't supported yet. A texture replacer works like any other mod that replaces game files: two mods replacing the same texture conflict, and the higher priority wins.
+
+## Hair and outfits with The Seed
+
+Every character in the game hangs on one shared skeleton, and the game only accepts meshes shaped like its own. So instead of importing a model from scratch, you start from one of the game's and reshape it. Cardinal hands you the game mesh with its real skeleton, and builds it back with everything the game expects. ( •̀ω•́ )✧
+
+1. **Export a starting point.** On **The Seed** tab, type a mesh in **Game mesh** and press **Export a game mesh to start from**, or run `Cardinal.exe export mesh SK_CHR_HG001001 --out DIR`. Hairstyles are `SK_CHR_HG...` under `ROD/CHR/Humans/HeadGear`, tops `SK_CHR_UM...` under `ROD/CHR/Humans/Costumes/Upper`. You get a `.glb` with the game's own skeleton, skin weights, vertex colours, UV sets and the body-shape keys (`BS_BOD_Chest` and friends) that make outfits follow the creator's sliders.
+2. **Reshape it in Blender** (File > Import > glTF 2.0). Move, sculpt and add geometry as you like, but keep the armature and the bone names, keep each material named after the slot it came from (`T_CHR_HG001001`), and keep the physics bones (`p_...`) where you want the swing. Export as glTF Binary (`.glb`).
+3. **Put it in the project's `Meshes` folder** at the path of the mesh it becomes. A new hairstyle gets a folder of its own beside the game's, numbered like them: `Meshes/ROD/CHR/Humans/HeadGear/HG001901/SK_CHR_HG001901.glb`. A file at a game mesh's own path replaces that mesh.
+4. **Build** as for textures. A new mesh borrows the skeleton, materials, physics asset and physics graph of the game mesh of its kind whose physics bones it shares (usually the one you exported), and the tab says which. The cooked mesh points at the game's own copies of those, so nothing of the game's ships in your mod, and Cardinal refuses a build that would point anywhere the game doesn't have.
+
+To see it in game, give a new NPC the mesh with **Look** (or `npc look`): hair and outfits from the open Seed project are offered beside the game's.
+
+Not there yet: new textures and colours (a new mesh wears its donor's look for now), outfits for the player's own creator and items, and the game's cloth simulation on some outfits, which a Seed mesh doesn't carry. The physics graph is borrowed, but I haven't watched hair swing in game yet.
 
 ## Mods that change the same files
 
@@ -210,6 +223,7 @@ Cardinal.exe list layers WL02
 Cardinal.exe export tables --out DIR [--only Items/MaterialItem,Skills/DT_ActiveSkillList]
 Cardinal.exe export map WL02|all --out DIR
 Cardinal.exe export skills --out DIR [--only Linear,FromParry]
+Cardinal.exe export mesh SK_CHR_HG001001 --out DIR
 Cardinal.exe list cultures
 Cardinal.exe find steps WORDS... [--real-names]
 Cardinal.exe find hooks WORDS... [--kind KIND] [--headers DIR]
@@ -281,7 +295,8 @@ Cardinal.exe help
 - `diagnostics` prints the same report as the window's **Copy diagnostic info**.
 - `new town` adds a town that starts as a copy of `DT_TownList` row `ROW`; see [New assets and the registry patch](#new-assets-and-the-registry-patch). Without `--id` it takes the next free town ID. `set` changes fields of rows the project adds as well, such as a new town's `StoryProgress`.
 - `new asset` adds a copy of the game asset `FROM` as `PACKAGE`, both `/Game` paths; see [New assets and the registry patch](#new-assets-and-the-registry-patch). `patch` rebuilds the registry patch from every installed mod and lists each new asset; problems exit with 5.
-- `seed new` makes a Seed project in `FOLDER`, and `seed build` imports, cooks and packs its images; see [Replacing textures with The Seed](#textures-with-the-seed). Images that differ in size from the game's are listed as notes. `setup --unreal` sets Unreal Engine 5.3's folder when Cardinal doesn't find it.
+- `export mesh` writes a character mesh from the game as `DIR/MESH.glb`, to reshape and build back with The Seed; see [Hair and outfits with The Seed](#hair-and-outfits-with-the-seed).
+- `seed new` makes a Seed project in `FOLDER`, and `seed build` imports, cooks and packs its images and meshes; see [Textures with The Seed](#textures-with-the-seed). Images that differ in size from the game's are listed as notes. `setup --unreal` sets Unreal Engine 5.3's folder when Cardinal doesn't find it.
 - `new part` adds a creator option of `KIND` (`pupil`, `eyebrow`, `eyeline`, `nose` or `jaw`) that starts as a copy of part `ID`; see [Adding creator parts](#adding-creator-parts). Without `--id` it takes the next free ID.
 - `new line` adds a line of dialogue right after (or `--before`) the line at step `STEP` of `SCRIPT`, said by the same speaker: its text, an entry in the talk data and a Talk step. `--voice KEY` plays the bark `KEY` from `barks` on the speaker as the line appears, with its lip sync; a line without one needs `--silent`, so none goes silent by accident. `--camera` cuts to the speaker first with one of the scene's own shots. `STEP` is a number or id as `find steps` prints it, or a line added before. `--if NAME=PICK` says the line only if the player picked option `PICK` (from 1) of a choice remembered as `NAME`. See [Adding dialogue](#adding-dialogue).
 - `new choice` adds dialogue options after the line at step `STEP`: options split by `|`. `--responses` gives the speaker a response to each, voiced by the bark at the same place in `--voices` or `silent`. `--said` gives each option a player bark by its kind from `barks --player` (empty for none), and `--gestures` a `nod` or `shake` (empty for none). `--remember NAME` keeps the pick for `new line --if`. See [Adding dialogue](#adding-dialogue).
