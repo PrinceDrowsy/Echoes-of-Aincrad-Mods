@@ -119,8 +119,8 @@ end)
 -- this build. They write to the save, and the game has anti-cheat for online play, so solo only. No exceptions!
 local COL = 10000
 local EXP = 5000
--- Category is the EItemCategory number Cardinal shows for the item. Potions are usables (1); heal (33) is the
--- crystal pickup, which never lands in a chest.
+-- Category is the EItemCategory number for the item, as the game counts them since 1.1.1: potions are usables (1),
+-- maces 18; heal (35) is the crystal pickup, which never lands in a chest.
 local GIVE_ITEM = { Category = 1, ItemId = 1, Num = 5 }
 -- A playable quest is always a QST_Free_ number: 1NNNN for main quests, 2NNNN for side quests.
 local GIVE_QUEST = 20001
