@@ -100,7 +100,11 @@ public sealed partial class StepText(Game game, Locres language)
             "Choice (Blueprint)" => (Line(TextKey(f["MainText"])) is { } asked ? $"Choice: {asked} " : "Choice: ") +
                                     string.Join(" / ", (f["ChoiceText"] as JArray ?? []).Select(c => $"[{Line(TextKey(c))}]")),
             "SetMainStory" => $"The main story moves to step {f["NewProgress"]}.",
+            // A mod's remembered pick is a side story under an ID of its own, mod.name, so it reads as the pick it is.
+            "SetSubStory" when Pick(f["ID"]) is { } pick => $"Remembers the pick {pick}: option {f["NewProgress"]}.",
             "SetSubStory" => $"Side story {f["ID"]} moves to step {f["NewProgress"]}.",
+            "CheckSubStory" when Pick(f["ID"]) is { } pick => $"Depending on whether the pick {pick} was option {f["CheckProgress"]}:",
+            "CheckSubStory" => $"Depending on whether side story {f["ID"]} is before, at or past step {f["CheckProgress"]}:",
             "CheckMainStory" => $"Depending on whether the main story is before, at or past step {f["CheckProgress"]}:",
             "ReceiveQuest" => $"You receive quest {Join(f["QuestIDs"])}.",
             "UpdateQuestProgress" => $"The quest's progress moves on ({f["Message"]}).",
@@ -186,6 +190,8 @@ public sealed partial class StepText(Game game, Locres language)
             .Select(k => new EventLine(k, Line(k)!))
             .ToList();
     }
+
+    static string? Pick(JToken? id) => (string?)id is { } text && text.LastIndexOf('.') is > 0 and var dot ? text[(dot + 1)..] : null;
 
     // A text field's key, whether it reads as the game stores it, {TableId, Key}, or as a project writes it,
     // "Table.Namespace Key": a scene as the mod leaves it holds both.

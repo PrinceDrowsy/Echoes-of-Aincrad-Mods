@@ -413,6 +413,9 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
             var asked = built.Steps.Single(s => s.Id == check.Node);
             Assert.Equal(flag, (string?)asked.Fields["ID"]);
             Assert.Equal(line.Node, asked.Links.Single(l => l.Output == "[=] Equal").To);
+            var steps = StepText.For(modded, Text.GameText.English).Describe(built, true).Values.Select(d => d.Text).ToList();
+            Assert.Contains("Remembers the pick helped: option 2.", steps);
+            Assert.Contains("Depending on whether the pick helped was option 1:", steps);
         }
 
         // Taking the line back out takes its check too.
