@@ -28,6 +28,7 @@ public partial class NewChoiceWindow : Window
     public IReadOnlyList<ChoiceResponse>? Responses { get; private set; }
     public IReadOnlyList<string?>? Said { get; private set; }
     public IReadOnlyList<Gesture>? Gestures { get; private set; }
+    public string? Remember => RememberBox.IsChecked == true ? RememberName.Text.Trim() : null;
 
     public NewChoiceWindow(string at, string speaker, IReadOnlyList<Bark> barks, IReadOnlyList<PlayerBark> player,
         Action<string> playBark, Action<string> playPlayer)
@@ -73,6 +74,8 @@ public partial class NewChoiceWindow : Window
         };
         return button;
     }
+
+    void RememberTyped(object sender, TextChangedEventArgs e) => RememberBox.IsChecked = RememberName.Text.Trim().Length > 0;
 
     void AddClicked(object sender, RoutedEventArgs e)
     {

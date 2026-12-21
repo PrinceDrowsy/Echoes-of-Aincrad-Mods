@@ -35,6 +35,13 @@
         <RadioButton x:Name="BeforeIt" GroupName="Where" Margin="0,2,0,0" Content="_Before the selected line, keeping the scene's own camera and reactions between lines together" />
         <CheckBox x:Name="CameraBox" Margin="0,6,0,12" Content="_Cut to the speaker first, with one of the scene's own shots of them" />
 
+        <StackPanel x:Name="IfPanel" Orientation="Horizontal" Margin="0,0,0,12">
+            <CheckBox x:Name="IfBox" VerticalAlignment="Center" Content="_Only if the player picked option" />
+            <TextBox x:Name="PickBox" Width="40" Margin="6,0,6,0" Text="1" />
+            <TextBlock VerticalAlignment="Center" Text="of" />
+            <ComboBox x:Name="PickName" Width="220" Margin="6,0,0,0" IsEditable="True" SelectionChanged="PickChosen" />
+        </StackPanel>
+
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Add to the mod" IsDefault="True" Padding="12,4" Margin="0,0,8,0" Click="AddClicked" />
             <Button Content="Cancel" IsCancel="True" Padding="12,4" />

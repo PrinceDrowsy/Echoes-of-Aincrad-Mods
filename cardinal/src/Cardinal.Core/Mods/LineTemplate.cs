@@ -401,6 +401,13 @@ public static partial class LineTemplate
             yield return step.Node;
     }
 
+    /// <summary>The picks the project's choices remember, by name, with how many options each choice offers.</summary>
+    public static IReadOnlyList<(string Name, int Options)> Picks(ModProject project) =>
+        project.AddedNodes.Where(n => n.Kind == "FlowNode_SetSubStory" && n.Fields.GetValueOrDefault("ID")?.StartsWith(project.BaseName() + ".") == true)
+            .GroupBy(n => n.Fields["ID"][(project.BaseName().Length + 1)..])
+            .Select(g => (g.Key, g.Max(n => int.TryParse(n.Fields.GetValueOrDefault("NewProgress"), out var pick) ? pick : 0)))
+            .OrderBy(p => p.Key, StringComparer.Ordinal).ToList();
+
     // A pick is remembered the way the game keeps its own story flags: as a side story's step, under an ID of the
     // mod's own, so no other mod's flag or game story can ever share it.
     static string Flag(ModProject project, string name) =>

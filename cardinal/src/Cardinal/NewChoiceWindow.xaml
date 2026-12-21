@@ -27,6 +27,12 @@
             <TextBlock Grid.Column="5" FontWeight="Bold" Text="Response's voice" Margin="8,0,0,0" />
         </Grid>
 
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+            <CheckBox x:Name="RememberBox" VerticalAlignment="Center" Content="_Remember the pick as" />
+            <TextBox x:Name="RememberName" Width="200" Margin="6,0,0,0" TextChanged="RememberTyped" />
+            <TextBlock Foreground="Gray" VerticalAlignment="Center" Margin="8,0,0,0" Text="so a line later on, in any scene, can be said for one pick only." />
+        </StackPanel>
+
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Content="Add to the mod" IsDefault="True" Padding="12,4" Margin="0,0,8,0" Click="AddClicked" />
             <Button Content="Cancel" IsCancel="True" Padding="12,4" />

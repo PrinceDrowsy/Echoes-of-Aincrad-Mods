@@ -589,10 +589,10 @@ public partial class MainWindow : Window
         var voice = Audio.BarkCatalogue.VoiceOf(project, who);
         var theirs = barks.Where(b => b.Voice == voice).ToList();
         var speaker = theirs.FirstOrDefault()?.Speaker ?? (who.Length > 0 ? "NPC " + who : "the speaker");
-        var dialog = new NewLineWindow(row.Text.Trim(), speaker, theirs, PlayBark) { Owner = this };
+        var dialog = new NewLineWindow(row.Text.Trim(), speaker, theirs, PlayBark, LineTemplate.Picks(project).Select(p => p.Name).ToList()) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
-        var (adding, line) = (project, new NewLine(script.Source.Package, row.Id, dialog.Line, dialog.Voice, dialog.Before, dialog.Camera, dialog.IsSilent));
+        var (adding, line) = (project, new NewLine(script.Source.Package, row.Id, dialog.Line, dialog.Voice, dialog.Before, dialog.Camera, dialog.IsSilent) { If = dialog.If });
         if (await Run("Adding the line...", () => LineTemplate.Add(current, adding, line)) is not { } key)
             return;
         MarkDirty();
@@ -621,7 +621,7 @@ public partial class MainWindow : Window
         var dialog = new NewChoiceWindow(row.Text.Trim(), speaker, theirs, Audio.BarkCatalogue.Player(current), PlayBark, PlayPlayerBark) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
-        var (adding, choice) = (project, new NewChoice(script.Source.Package, row.Id, dialog.Options, dialog.Responses, dialog.Said, dialog.Gestures));
+        var (adding, choice) = (project, new NewChoice(script.Source.Package, row.Id, dialog.Options, dialog.Responses, dialog.Said, dialog.Gestures) { Remember = dialog.Remember });
         if (await Run("Adding the dialogue options...", () => LineTemplate.Add(current, adding, choice)) is not { } keys)
             return;
         MarkDirty();
