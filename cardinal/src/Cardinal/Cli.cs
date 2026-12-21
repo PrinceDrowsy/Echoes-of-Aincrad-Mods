@@ -114,7 +114,7 @@ static class Cli
                 copy of part ID, with its own ID (the next free one if left out), rows for its tile and its mesh
                 in the kind's mesh list. The mesh is a copy of the starting part's, or, with --own-mesh, one the
                 mod ships itself under the part's name.
-          new line PROJECT --script SCRIPT (--after STEP | --before STEP) --text TEXT (--voice KEY | --silent) [--camera]
+          new line PROJECT --script SCRIPT (--after STEP | --before STEP) --text TEXT (--voice KEY | --silent) [--camera] [--if NAME=PICK]
                 Adds a line of dialogue to SCRIPT (its name, or folder and name as find steps prints them), said
                 by the speaker of the line at STEP (a step number or id), right after it or right before it.
                 Before keeps the scene's own camera and reactions between two lines in one piece. STEP can also
@@ -123,7 +123,9 @@ static class Cli
                 KEY, a bark from barks, on the speaker as the line appears, with its lip sync; a line without one
                 needs --silent, so none goes silent by accident. The text stays up for the game's reading time
                 either way. --camera cuts to the speaker first, copying one of the scene's own shots of them.
-          new choice PROJECT --script SCRIPT --after STEP --options "A|B[|C|D]" [--responses "R1|R2..." --voices "KEY|silent..."] [--said "KIND|..."] [--gestures "nod|shake..."]
+                --if says the line only if the player picked option PICK (counting from 1) of a choice that
+                remembered its pick as NAME, in this scene or an earlier one; otherwise the scene goes on without it.
+          new choice PROJECT --script SCRIPT --after STEP --options "A|B[|C|D]" [--responses "R1|R2..." --voices "KEY|silent..."] [--said "KIND|..."] [--gestures "nod|shake..."] [--remember NAME]
                 Adds dialogue options for the player right after the line at STEP: two to four, split by |. With
                 --responses, the line's speaker says one back to each option, voiced by the bark at the same place in
                 --voices or silent on purpose; every branch then goes on to where the scene went. Add more lines to
@@ -131,6 +133,8 @@ static class Cli
                 the kinds, empty for none), said in the voice each player picked in the creator. Each option plays
                 the way the game's own choices do: the camera finds the player, they say the option as a line of
                 their own (with a nod or a shake of the head from --gestures), and the camera goes back for the response.
+                --remember keeps the pick under NAME (letters, digits, underscores) for new line --if, for as long as
+                the save lives, the way the game keeps its own story flags.
           new npc PROJECT --from NPC --at "X Y Z" [--name NAME] [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
                 Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z (or "here",
                 where you last pressed Ctrl+F7 in game with Cardinal Mappings installed), facing
@@ -826,7 +830,14 @@ static class Cli
             (null, { } step) => (step, true),
             _ => throw new ArgumentException("new line needs one of --after STEP or --before STEP."),
         };
-        var line = new NewLine(options.Required("script"), at, options.Required("text"), options.Value("voice"), before, options.Has("camera"), options.Has("silent"));
+        var line = new NewLine(options.Required("script"), at, options.Required("text"), options.Value("voice"), before, options.Has("camera"), options.Has("silent"))
+        {
+            If = options.Value("if") is { } earlier
+                ? earlier.Split('=') is [var name, var pick] && int.TryParse(pick, out var number) && number > 0
+                    ? new Remembered(name.Trim(), number)
+                    : throw new ArgumentException("--if takes NAME=PICK, as in helped=1: the name a choice remembered and the option, from 1.")
+                : null,
+        };
         var key = LineTemplate.Add(game, project, line);
         project.Save(projectPath);
         return Print($"Added line {key} to {projectPath}. It shows its English in every language until it gets its own.");
@@ -926,7 +937,7 @@ static class Cli
                 : throw new ArgumentException($"{move} isn't a gesture. Use nod, shake, or leave it empty.")).ToList()
             : null;
         var project = ModProject.Load(projectPath);
-        var keys = LineTemplate.Add(game, project, new NewChoice(options.Required("script"), options.Required("after"), offered, responses, spoken, gestures));
+        var keys = LineTemplate.Add(game, project, new NewChoice(options.Required("script"), options.Required("after"), offered, responses, spoken, gestures) { Remember = options.Value("remember") });
         project.Save(projectPath);
         return Print($"Added {keys.Count} dialogue options ({string.Join(", ", keys)}) to {projectPath}. Translate them on the Text tab like any other line.");
     }
@@ -1071,7 +1082,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "options", "responses", "voices", "said", "gestures", "named"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "options", "responses", "voices", "said", "gestures", "named", "remember", "if"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];
