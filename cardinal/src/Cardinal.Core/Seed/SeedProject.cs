@@ -113,6 +113,16 @@ public static class SeedProject
     static string Setting(UObject texture, string name, string fallback) =>
         texture.GetOrDefault<FName>(name) is { IsNone: false } value ? value.Text[(value.Text.LastIndexOf(':') + 1)..] : fallback;
 
+    /// <summary>The packages the open Seed project's meshes become, so other editors can offer them before they're built.</summary>
+    public static IReadOnlyList<string> MeshPackages(Settings settings)
+    {
+        var root = settings.SeedFolder is { } folder ? Path.Combine(folder, MeshesFolder) : null;
+        return root is not null && Directory.Exists(root)
+            ? Directory.EnumerateFiles(root, "*.glb", SearchOption.AllDirectories)
+                .Select(f => "/Game/" + Path.GetRelativePath(root, f).Replace('\\', '/')[..^".glb".Length]).Order().ToList()
+            : [];
+    }
+
     /// <summary>The project's meshes, each with the game mesh it borrows from. Throws EditException for one Cardinal can't place.</summary>
     public static IReadOnlyList<SeedMesh> Meshes(Game game, string folder)
     {

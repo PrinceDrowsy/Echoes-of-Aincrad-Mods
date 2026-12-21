@@ -90,7 +90,7 @@ public static partial class NpcLook
             if (field == Kind)
                 data.Fields[Kind] = value;
             else if (Meshes.Contains(field))
-                (parts ??= OwnParts(game, project, data, id)).Fields[field] = Mesh(game, field, value);
+                (parts ??= OwnParts(game, project, data, id)).Fields[field] = Mesh(game, settings, field, value);
             else
             {
                 data.Fields[Look + field] = value;
@@ -116,7 +116,9 @@ public static partial class NpcLook
             return new Usmap(settings.MappingsFile!).EnumMap["ENPCKind"].Values.Values.Select(v => Short(v)!).ToList();
         if (Folders.TryGetValue(field, out var folders))
             return game.Provider.Files.Keys.Select(f => MeshFile().Match(f)).Where(m => m.Success && folders.Any(f => m.Groups[1].Value.StartsWith(f, StringComparison.OrdinalIgnoreCase)))
-                .Select(m => "/Game/ROD/CHR/Humans/" + m.Groups[1].Value + m.Groups[2].Value).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
+                .Select(m => "/Game/ROD/CHR/Humans/" + m.Groups[1].Value + m.Groups[2].Value)
+                .Concat(Seed.SeedProject.MeshPackages(settings).Where(p => folders.Any(f => p.StartsWith("/Game/ROD/CHR/Humans/" + f, StringComparison.OrdinalIgnoreCase))))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
         if (FaceParts.TryGetValue(field, out var prefix))
             return game.Provider.Files.Keys.Select(f => MeshFile().Match(f)).Where(m => m.Success && m.Groups[2].Value.StartsWith("SK_CHR_" + prefix) && m.Groups[3].Length > 0)
                 .Select(m => int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture)).Distinct().Order()
@@ -150,7 +152,8 @@ public static partial class NpcLook
         return new AssetCopy(from, $"{from[..(from.LastIndexOf('/') + 1)]}NPCParts_{id}") { Fields = new(own?.Fields ?? []) };
     }
 
-    static string Mesh(Game game, string slot, string value)
+    // A mesh from the open Seed project counts too: the modder builds it with The Seed and ships it beside the NPC.
+    static string Mesh(Game game, Settings settings, string slot, string value)
     {
         if (value.Length == 0)
             return value;
@@ -158,7 +161,9 @@ public static partial class NpcLook
             : game.Provider.Files.Keys.Select(f => MeshFile().Match(f)).FirstOrDefault(m => m.Success && m.Groups[2].Value.Equals(value, StringComparison.OrdinalIgnoreCase)) is { } m
                 ? "/Game/ROD/CHR/Humans/" + m.Groups[1].Value + m.Groups[2].Value
                 : throw new EditException($"{slot}: the game has no mesh called {value}.");
-        return game.Provider.Files.ContainsKey(AssetCopier.File(package)) ? package : throw new EditException($"{slot}: the game has no mesh {package}.");
+        return game.Provider.Files.ContainsKey(AssetCopier.File(package)) || Seed.SeedProject.MeshPackages(settings).Contains(package, StringComparer.OrdinalIgnoreCase)
+            ? package
+            : throw new EditException($"{slot}: neither the game nor the open Seed project has a mesh {package}.");
     }
 
     // The appearance data's fields in the game's own order, the plain character's before the NPC's.

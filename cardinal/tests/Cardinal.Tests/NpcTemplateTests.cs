@@ -175,6 +175,36 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ANewNpcCanWearAMeshFromTheSeedProject()
+    {
+        var game = fixture.Require();
+        var project = new ModProject { Name = "SeedLook" };
+        var id = NpcTemplate.NextId(game, project);
+        NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", id, "-71450 150900 24100", null));
+        const string Hair = "/Game/ROD/CHR/Humans/HeadGear/HG001901/SK_CHR_HG001901";
+        var hair = new Dictionary<string, string> { ["HeadGearMesh"] = Hair };
+        var seed = Path.Combine(Path.GetTempPath(), "SeedLook-" + Guid.NewGuid().ToString("N"));
+        var glb = Path.Combine(seed, Seed.SeedProject.MeshesFolder, "ROD/CHR/Humans/HeadGear/HG001901/SK_CHR_HG001901.glb");
+        Directory.CreateDirectory(Path.GetDirectoryName(glb)!);
+        File.WriteAllBytes(glb, []);
+        var before = fixture.Settings.SeedFolder;
+        try
+        {
+            fixture.Settings.SeedFolder = null;
+            Assert.Throws<EditException>(() => NpcLook.Set(game, fixture.Settings, project, id, hair));
+            fixture.Settings.SeedFolder = seed;
+            Assert.Contains(Hair, NpcLook.Choices(game, fixture.Settings, "HeadGearMesh"));
+            Assert.DoesNotContain(Hair, NpcLook.Choices(game, fixture.Settings, "HeadDressMesh"));
+            NpcLook.Set(game, fixture.Settings, project, id, hair);
+            Assert.Equal(Hair, NpcLook.Read(game, fixture.Settings, project, id)["HeadGearMesh"]);
+        }
+        finally
+        {
+            fixture.Settings.SeedFolder = before;
+        }
+    }
+
+    [Fact]
     public void ANewNpcTakesALookOfItsOwn()
     {
         var game = fixture.Require();
