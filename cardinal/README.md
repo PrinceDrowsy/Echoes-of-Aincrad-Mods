@@ -103,15 +103,41 @@ Every part mod changes the same creator files, so two part mods replace each oth
 
 ## Adding dialogue
 
-Always wanted Iori to say one more thing? Now she can. (◕ᴗ◕✿) In the Scripts tab, right-click a line of dialogue and pick **Add a line after this one...**, or use `new line` on the command line. The new line is said right after it by the same character, before the scene carries on, and shows in the scene highlighted with your other changes. Add another after it to write several in a row, and right-click an added line to remove it again, which joins the scene back up as it was. Translate a new line on the Text tab like any other.
+Always wanted Iori to say one more thing? Now she can. (◕ᴗ◕✿) In the Scripts tab, right-click a line of dialogue and pick **Add a line after this one...**, or use `new line` on the command line. The new line is said by the same character, right after that line or right in front of it (in front keeps a scene's staged reactions between two lines together), and shows in the scene highlighted with your other changes. Add another to write several in a row, and right-click an added line to remove it again, which joins the scene back up as it was. Tick **Cut to the speaker first** to open on one of the scene's own camera shots of them. Translate a new line on the Text tab like any other.
 
-A line on screen is three things: its text, an entry in the scene's talk data (`DA_Main_pev_01_01_17`) and a Talk step in the scene's script, and Cardinal adds all three. The game only shows a line whose key is named like its scene's own (`Main_pev_01_01_17_*`) and that lives in the scene's own string table, so Cardinal names it for you, counting from `_90000` to stay clear of the game's numbers. The text starts with the speaker's label, `{Rep_PartnerName_IOM}: ` for Iori, unless you give it one of your own, like `Kirito: `. New lines are silent unless you give them a voice on the command line: `--voice KEY` borrows the recording of a voiced line, such as a short "Hey!" or "Hm?", which plays while your full text shows, the way Persona does it.
+**Barks.** Nobody records new lines for mods, but every character already has a pile of short voiced ones: a "Hm?", a "Right!", a laugh. Cardinal gathers them into a bark catalogue, sorted by who recorded them and by mood, and a new line offers its speaker's own barks first, each with a ▶ button to hear it. The bark plays on the speaker with their mouth moving, while your full text stays up for as long as the game gives a line that size to be read. It's the trick Persona uses, and a written line suddenly sounds like it belongs. (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧ A line can be silent too, but only when you pick that on purpose, never by forgetting. `barks` on the command line lists the catalogue; `barks 2004` or `barks Iori agreeing` narrow it down.
+
+A line on screen is three things: its text, an entry in the scene's talk data (`DA_Main_pev_01_01_17`) and a Talk step in the scene's script, and Cardinal adds all three. The game only finds a line whose key is spelled the way it spells its scene's own keys, so Cardinal names it for you, counting from `_90000` to stay clear of the game's numbers. The text starts with the speaker's label, `{Rep_PartnerName_IOM}: ` for Iori, unless you give it one of your own, like `Kirito: `.
 
 ## Adding NPCs
 
-A new face in town, in one command! ヽ(・∀・)ﾉ `new npc` adds a character who stands in a town and talks: `new npc PROJECT.json --from 2004 --at "-71450 150700 24100" --turn 200 --script Flow_pev_01_01_17`. The NPC looks like the one in `--from` and stands in that NPC's town, at `--at` (a world position, X Y Z), facing `--turn` degrees. It gets its own ID from 90000, and talking to it plays its own copy of the script named in `--script` (`Flow_npc_<ID>`), through a side story of its own with the same ID. Wherever that script names the `--from` NPC (as the speaker, someone in the shot, or by its side story), the copy names the new one, so the new NPC does the talking. Add lines to its conversation with `new line --script Flow_npc_<ID>`; they never touch the game's own scene.
+A new face in town! ヽ(・∀・)ﾉ On the Tables tab, open a town's NPC list (`Other/DT_NPC_002` is Horunka), select the NPC to copy and press **New NPC from this row...**, or use `new npc` on the command line. The NPC looks like the one you copied, stands in that NPC's town, and gets its own ID from 90000.
 
-An NPC is its `NPCData_` asset (look, and when in the story it shows), its `NPCAction_` asset (where it stands, what it does there) and its ID on the town's list, `Other/DT_NPC_00N`. The copy keeps one place only and shows from the start of the story; change `SequenceData[0].Min` in its `NPCData_` to bring it in later. The game never starts a modded side story by itself, so players need **Cardinal's Errand** too, which starts every story from 90000 up when a save loads. They need the registry patch as well, as for any new asset.
+**Where it stands.** Cardinal can't see walls, so a spot typed in by hand can land inside someone's house. (Mine did. All that showed was a hand sticking out of the wall. ( ﾟдﾟ)) So walk there in game instead: with Cardinal Mappings installed, stand where the NPC should stand, face the way they should face, and press **Ctrl+F7**. Then press **Where I stood in game** in the New NPC window, or use `--at here`. A spot taken in another town is refused, since the NPC can only stand in its own town's map.
+
+**What it says.** By default the NPC gets Cardinal's starter conversation: a greeting and a goodbye in words of its own, to rewrite on the Text tab and add barked lines to. Or name any script to copy, and wherever it names its speaker, the copy names your NPC instead. Lines you add to an NPC's conversation never touch the game's own scenes.
+
+**How it looks.** Select one of its assets on the Mod tab (`NPCData_90000`) and press **NPC look...**, or use `npc look`: its kind (which picks its animations), size, head, hair, hat or ornament, outfit (a whole NPC outfit, or a creator top with gloves and a lower half), eyes, eyebrows, eyeline, nose, body sliders and every colour, with Windows' own colour picker. `npc choices HeadMesh` lists what a slot can be. The first new mesh gives the NPC parts of its own, so the NPC you copied keeps their face.
+
+An NPC is its `NPCData_` asset (look, and when in the story it shows), its `NPCParts_` asset (meshes), its `NPCAction_` asset (where it stands, what it does there) and its ID on the town's list. It talks through a side story with the same ID. The copy keeps one place only and shows from the start of the story; change `SequenceData[0].Min` in its `NPCData_` to bring it in later. The game never starts a modded side story by itself, so players need **Cardinal's Errand** too, which starts every story from 90000 up when a save loads, and the registry patch, as for any new asset. Pick an NPC's ID once and keep it: a save remembers how far each side story got by ID, so a different NPC under an old ID can find its story stuck on a step it doesn't have.
+
+## Adding quests
+
+Your own side quest, handed out by your own NPC! ٩(ˊᗜˋ*)و
+
+On the Tables tab, open **Quests**, select a side quest (`QST_Free_20020` or its `QST_Sub_0020`) and press **New quest from this row...**, or use `new quest`. The new quest is a copy: same place, enemies, goal and rewards, running its own copy of the quest's story. It gets the next number nobody uses from 20900 (side quests have to start with a 2; the game, its DLCs and the DLC quests it already lists are all skipped), and your name and description, which show in Start Quest.
+
+Then give it to an NPC: in the New NPC window pick it under **Gives a quest**, or use `new npc --gives 20900`. The NPC talks the way the original quest's giver does, from start to finish: offering it, offering again after a no, and thanking you once it's done. Every one of those conversations becomes the NPC's own, in words you can rewrite (the giver's to start from), and finishing the quest moves the NPC's story along just like it did the giver's.
+
+To change what the quest asks, edit its values on the Assets tab or with `asset set`: which enemies spawn (`QuestData.MobCharMap[...]`), the boss (`QuestData.PlacementCharMap[...]`), the items to bring (`QuestData.ClearCondition`), and its story steps on the Scripts tab.
+
+Players need Cardinal's Errand and the registry patch, as for any new NPC.
+
+## Changing values inside assets
+
+Some numbers aren't in any table: how much a Healing Potion heals sits in its effect, `GE_Item_U_00001`, as 11.5 HP a second for 10 seconds. The **Assets** tab finds any asset by a word or two of its path and lists every value inside it, with a **Your mod** column to change. On the command line, `asset show` lists them and `asset set` changes one. A potion that heals 50 a second is `asset set Potion.json /Game/ROD/GameplayAbilities/Items/Use/GE_Item_U_00001 Modifiers[0].ModifierMagnitude.CustomMagnitude.Coefficient.Value 50`.
+
+Values inside lists go by number (`[0]`), and values inside maps by their key (`MobCharMap[MobPopPoint001]`). A value the game leaves at its default isn't listed, but `asset set` can still set it. Colours are written in hex, like a colour picker shows them. Two mods changing different values of one asset merge cleanly; the same value set two ways is a clash.
 
 ## Textures with The Seed
 
@@ -188,8 +214,14 @@ Cardinal.exe merge A.json B.json [C.json...] --out DIR
 Cardinal.exe merge A.json B.json [C.json...] --install [--force] [--remove-single-builds]
 Cardinal.exe new town PROJECT.json --from ROW --name TEXT [--id ID]
 Cardinal.exe new part PROJECT.json --kind KIND --from ID [--id ID] [--own-mesh]
-Cardinal.exe new line PROJECT.json --script SCRIPT --after STEP --text TEXT [--voice KEY]
-Cardinal.exe new npc PROJECT.json --from NPC --at "X Y Z" --script SCRIPT [--turn DEGREES] [--id ID]
+Cardinal.exe new line PROJECT.json --script SCRIPT (--after STEP | --before STEP) --text TEXT (--voice KEY | --silent) [--camera]
+Cardinal.exe barks [WORDS...]
+Cardinal.exe new npc PROJECT.json --from NPC --at "X Y Z"|here [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
+Cardinal.exe npc look PROJECT.json ID [FIELD=VALUE...]
+Cardinal.exe npc choices FIELD
+Cardinal.exe new quest PROJECT.json --from QUEST --name TEXT [--description TEXT] [--id ID]
+Cardinal.exe asset show ASSET
+Cardinal.exe asset set PROJECT.json ASSET FIELD VALUE
 Cardinal.exe new asset PROJECT.json FROM PACKAGE
 Cardinal.exe seed new FOLDER
 Cardinal.exe seed build FOLDER --out DIR
@@ -226,10 +258,14 @@ Cardinal.exe help
 - `new asset` adds a copy of the game asset `FROM` as `PACKAGE`, both `/Game` paths; see [New assets and the registry patch](#new-assets-and-the-registry-patch). `patch` rebuilds the registry patch from every installed mod and lists each new asset; problems exit with 5.
 - `seed new` makes a Seed project in `FOLDER`, and `seed build` imports, cooks and packs its images; see [Replacing textures with The Seed](#textures-with-the-seed). Images that differ in size from the game's are listed as notes. `setup --unreal` sets Unreal Engine 5.3's folder when Cardinal doesn't find it.
 - `new part` adds a creator option of `KIND` (`pupil`, `eyebrow`, `eyeline`, `nose` or `jaw`) that starts as a copy of part `ID`; see [Adding creator parts](#adding-creator-parts). Without `--id` it takes the next free ID.
-- `new line` adds a line of dialogue right after the line at step `STEP` of `SCRIPT`, said by the same speaker: its text in the scene's own string table, an entry in the scene's talk data and a Talk step. With `--voice KEY` the line plays the recording of the voiced line `KEY` (its voice event `VO_KEY`, and its lip sync when the line it follows has one); `STEP` has to be voiced too. `STEP` is a number or id as `find steps` prints it, or a line added before. A Talk step only shows a line named like its scene's own (`Main_pev_01_01_17_*`) from that scene's table, so Cardinal names it, counting from `_90000` to stay clear of the game's numbers. The text takes the speaker's label, such as `{Rep_PartnerName_IOM}: `, unless it starts with one of its own.
-- `new npc` adds an NPC who looks like NPC `NPC` and stands in its town; see [Adding NPCs](#adding-npcs). Without `--id` it takes the next free ID from 90000.
+- `new line` adds a line of dialogue right after (or `--before`) the line at step `STEP` of `SCRIPT`, said by the same speaker: its text, an entry in the talk data and a Talk step. `--voice KEY` plays the bark `KEY` from `barks` on the speaker as the line appears, with its lip sync; a line without one needs `--silent`, so none goes silent by accident. `--camera` cuts to the speaker first with one of the scene's own shots. `STEP` is a number or id as `find steps` prints it, or a line added before. See [Adding dialogue](#adding-dialogue).
+- `barks` lists the bark catalogue, one per line: voice (the NPC number whose actor recorded it), speaker, mood, key and words. With words, only barks where every word appears.
+- `new npc` adds an NPC who looks like NPC `NPC` and stands in its town; see [Adding NPCs](#adding-npcs). Without `--id` it takes the next free ID from 90000. `--at here` takes the spot last saved with Ctrl+F7 in game, facing included unless `--turn` is given. `--gives QUEST` makes it the giver of one of the project's new quests; see [Adding quests](#adding-quests).
+- `npc look` prints a project NPC's look, one field per line, or changes it with `FIELD=VALUE`: `Kind`, the meshes (`HeadMesh`, `HeadGearMesh` for hair, `HeadDressMesh`, `BodyMesh`, `GlovesMesh`, `LowerMesh`; a path or just a name like `SK_CHR_HJ019`, empty for none), face parts by number (`Pupil`, `Eyebrows`, `Eyeline`, `Nose`), body sliders, `MeshScale` and colours in hex. `npc choices` lists what one of them can be.
+- `new quest` adds a side quest that starts as a copy of side quest `QUEST` (a number, as in 20020); see [Adding quests](#adding-quests). Without `--id` it takes the next free number from 20900.
+- `asset show` lists every value inside the game asset `ASSET` (a `/Game` path), with the path `asset set` takes; `asset set` changes one. See [Changing values inside assets](#changing-values-inside-assets).
 - `new item` adds an item to the project; see [Adding items](#adding-items). `--category` is the item table, such as `Items/UseItem`, and is needed when `ROW` is an ID in more than one. Without `--id` it takes the next free ID. `--own-mesh` gives a weapon or shield a mesh named for its ID. For text the project adds, `text set` sets one language's line, and empty text makes that language show the English again.
-- `set`, `text set`, `text import`, `new item`, `new part`, `new line`, `check`, `build` and `merge` always work from the unmodded game and refuse `--with-mods`.
+- `set`, `text set`, `text import`, `new item`, `new part`, `new line`, `new npc`, `new quest`, `npc look`, `asset set`, `check`, `build` and `merge` always work from the unmodded game and refuse `--with-mods`.
 
 Output goes to stdout, errors to stderr. Exit codes:
 
