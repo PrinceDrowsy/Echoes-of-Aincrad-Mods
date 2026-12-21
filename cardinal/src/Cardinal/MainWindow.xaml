@@ -264,6 +264,38 @@
                 </Grid>
             </TabItem>
 
+            <TabItem Header="Assets" x:Name="AssetsTab" IsEnabled="False">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="340" />
+                        <ColumnDefinition Width="5" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="4">
+                            <TextBlock DockPanel.Dock="Left" Text="Find" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="AssetSearchBox" TextChanged="AssetSearchChanged"
+                                     ToolTip="Shows the game's assets whose path has every word, such as GE_Item_U or Character NPC Data." />
+                        </DockPanel>
+                        <TextBlock x:Name="AssetCount" DockPanel.Dock="Top" Margin="6,0,6,4" Foreground="Gray" TextWrapping="Wrap"
+                                   Text="Type a word or two to find an asset. Values in data assets and Blueprint defaults live here, such as a potion effect's heal." />
+                        <ListBox x:Name="AssetList" SelectionChanged="AssetSelected" />
+                    </DockPanel>
+                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+                    <DockPanel Grid.Column="2">
+                        <TextBlock x:Name="AssetInfo" DockPanel.Dock="Top" Margin="6,4,6,4" Foreground="Gray" TextWrapping="Wrap" />
+                        <DataGrid x:Name="AssetGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                                  HeadersVisibility="Column" EnableRowVirtualization="True" CellEditEnding="AssetValueEdited">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Field" Binding="{Binding Path}" IsReadOnly="True" Width="2*" />
+                                <DataGridTextColumn Header="Game" Binding="{Binding Game}" IsReadOnly="True" Width="*" />
+                                <DataGridTextColumn Header="Your mod" Binding="{Binding Value}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+
             <TabItem Header="Text" x:Name="TextTab" IsEnabled="False">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="4">

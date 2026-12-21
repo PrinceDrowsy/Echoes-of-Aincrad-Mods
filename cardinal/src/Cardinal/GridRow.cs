@@ -62,6 +62,14 @@ sealed class TextRow(string ns, string key, string english, string text, bool ch
 /// <summary>One change in the Mod tab's list. Edit is the ModEdit, TextEdit, RowAddition or AddedText it shows.</summary>
 sealed record ChangeRow(string Kind, string What, string? Original, string Value, object Edit);
 
+/// <summary>One value on the Assets tab: its path, the game's value and what the mod makes it, which is the game's when unchanged.</summary>
+sealed class AssetRow(string path, string game, string value)
+{
+    public string Path { get; } = path;
+    public string Game { get; } = game;
+    public string Value { get; set; } = value;
+}
+
 /// <summary>Rows for the lists on the Merge and Installed mods tabs.</summary>
 sealed record MergeEntry(int Order, string Name, string Version, int Changes, string Path);
 

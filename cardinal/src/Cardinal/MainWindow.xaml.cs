@@ -61,6 +61,8 @@ public partial class MainWindow : Window
     Script? script;
     // Gathered the first time a line asks for one, and again for another game.
     IReadOnlyList<Audio.Bark>? barks;
+    List<string>? assetPaths;
+    string? shownAsset;
     StepText? stepText;
     ScriptIndex? scriptIndex;
     bool indexing;
@@ -198,6 +200,7 @@ public partial class MainWindow : Window
         game?.Dispose();
         game = opened.Game;
         barks = null;
+        assetPaths = null;
         markerCache.Clear();
         assets.Clear();
         mappings = null;
@@ -230,7 +233,7 @@ public partial class MainWindow : Window
         LanguageBox.ItemsSource = cultures;
         LanguageBox.SelectedIndex = CultureBox.SelectedIndex;
         choosingLanguage = false;
-        TablesTab.IsEnabled = ScriptsTab.IsEnabled = TextTab.IsEnabled = MapTab.IsEnabled = ModTab.IsEnabled = MergeTab.IsEnabled = InstalledTab.IsEnabled = UpdatesTab.IsEnabled = HooksTab.IsEnabled = SeedTab.IsEnabled = true;
+        AssetsTab.IsEnabled = TablesTab.IsEnabled = ScriptsTab.IsEnabled = TextTab.IsEnabled = MapTab.IsEnabled = ModTab.IsEnabled = MergeTab.IsEnabled = InstalledTab.IsEnabled = UpdatesTab.IsEnabled = HooksTab.IsEnabled = SeedTab.IsEnabled = true;
         ShowMergeList();
         ShowUnreal();
         seedShown = false;
@@ -1921,6 +1924,73 @@ public partial class MainWindow : Window
         ShowTable();
         ShowText();
         Status.Text = $"Reverted {selected.Count} changes.";
+    }
+
+    void AssetSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (game is null)
+            return;
+        assetPaths ??= game.Provider.Files.Keys.Where(f => f.StartsWith(Game.ContentRoot) && f.EndsWith(".uasset"))
+            .Select(f => "/Game/" + f[Game.ContentRoot.Length..^".uasset".Length]).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
+        var words = AssetSearchBox.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+        {
+            AssetList.ItemsSource = null;
+            return;
+        }
+        // A couple of hundred thousand files, so the list stops at a screenful's worth and asks for another word.
+        var found = assetPaths.Where(p => words.All(w => p.Contains(w, StringComparison.OrdinalIgnoreCase))).Take(501).ToList();
+        AssetList.ItemsSource = found.Take(500).ToList();
+        AssetCount.Text = found.Count > 500 ? "The first 500. Add a word to narrow it down." : $"{found.Count} found.";
+    }
+
+    async void AssetSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (game is null || AssetList.SelectedItem is not string package)
+            return;
+        var (current, file) = (game, game.Spelling(AssetCopier.File(package)));
+        if (!assets.TryGetValue(file, out var asset))
+        {
+            if (await Run($"Reading {package}...", () => EditableAsset.Load(settings, Mappings(), file)) is not { } loaded)
+                return;
+            asset = assets[file] = loaded;
+        }
+        shownAsset = package;
+        if (asset.Problem is not null)
+        {
+            AssetGrid.ItemsSource = null;
+            AssetInfo.Text = asset.Problem;
+            return;
+        }
+        var values = asset.Values().Select(v => new AssetRow(v.Path, v.Value, project.FindFieldEdit(package, v.Path)?.Value ?? v.Value)).ToList();
+        AssetGrid.ItemsSource = values;
+        AssetInfo.Text = $"{package}  |  {values.Count} values. Double-click Your mod to change one. Values the game leaves at their default " +
+                         "aren't listed; set those with asset set on the command line.";
+    }
+
+    void AssetValueEdited(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.EditAction != DataGridEditAction.Commit || shownAsset is null || e.Row.Item is not AssetRow row || e.EditingElement is not TextBox box)
+            return;
+        var text = box.Text.Trim();
+        if (text == row.Game)
+        {
+            project.RemoveFieldEdit(shownAsset, row.Path);
+            MarkDirty();
+            Status.Text = $"{row.Path} is back to the game's value.";
+            return;
+        }
+        var edit = new FieldEdit(shownAsset, row.Path, text);
+        if (assets[game!.Spelling(AssetCopier.File(shownAsset))].Check(edit) is { } problem)
+        {
+            e.Cancel = true;
+            // The problem names the value's own field, often just Value, so the path says which one.
+            Status.Text = $"{row.Path}: {problem}";
+            return;
+        }
+        project.SetFieldEdit(edit);
+        MarkDirty();
+        Status.Text = $"Set {row.Path} to {text}. It's on the Mod tab with your other changes.";
     }
 
     async void EditLook(object sender, RoutedEventArgs e)
