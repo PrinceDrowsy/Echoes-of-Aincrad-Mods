@@ -195,7 +195,7 @@
                             <TextBox x:Name="ScriptSearchBox" TextChanged="ScriptSearchChanged"
                                      ToolTip="Shows the scripts whose folder or name contains this, such as Tutorial or pev_01_01." />
                         </DockPanel>
-                        <ListBox x:Name="ScriptList" SelectionChanged="ScriptSelected" DisplayMemberPath="Name">
+                        <ListBox x:Name="ScriptList" SelectionChanged="ScriptSelected" DisplayMemberPath="Name" IsSynchronizedWithCurrentItem="False">
                             <ListBox.GroupStyle>
                                 <GroupStyle>
                                     <GroupStyle.HeaderTemplate>
@@ -430,7 +430,8 @@
                     <TextBlock x:Name="ModInfo" DockPanel.Dock="Top" Foreground="Gray" Margin="0,0,0,4" />
                     <TextBox x:Name="CheckResults" DockPanel.Dock="Bottom" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="140"
                              VerticalScrollBarVisibility="Auto" Margin="0,8,0,0" Visibility="Collapsed" />
-                    <ListView x:Name="EditList" SelectionMode="Extended">
+                    <ListView x:Name="EditList" SelectionMode="Extended" MouseDoubleClick="OpenChange" KeyDown="ChangeKey"
+                              ToolTip="Double-click a change, or press Enter, to go to it.">
                         <ListView.View>
                             <GridView>
                                 <GridViewColumn Header="Kind" Width="80" DisplayMemberBinding="{Binding Kind}" />

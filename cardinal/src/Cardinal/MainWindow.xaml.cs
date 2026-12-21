@@ -1263,9 +1263,120 @@ public partial class MainWindow : Window
         }
     }
 
+    void OpenChange(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenChange();
+
+    void ChangeKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Enter)
+            return;
+        e.Handled = true;
+        OpenChange();
+    }
+
+    // A change on the Mod tab opens where it was made, so the list is a way back to everything the mod touches.
+    void OpenChange()
+    {
+        if (game is null || EditList.SelectedItem is not ChangeRow { Edit: var edit })
+            return;
+        switch (edit)
+        {
+            case ModEdit change:
+                OpenRow(change.Table, change.Row);
+                break;
+            case RowAddition row:
+                OpenRow(row.Table, row.Key);
+                break;
+            case ListEntry entry:
+                OpenRow(entry.Table, entry.Row);
+                break;
+            case NodeChange step:
+                OpenStep(step.Asset, step.Node);
+                break;
+            case AddedNode step:
+                OpenStep(step.Asset, step.Node);
+                break;
+            case FieldEdit field:
+                OpenAsset(field.Asset);
+                break;
+            case ListItem item:
+                OpenAsset(item.Asset);
+                break;
+            case TextEdit text:
+                OpenText(text.Key);
+                break;
+            case AddedText text:
+                OpenText(text.Key);
+                break;
+            case AssetCopy copy when System.Text.RegularExpressions.Regex.IsMatch(copy.Name, @"^NPC(?:Data|Parts)_\d+$"):
+                EditLook(this, new RoutedEventArgs());
+                break;
+            case AssetCopy copy when ScriptList.ItemsSource is ListCollectionView view
+                                     && view.SourceCollection.Cast<ScriptSource>().FirstOrDefault(s => s.Copy == copy.Package) is { } own:
+                Tabs.SelectedItem = ScriptsTab;
+                ScriptSearchBox.Text = "";
+                ScriptList.SelectedItem = own;
+                ScriptList.ScrollIntoView(own);
+                break;
+            default:
+                Status.Text = "That change has no page of its own to open; it's listed here with the rest of your mod.";
+                break;
+        }
+    }
+
+    void OpenRow(string table, string key)
+    {
+        if (sources.FirstOrDefault(s => s.Id == table) is not { } target)
+            return;
+        Tabs.SelectedItem = TablesTab;
+        SearchBox.Text = "";
+        if (target == source)
+            SelectRow(key);
+        else
+        {
+            jumpToRow = (target, key);
+            TableList.SelectedItem = target;
+            TableList.ScrollIntoView(target);
+        }
+    }
+
+    void OpenStep(string graph, string node)
+    {
+        if (ScriptList.ItemsSource is not ListCollectionView view
+            || view.SourceCollection.Cast<ScriptSource>().FirstOrDefault(s => s.Package.Equals(graph, StringComparison.OrdinalIgnoreCase)) is not { } target)
+            return;
+        TechnicalBox.IsChecked = true;
+        ScriptSearchBox.Text = "";
+        Tabs.SelectedItem = ScriptsTab;
+        if (target == script?.Source)
+        {
+            ShowSteps();
+            SelectStep(node);
+        }
+        else
+        {
+            jumpToStep = (target, node);
+            ScriptList.SelectedItem = target;
+            ScriptList.ScrollIntoView(target);
+        }
+    }
+
+    void OpenAsset(string package)
+    {
+        Tabs.SelectedItem = AssetsTab;
+        AssetSearchBox.Text = package;
+        if (AssetList.ItemsSource is IEnumerable<string> found && found.FirstOrDefault(p => p.Equals(package, StringComparison.OrdinalIgnoreCase)) is { } asset)
+            AssetList.SelectedItem = asset;
+    }
+
+    void OpenText(string key)
+    {
+        Tabs.SelectedItem = TextTab;
+        TextSearchBox.Text = key;
+    }
+
     void SelectRow(string key)
     {
-        if (rows.FirstOrDefault(r => r.Added is null && r.Cells[0] == key) is not { } row)
+        if ((rows.FirstOrDefault(r => r.Added is null && r.Cells[0] == key) ?? rows.FirstOrDefault(r => r.Added?.Key == key)) is not { } row)
             return;
         // Rows were just replaced, and without a layout pass first the scroll stops short whenever rows have uneven heights.
         Grid.UpdateLayout();
@@ -1275,9 +1386,10 @@ public partial class MainWindow : Window
         Grid.SelectedCells.Add(Grid.CurrentCell);
     }
 
-    void SelectStep(string number)
+    // By its number as a list shows it, or by its id.
+    void SelectStep(string step)
     {
-        if (StepGrid.ItemsSource is not List<StepRow> steps || steps.FirstOrDefault(r => r.Number == number) is not { } row)
+        if (StepGrid.ItemsSource is not List<StepRow> steps || steps.FirstOrDefault(r => r.Number == step || r.Id == step) is not { } row)
             return;
         StepGrid.SelectedItem = row;
         StepGrid.UpdateLayout();
@@ -1522,6 +1634,9 @@ public partial class MainWindow : Window
         var scripts = new ListCollectionView(copies.Concat(gameScripts).ToList());
         scripts.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ScriptSource.Folder)));
         ScriptList.ItemsSource = scripts;
+        // The script on show stays on show; its entry is the same record in the new list.
+        if (script?.Source is { } shown && scripts.Contains(shown))
+            ScriptList.SelectedItem = shown;
         FilterScripts();
     }
 
