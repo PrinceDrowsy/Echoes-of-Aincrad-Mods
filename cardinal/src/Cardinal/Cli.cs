@@ -127,6 +127,13 @@ static class Cli
                 Talking to it plays its own conversation, through a side story with its ID that Cardinal's Errand
                 starts: a short starter with two lines of its own, or a copy of SCRIPT with the NPC as its speaker.
                 Either way its lines read its own talk data, where new line puts more.
+          asset show ASSET
+                Every value inside one of the game's assets, a /Game path, one per line: the path asset set takes
+                and its value. For a Blueprint, such as a potion's effect GE_Item_U_00001, its defaults.
+          asset set PROJECT ASSET FIELD VALUE
+                Changes one value inside the asset, as asset show lists it, beyond what tables and scripts reach: a
+                potion's heal, a buff's length. A field the game leaves at its default can be set too. Two mods
+                setting different fields of one asset merge; the same field set two ways is a clash.
           npc look PROJECT ID [FIELD=VALUE...]
                 The look of the project's NPC ID, one field per line, or changes to it: Kind (which picks the
                 animations), the meshes (HeadMesh, HeadGearMesh for hair, HeadDressMesh for a hat or ornament,
@@ -188,7 +195,7 @@ static class Cli
 
         --paks, --key, --usmap and --oodle also work on any command, for that run only.
         --with-mods reads the game as installed mods change it (Paks\~mods) instead of unmodded.
-        set, rule, text set, text import, import table, new item, new town, new part, new line, new npc, npc look, new asset, clean, check, build and merge always work from the unmodded game.
+        set, rule, text set, text import, import table, new item, new town, new part, new line, new npc, npc look, asset set, new asset, clean, check, build and merge always work from the unmodded game.
 
         Exit codes: 0 ok, 1 bad arguments or a change that can't be made, 2 setup missing or wrong,
         3 a game file couldn't be read, 4 writing failed or a build is already installed,
@@ -240,6 +247,8 @@ static class Cli
                 3 when Word(0) == "new" && Word(1) == "part" => WithUnmoddedGame(options, (game, settings) => NewPart(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "line" => WithUnmoddedGame(options, (game, _) => NewLine(game, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "npc" => WithUnmoddedGame(options, (game, settings) => NewNpc(game, settings, w[2], options)),
+                3 when Word(0) == "asset" && Word(1) == "show" => WithUnmoddedGame(options, (game, settings) => ShowAsset(game, settings, w[2])),
+                6 when Word(0) == "asset" && Word(1) == "set" => WithUnmoddedGame(options, (game, settings) => SetField(game, settings, w[2], w[3], w[4], w[5])),
                 >= 4 when Word(0) == "npc" && Word(1) == "look" => WithUnmoddedGame(options, (game, settings) => Look(game, settings, w[2], w[3], w.Skip(4).ToList())),
                 3 when Word(0) == "npc" && Word(1) == "choices" => WithUnmoddedGame(options, (game, settings) => Lines(NpcLook.Choices(game, settings, w[2]))),
                 5 when Word(0) == "new" && Word(1) == "asset" => WithUnmoddedGame(options, (game, settings) => NewAsset(game, settings, w[2], w[3], w[4])),
@@ -803,6 +812,25 @@ static class Cli
         Console.WriteLine($"Added NPC {id} to {projectPath}.");
         return Lines(notes);
     }
+
+    static int ShowAsset(Game game, Settings settings, string package) =>
+        Lines(Asset(game, settings, package).Values().Select(v => $"{v.Path}\t{v.Value}"));
+
+    static int SetField(Game game, Settings settings, string projectPath, string package, string field, string value)
+    {
+        var edit = new FieldEdit(package.Split('.')[0], field, value);
+        if (Asset(game, settings, edit.Asset).Check(edit) is { } problem)
+            throw new EditException(problem);
+        var project = OpenOrNew(projectPath);
+        project.SetFieldEdit(edit);
+        project.Save(projectPath);
+        return Print($"Set {field} in {edit.Asset} to {(value.Length > 0 ? value : "nothing")} in {projectPath}.");
+    }
+
+    static EditableAsset Asset(Game game, Settings settings, string package) =>
+        package.StartsWith("/Game/") && game.Provider.Files.ContainsKey(AssetCopier.File(package.Split('.')[0]))
+            ? EditableAsset.Load(settings, new UAssetAPI.Unversioned.Usmap(settings.MappingsFile!), game.Spelling(AssetCopier.File(package.Split('.')[0])))
+            : throw new EditException($"The game has no asset {package}. Give its /Game path, as in /Game/ROD/Blueprints/GameplayEffect/Item/GE_Item_U_00001.");
 
     static int Look(Game game, Settings settings, string projectPath, string npc, List<string> changes)
     {

@@ -1453,6 +1453,7 @@ public partial class MainWindow : Window
             .Concat(project.AddedListEntries.Select(e => new ChangeRow("New entry", $"{e.Table} / {e.Row} / {e.List}", $"copy of [{e.From}]",
                 string.Join(", ", e.Fields.Select(f => $"{f.Key} {f.Value}")), e)))
             .Concat(project.AddedListItems.Select(i => new ChangeRow("New item", $"{i.Asset} / {i.Field}", null, i.Value, i)))
+            .Concat(project.FieldEdits.Select(f => new ChangeRow("Field", f.Label, null, f.Value, f)))
             .Concat(project.AddedAssets.Select(a => new ChangeRow("New asset", a.Label, $"copy of {a.From}",
                 string.Join(", ", a.Fields.Select(f => $"{f.Key} {f.Value}")), a)))
             .Concat(project.NodeChanges.Select(c => new ChangeRow("Step", c.Label, null, Describe(c.Kind, c.Fields), c)))
@@ -1899,6 +1900,9 @@ public partial class MainWindow : Window
                     break;
                 case ListItem item:
                     project.RemoveListItem(item.Asset, item.Field, item.Value);
+                    break;
+                case FieldEdit field:
+                    project.RemoveFieldEdit(field.Asset, field.Field);
                     break;
                 case AssetCopy copy:
                     project.RemoveAsset(copy.Package);
