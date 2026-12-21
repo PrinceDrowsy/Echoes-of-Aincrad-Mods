@@ -10,7 +10,7 @@ Libraries credited in that NOTICE and bundled with Cardinal: Berrysoft.XXTea, Bl
 
 ## UAssetAPI
 
-Cardinal edits game assets for mods with [UAssetAPI](https://github.com/atenfyr/UAssetAPI) 1.1.0 by atenfyr, licensed under the MIT License (`licenses/UAssetAPI-LICENSE.txt`), bundled inside `Cardinal.exe`. Its dependencies, Newtonsoft.Json and ZstdSharp.Port, are already credited above.
+Cardinal edits game assets for mods with [UAssetAPI](https://github.com/atenfyr/UAssetAPI) 1.1.0 by atenfyr, licensed under the MIT License (`licenses/UAssetAPI-LICENSE.txt`), bundled inside `Cardinal.exe`. It carries one fix from UAssetAPI's own upstream that no release has yet (commit dbf735d, lists of 16-bit numbers in unversioned assets); how it's built is in `packages/README.md` in Cardinal's source. Its dependencies, Newtonsoft.Json and ZstdSharp.Port, are already credited above.
 
 ## retoc
 
