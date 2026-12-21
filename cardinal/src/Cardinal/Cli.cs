@@ -121,12 +121,15 @@ static class Cli
                 KEY, a bark from barks, on the speaker as the line appears, with its lip sync; a line without one
                 needs --silent, so none goes silent by accident. The text stays up for the game's reading time
                 either way. --camera cuts to the speaker first, copying one of the scene's own shots of them.
-          new npc PROJECT --from NPC --at "X Y Z" [--script SCRIPT] [--turn DEGREES] [--id ID]
+          new npc PROJECT --from NPC --at "X Y Z" [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
                 Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z, facing
                 DEGREES (or the way NPC faces), with its own ID from 90000 (the next free one if left out).
                 Talking to it plays its own conversation, through a side story with its ID that Cardinal's Errand
                 starts: a short starter with two lines of its own, or a copy of SCRIPT with the NPC as its speaker.
-                Either way its lines read its own talk data, where new line puts more.
+                Either way its lines read its own talk data, where new line puts more. --gives makes it the giver of
+                QUEST, one of the project's new quests: it talks the way the giver of the quest QUEST copies does, from
+                the offer to the thanks, through a side story of its own, in words of its own (the giver's to start
+                from), and finishing the quest moves its story on.
           asset show ASSET
                 Every value inside one of the game's assets, a /Game path, one per line: the path asset set takes
                 and its value. For a Blueprint, such as a potion's effect GE_Item_U_00001, its defaults.
@@ -812,7 +815,10 @@ static class Cli
         double? turn = options.Value("turn") is { } degrees
             ? double.TryParse(degrees, NumberStyles.Float, CultureInfo.InvariantCulture, out var yaw) ? yaw : throw new ArgumentException("--turn needs a number of degrees.")
             : null;
-        var npc = new NewNpc(options.Required("from"), id, options.Required("at"), turn, options.Value("script"));
+        int? gives = options.Value("gives") is { } quest
+            ? int.TryParse(quest, out var number) ? number : throw new ArgumentException("--gives needs a quest number, as in 20900.")
+            : null;
+        var npc = new NewNpc(options.Required("from"), id, options.Required("at"), turn, options.Value("script"), gives);
         var notes = NpcTemplate.Add(game, settings, project, TableCatalog.Discover(game), npc);
         project.Save(projectPath);
         Console.WriteLine($"Added NPC {id} to {projectPath}.");
