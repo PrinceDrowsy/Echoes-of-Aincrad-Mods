@@ -38,13 +38,18 @@ public static class LipSync
         // A light blur, so the mouth glides between frames the way the game's own tracks do instead of twitching.
         var smooth = mixed.Select((_, f) => Enumerable.Range(0, Shapes.Length)
             .Select(v => 0.25 * mixed[Math.Max(f - 1, 0)][v] + 0.5 * mixed[f][v] + 0.25 * mixed[Math.Min(f + 1, length - 1)][v]).ToArray()).ToList();
-        // As wide as the game's own tracks open at their widest.
-        var widest = smooth.Max(s => s.Max());
-        var scale = widest > 0 ? 0.9 / widest : 0;
+        // A frame keeps its two leading shapes, as the game's do, and faces add them up. So it's the pair's sum that has
+        // to match the game's own tracks, which reach 0.83 in the widest tenth of their speech. Pushing the single
+        // widest frame to the top instead stretched a long "Got it" into a grin. (；・∀・)
+        var kept = smooth.Select(shape => shape.Select((power, v) => (Vowel: (byte)v, Power: power))
+            .OrderByDescending(s => s.Power).Take(2).ToList()).ToList();
+        var open = kept.Select(pair => pair.Sum(s => s.Power)).Where(sum => sum > 0.02).Order().ToList();
+        var wide = open.Count > 0 ? open[(int)(open.Count * 0.9)] : 0;
+        var scale = wide > 0 ? 0.83 / wide : 0;
 
-        var track = smooth.Select((shape, f) => new LipFrame(f * 1000 / Frames, shape
-            .Select((power, v) => (Vowel: (byte)v, Power: (float)Math.Round(power * scale, 6)))
-            .Where(s => s.Power >= 0.02f).OrderByDescending(s => s.Power).Take(2).ToList())).ToList();
+        var track = kept.Select((pair, f) => new LipFrame(f * 1000 / Frames, pair
+            .Select(s => (s.Vowel, Power: (float)Math.Round(Math.Min(s.Power * scale, 1), 6)))
+            .Where(s => s.Power >= 0.02f).ToList())).ToList();
         // And shut at the end, whatever the last frame was doing.
         track.Add(new LipFrame(length * 1000 / Frames, []));
         return track;
@@ -75,8 +80,9 @@ public static class LipSync
         {
             var open = Math.Clamp((loudness[f] - (peak - 30)) / 30, 0, 1);
             var near = Shapes.Select(s => Math.Exp(-(Math.Pow((formants[f].F1 - s.F1 * pitch) / 200, 2) + Math.Pow((formants[f].F2 - s.F2 * pitch) / 400, 2)))).ToArray();
-            var total = near.Sum();
-            return near.Select(n => total > 0 ? open * n / total : open / Shapes.Length).ToArray();
+            // Squared, so the nearest shape leads and the next one only tints it, as in the game's tracks.
+            var total = near.Sum(n => n * n);
+            return near.Select(n => total > 0 ? open * n * n / total : open / Shapes.Length).ToArray();
         }).ToArray();
     }
 
