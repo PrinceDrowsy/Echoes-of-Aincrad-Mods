@@ -44,7 +44,7 @@ static class Cli
                 Functions whose parameters match a delegate's or dispatcher's, type for type, so they are very
                 likely what runs when it fires, its own Blueprint or module first. DELEGATE is a name, or the path
                 find hooks prints when the name means several. A hint, not proof: nothing says who listens to what.
-          barks [WORDS...]
+          barks [WORDS...] [--player]
                 The game's barks: each character's short voiced lines, four words at most, to voice a new line with
                 (new line --voice KEY). One per line: voice (the NPC number whose actor recorded it), speaker, mood,
                 key, words. Only barks where every word appears in those, as in barks 2004 or barks Iori agreeing.
@@ -121,11 +121,12 @@ static class Cli
                 KEY, a bark from barks, on the speaker as the line appears, with its lip sync; a line without one
                 needs --silent, so none goes silent by accident. The text stays up for the game's reading time
                 either way. --camera cuts to the speaker first, copying one of the scene's own shots of them.
-          new choice PROJECT --script SCRIPT --after STEP --answers "A|B[|C|D]" [--replies "R1|R2..." --voices "KEY|silent..."]
+          new choice PROJECT --script SCRIPT --after STEP --answers "A|B[|C|D]" [--replies "R1|R2..." --voices "KEY|silent..."] [--said "KIND|..."]
                 Adds a question for the player right after the line at STEP: two to four answers, split by |. With
                 --replies, the line's speaker says one back to each answer, voiced by the bark at the same place in
                 --voices or silent on purpose; every branch then goes on to where the scene went. Add more lines to
-                a branch after its reply with new line.
+                a branch after its reply with new line. --said gives answers a player bark (barks --player lists
+                the kinds, empty for none), said in the voice each player picked in the creator.
           new npc PROJECT --from NPC --at "X Y Z" [--name NAME] [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
                 Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z (or "here",
                 where you last pressed Ctrl+F7 in game with Cardinal Mappings installed), facing
@@ -248,7 +249,7 @@ static class Cli
                     : Guarded(() => ImportMod(options.Apply(Settings.Load()), w[2], w[3], options.Value("base"))),
                 5 when Word(0) == "import" && Word(1) == "table" => WithUnmoddedGame(options, (game, settings) => ImportTable(game, settings, w[2], w[3], w[4])),
                 >= 4 when Word(0) == "voice" && Word(1) == "splice" => WithGame(options, (game, settings) => SpliceVoice(game, settings, w[2], w.Skip(3).ToList())),
-                >= 1 when Word(0) == "barks" => WithGame(options, (game, settings) => ListBarks(game, settings, w.Skip(1).ToList())),
+                >= 1 when Word(0) == "barks" => WithGame(options, (game, settings) => ListBarks(game, settings, w.Skip(1).ToList(), options.Has("player"))),
                 3 when Word(0) == "voice" && Word(1) == "get" => WithGame(options, (game, settings) => GetVoice(game, settings, w[2], options.Required("out"))),
                 2 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, null, w[1])),
                 3 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, w[1], w[2])),
@@ -432,8 +433,16 @@ static class Cli
             : Lines(handlers.Select(h => $"{h.KindName}\t{h.Path}\t{h.Signature}"));
     }
 
-    static int ListBarks(Game game, Settings settings, List<string> words)
+    static int ListBarks(Game game, Settings settings, List<string> words, bool player)
     {
+        if (player)
+        {
+            var own = Audio.BarkCatalogue.Player(game).Where(b => words.All(word => b.Kind.Contains(word, StringComparison.OrdinalIgnoreCase))).ToList();
+            foreach (var bark in own)
+                Console.WriteLine($"{bark.Kind}\t{bark.Event}");
+            Console.WriteLine($"{own.Count} player barks, each in all twelve of the creator's voices.");
+            return own.Count > 0 ? Ok : Found;
+        }
         var barks = Audio.BarkCatalogue.Build(game, settings)
             .Where(b => words.All(word => new[] { b.Voice, b.Speaker, b.Mood, b.Key, b.Text }.Any(f => f.Contains(word, StringComparison.OrdinalIgnoreCase))))
             .ToList();
@@ -895,8 +904,16 @@ static class Cli
                 ? new ChoiceReply(text, Silent: true)
                 : new ChoiceReply(text, voice)).ToList();
         }
+        List<string?>? spoken = null;
+        if (options.Value("said") is { } kinds)
+        {
+            var player = Audio.BarkCatalogue.Player(game);
+            spoken = Split(kinds).Select(kind => kind.Length == 0 ? null
+                : (player.FirstOrDefault(b => b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase))
+                   ?? throw new ArgumentException($"There's no player bark {kind}. barks --player lists them.")).Event).ToList();
+        }
         var project = ModProject.Load(projectPath);
-        var keys = LineTemplate.Add(game, project, new NewChoice(options.Required("script"), options.Required("after"), answers, replies));
+        var keys = LineTemplate.Add(game, project, new NewChoice(options.Required("script"), options.Required("after"), answers, replies, spoken));
         project.Save(projectPath);
         return Print($"Added a choice with {keys.Count} answers ({string.Join(", ", keys)}) to {projectPath}. Translate them on the Text tab like any other line.");
     }
@@ -1036,8 +1053,8 @@ static class Cli
 
     sealed class Options
     {
-        static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "answers", "replies", "voices"];
+        static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "answers", "replies", "voices", "said"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];
