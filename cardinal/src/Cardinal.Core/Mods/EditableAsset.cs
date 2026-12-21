@@ -52,13 +52,19 @@ public sealed class EditableAsset
             into[cls.ObjectName.ToString()] = cls.SuperIndex.ToImport(asset).ObjectName.ToString();
     }
 
-    /// <summary>Extracts the unmodded asset with retoc and parses it. A file UAssetAPI can't decode comes back read-only instead of blowing up.</summary>
-    public static EditableAsset Load(Settings settings, Usmap mappings, string file)
+    /// <summary>
+    /// Extracts the unmodded asset with retoc and parses it. A file UAssetAPI can't decode comes back read-only instead
+    /// of blowing up. With over, a file an installed mod replaces comes from that mod's copy, as the game would load it.
+    /// </summary>
+    public static EditableAsset Load(Settings settings, Usmap mappings, string file, ModConflicts? over = null)
     {
         var work = WorkFolder();
+        string Extract(string wanted) => Installed(settings, over, wanted) is { } container
+            ? Retoc.ExtractFrom(settings, container, wanted, work)
+            : Retoc.Extract(settings, wanted, work);
         try
         {
-            var path = Retoc.Extract(settings, file, work);
+            var path = Extract(file);
             var asset = new UAsset(path, EngineVersion.VER_UE5_3, mappings);
             // The mappings only know native classes. For a Blueprint's fields, UAssetAPI peeks at the Blueprint's own
             // package when it sits beside the asset, and conversation steps can't live without that.
@@ -71,7 +77,7 @@ public sealed class EditableAsset
             {
                 if (!fetched.Add(package))
                     continue;
-                var parent = new UAsset(Retoc.Extract(settings, Game.ContentRoot + package["/Game/".Length..] + ".uasset", work), EngineVersion.VER_UE5_3, mappings);
+                var parent = new UAsset(Extract(Game.ContentRoot + package["/Game/".Length..] + ".uasset"), EngineVersion.VER_UE5_3, mappings);
                 Parents(parent, parents);
                 foreach (var grand in parent.Exports.OfType<ClassExport>().Select(c => BlueprintPackage(parent, c.SuperIndex)).OfType<string>())
                     blueprints.Enqueue(grand);
@@ -93,12 +99,22 @@ public sealed class EditableAsset
     }
 
     /// <summary>A copy's source, loaded and reborn under the copy's path, so the project can change its steps and lists like the game's own.</summary>
-    public static EditableAsset Copy(Settings settings, Usmap mappings, AssetCopy copy)
+    public static EditableAsset Copy(Settings settings, Usmap mappings, AssetCopy copy, ModConflicts? over = null)
     {
-        var source = Load(settings, mappings, AssetCopier.File(copy.From));
+        var source = Load(settings, mappings, AssetCopier.File(copy.From), over);
         AssetCopier.Rename(source.asset, copy);
         return new EditableAsset(AssetCopier.File(copy.Package), source.asset, source.Problem, source.parents);
     }
+
+    // The container of the installed mod whose copy of a file the game loads, or null when that's the game's own.
+    static string? Installed(Settings settings, ModConflicts? over, string file) =>
+        over?.Owners(Path.ChangeExtension(file, null).Replace('\\', '/')) switch
+        {
+            null or { Winner.Installed: false } => null,
+            { Winner: null } owners => throw new EditException($"{string.Join(" and ", owners.Holders.TakeWhile(h => h.Order == owners.Holders[0].Order))} both replace {file} at the same priority, so nobody can say which one the game loads. Give one a higher priority."),
+            { Winner: var winner } when System.IO.File.Exists(Path.Combine(settings.PaksFolder!, winner.Name + ".utoc")) => Path.Combine(settings.PaksFolder!, winner.Name + ".utoc"),
+            { Winner: var winner } => throw new EditException($"{winner.Name} replaces {file} in an old-style .pak, which Cardinal can't build on top of yet."),
+        };
 
     // The package of the Blueprint class an index names. Defaults whose class sits beside them in the same package take
     // their fields from the class it extends, so that's the one to fetch.

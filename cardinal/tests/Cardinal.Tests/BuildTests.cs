@@ -291,6 +291,26 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.False(ModConflicts.Stale(null, "Steam build 2"));
     }
 
+    // A build that goes on top of the installed mods starts from their copies, so a table two mods change keeps both.
+    [Fact]
+    public void ABuildOverInstalledModsKeepsTheirChanges()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string Maces = "Items/MaceWeaponItem";
+        var under = new ModProject { Name = "Under" };
+        under.Set(new ModEdit(Maces, "2", "WeaponAttack", "77", "25"));
+        ModBuilder.Install(game, fixture.Settings, under, false);
+
+        var top = new ModProject { Name = "Top", Priority = 2000 };
+        top.Set(new ModEdit(Maces, "3", "WeaponAttack", "88", "45"));
+        ModBuilder.Install(fixture.Settings, top, false, stage => ModBuilder.Build(game, fixture.Settings, top, stage, ModConflicts.Scan(fixture.Settings)));
+
+        using var modded = Game.Open(fixture.Settings, true);
+        Assert.Equal("77", Value(modded, Maces, "2", "WeaponAttack"));
+        Assert.Equal("88", Value(modded, Maces, "3", "WeaponAttack"));
+    }
+
     // Co-op mods turn a guest away unless every pak matches the host's byte for byte, so the same mod has to build the
     // same on every PC. A new NPC brings enough files (data, parts, place, conversation, talk data) for a shuffled
     // packing order to show; one item alone packs too few to catch it.

@@ -67,7 +67,7 @@ public static partial class AssetCopier
 
     /// <summary>Why the copy can't be made, or null when it can.</summary>
     /// <remarks>Others are the mod's other copies, which the copy's fields may point at, as a new quest's asset points at its own flow.</remarks>
-    public static string? Check(Game game, Settings settings, AssetRegistry registry, AssetCopy copy, IReadOnlyList<AssetCopy>? others = null)
+    public static string? Check(Game game, Settings settings, AssetRegistry registry, AssetCopy copy, IReadOnlyList<AssetCopy>? others = null, ModConflicts? over = null)
     {
         if (!copy.From.StartsWith("/Game/") || !copy.Package.StartsWith("/Game/"))
             return "both paths must start with /Game/, as in /Game/ROD/DataAssets/Town/Town_004.";
@@ -83,7 +83,7 @@ public static partial class AssetCopier
             return $"the game has no voice event {voice} for its mouth to follow.";
         if (copy.Fields.Count == 0)
             return null;
-        var source = EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), File(copy.From));
+        var source = EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), File(copy.From), over);
         source.ClassOf = package => ClassOf(game, package, others ?? []);
         source.BlueprintKind = kind => BlueprintKind(game, kind);
         return source.Check(copy);

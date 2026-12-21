@@ -55,15 +55,16 @@ public static class ModBuilder
     /// Applies every change to freshly extracted, unmodded files and packs them as project.FileName() in output:
     /// value changes and copied assets into a .utoc and .ucas container, text and the list of copies into the .pak
     /// beside it. A text-only mod is just the .pak. Every change is checked first, so one bad change and nothing gets built at all.
+    /// With over, the files installed mods replace start from their copies instead, for a build that goes on top of them.
     /// </summary>
-    public static IReadOnlyList<string> Build(Game game, Settings settings, ModProject project, string output)
+    public static IReadOnlyList<string> Build(Game game, Settings settings, ModProject project, string output, ModConflicts? over = null)
     {
         if (project.Changes == 0)
             throw new EditException("The project has no changes to build.");
         // retoc and repak run from Cardinal's own folder, so a relative output would wander off and land there.
         output = Path.GetFullPath(output);
 
-        var (plan, problems) = Plan(game, settings, project);
+        var (plan, problems) = Plan(game, settings, project, over);
         var (text, textProblems) = PlanText(game, project, true);
         problems.AddRange(textProblems);
         if (problems.Any(p => p.Blocks))
@@ -143,7 +144,7 @@ public static class ModBuilder
     sealed record AssetPlan(List<EditableAsset> Assets, List<Action> Steps);
 
     // Added rows go in before value edits, so a new row always copies the game's own row, never one the mod already poked at.
-    static (AssetPlan Plan, List<EditProblem> Problems) Plan(Game game, Settings settings, ModProject project)
+    static (AssetPlan Plan, List<EditProblem> Problems) Plan(Game game, Settings settings, ModProject project, ModConflicts? over = null)
     {
         var problems = new List<EditProblem>();
         var plan = new AssetPlan([], []);
@@ -152,7 +153,7 @@ public static class ModBuilder
         {
             var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
             foreach (var copy in project.AddedAssets)
-                if (AssetCopier.Check(game, settings, registry, copy, project.AddedAssets) is { } problem)
+                if (AssetCopier.Check(game, settings, registry, copy, project.AddedAssets, over) is { } problem)
                     problems.Add(new EditProblem(copy, problem));
                 else
                     copies.Add(copy);
@@ -170,7 +171,7 @@ public static class ModBuilder
         Audio.VoiceLines? voices = null;
         foreach (var copy in copies)
         {
-            var asset = EditableAsset.Copy(settings, mappings, copy);
+            var asset = EditableAsset.Copy(settings, mappings, copy, over);
             asset.ClassOf = ClassOf;
             asset.BlueprintKind = kind => AssetCopier.BlueprintKind(game, kind);
             assets[asset.File] = asset;
@@ -188,7 +189,7 @@ public static class ModBuilder
         {
             if (!assets.TryGetValue(file, out var asset))
             {
-                assets[file] = asset = EditableAsset.Load(settings, mappings, file);
+                assets[file] = asset = EditableAsset.Load(settings, mappings, file, over);
                 asset.ClassOf = ClassOf;
                 asset.BlueprintKind = kind => AssetCopier.BlueprintKind(game, kind);
                 plan.Assets.Add(asset);
