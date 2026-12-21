@@ -62,19 +62,35 @@ public sealed partial class VoiceLines(Game game, Settings settings)
     }
 
     /// <summary>
-    /// The creator's twelve voices saying one of the player's barks, by voice (Male A to F, Female A to F), in English:
-    /// what each player hears in their own voice.
+    /// The creator's twelve voices saying one of the player's barks, by voice (Male A to F, Female A to F), in a language
+    /// as Wwise names it (English or Japanese): what each player hears in their own voice.
     /// </summary>
-    public IReadOnlyList<(string Voice, VoiceRecording Recording)> PlayerVoices(string eventPackage)
+    public IReadOnlyList<(string Voice, VoiceRecording Recording)> PlayerVoices(string eventPackage, string language = "English")
     {
         var voiceEvent = game.Load<UAkAudioEvent>(Mods.AssetCopier.File(eventPackage));
         wwise ??= new WwiseProvider(game.Provider, settings.PaksFolder!);
         return wwise.ExtractAudioEventSounds(voiceEvent).DistinctBy(s => s.OutputPath)
             .Select(s => (Sound: s, Voice: PlayerVoice().Match(Path.GetFileName(s.OutputPath))))
-            .Where(s => s.Voice.Success && s.Voice.Groups[3].Value.StartsWith("English"))
+            .Where(s => s.Voice.Success && s.Voice.Groups[3].Value.StartsWith(language))
             .Select(s => ($"{(s.Voice.Groups[1].Value == "M" ? "Male" : "Female")} {s.Voice.Groups[2].Value}", new VoiceRecording(s.Voice.Groups[3].Value, null, s.Sound.GetData())))
             .OrderBy(v => v.Item1).ToList();
     }
+
+    /// <summary>Every voice of a player bark in one language, decoded: what a mouth track for it follows.</summary>
+    public IReadOnlyList<(Clip Take, bool Female)> PlayerTakes(string eventPackage, string language) =>
+        PlayerVoices(eventPackage, language).Select(v =>
+        {
+            var wav = Path.Combine(Path.GetTempPath(), $"cardinal-{Guid.NewGuid():N}.wav");
+            try
+            {
+                Decode(v.Recording, wav);
+                return (Clip.Read(wav), v.Voice.StartsWith("Female"));
+            }
+            finally
+            {
+                File.Delete(wav);
+            }
+        }).ToList();
 
     // A soundbank's DIDX chunk indexes the media it carries: ID, offset and size, twelve bytes each.
     HashSet<uint> Media(string bank)
