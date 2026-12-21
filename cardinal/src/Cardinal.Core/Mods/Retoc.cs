@@ -72,11 +72,13 @@ static class Tools
     {
         if (!File.Exists(Path(exe)))
             throw new SetupException($"{exe} is missing. It should be next to Cardinal.exe in {AppContext.BaseDirectory}");
-        return RunFile(Path(exe), arguments);
+        // repak and retoc pack on every core and write whatever finishes first, so the same mod built twice comes out
+        // shuffled. Co-op mods compare paks byte for byte, so one thread it is: same mods, same bytes, every PC. (｀・ω・´)
+        return RunFile(Path(exe), arguments, ("RAYON_NUM_THREADS", "1"));
     }
 
     /// <summary>Runs a program given by its full path, such as the Unreal editor, and returns its output.</summary>
-    public static (bool Ok, string Output) RunFile(string file, params string[] arguments)
+    public static (bool Ok, string Output) RunFile(string file, string[] arguments, params (string Name, string Value)[] environment)
     {
         var start = new ProcessStartInfo(file)
         {
@@ -88,6 +90,8 @@ static class Tools
         };
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
+        foreach (var (name, value) in environment)
+            start.Environment[name] = value;
         using var process = Process.Start(start)!;
         var error = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
