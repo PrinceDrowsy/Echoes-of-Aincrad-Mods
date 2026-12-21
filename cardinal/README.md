@@ -137,7 +137,7 @@ Players need Cardinal's Errand and the registry patch, as for any new NPC.
 
 Some numbers aren't in any table: how much a Healing Potion heals sits in its effect, `GE_Item_U_00001`, as 11.5 HP a second for 10 seconds. The **Assets** tab finds any asset by a word or two of its path and lists every value inside it, with a **Your mod** column to change. On the command line, `asset show` lists them and `asset set` changes one. A potion that heals 50 a second is `asset set Potion.json /Game/ROD/GameplayAbilities/Items/Use/GE_Item_U_00001 Modifiers[0].ModifierMagnitude.CustomMagnitude.Coefficient.Value 50`.
 
-Values inside lists go by number (`[0]`), and values inside maps by their key (`MobCharMap[MobPopPoint001]`). A value the game leaves at its default isn't listed, but `asset set` can still set it. Colours are written in hex, like a colour picker shows them. Two mods changing different values of one asset merge cleanly; the same value set two ways is a clash.
+Values inside lists go by number (`[0]`), and values inside maps by their key (`MobCharMap[MobPopPoint001]`). Values the asset leaves at the game's default come at the end, marked `(default)`, and can be set like any other. Colours are written in hex, like a colour picker shows them. Two mods changing different values of one asset merge cleanly; the same value set two ways is a clash.
 
 ## Textures with The Seed
 
