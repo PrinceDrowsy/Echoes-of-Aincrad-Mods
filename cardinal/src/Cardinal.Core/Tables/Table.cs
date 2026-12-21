@@ -18,13 +18,17 @@ public sealed partial class Table
     public IReadOnlyList<string> Columns { get; }
     public IReadOnlyList<string[]> Cells { get; }
 
-    public Table(string name, string source, IReadOnlyList<TableRow> rows)
+    /// <summary>
+    /// With spread, lists of groups get a column per entry and field, as in Keys[2].Value. Curve tables want that: the
+    /// values by level are the whole point of them. Elsewhere a list stays one cell, or a row of loot would sprawl forever.
+    /// </summary>
+    public Table(string name, string source, IReadOnlyList<TableRow> rows, bool spread = false)
     {
         Name = name;
         Source = source;
         Rows = rows;
 
-        var flat = rows.Select(Flatten).ToList();
+        var flat = rows.Select(row => Flatten(row, spread)).ToList();
         Columns = OrderColumns(flat);
         Cells = flat.Select(r => Columns.Select(c => r.GetValueOrDefault(c, "")).ToArray()).ToList();
     }
@@ -90,22 +94,25 @@ public sealed partial class Table
     [GeneratedRegex(@"(?<name>[^.\[\]]+)(?:\[(?<key>[^\]]+)\])*")]
     private static partial Regex PathPart();
 
-    static Dictionary<string, string> Flatten(TableRow row)
+    static Dictionary<string, string> Flatten(TableRow row, bool spread)
     {
         var cells = new Dictionary<string, string> { ["Key"] = row.Key };
         foreach (var (name, value) in row.Fields)
-            Flatten(cells, name, value!, 1, row.Text);
+            Flatten(cells, name, value!, 1, row.Text, spread);
         return cells;
     }
 
     static void Flatten(Dictionary<string, string> cells, string path, JToken value, int depth,
-        IReadOnlyDictionary<string, string> text)
+        IReadOnlyDictionary<string, string> text, bool spread)
     {
         if (value is JObject obj && Reference(obj) is { } reference)
             cells[path] = reference;
         else if (value is JObject nested && depth < FlattenDepth && nested.Count > 0)
             foreach (var (name, child) in nested)
-                Flatten(cells, $"{path}.{name}", child!, depth + 1, text);
+                Flatten(cells, $"{path}.{name}", child!, depth + 1, text, spread);
+        else if (spread && value is JArray { Count: > 0 } list && depth < FlattenDepth && list.All(e => e is JObject))
+            for (var i = 0; i < list.Count; i++)
+                Flatten(cells, $"{path}[{i}]", list[i], depth + 1, text, spread);
         else
         {
             cells[path] = Cell(value);
