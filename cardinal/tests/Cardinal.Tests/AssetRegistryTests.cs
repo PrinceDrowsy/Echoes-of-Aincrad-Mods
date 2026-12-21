@@ -73,6 +73,23 @@ public class AssetRegistryTests(GameFixture fixture)
         Assert.Equal((plain, number), AssetRegistry.Split(text));
 
     [Fact]
+    public void AnAssetWithoutTagsCopiesWithoutTags()
+    {
+        // Scripts have no tags at all, and a new NPC's conversations are copies of them.
+        const string Script = "/Game/ROD/Flow/FlowGraphs/SubStory/2028/Flow_gev_S74_01_01", Copy = "/Game/ROD/Flow/FlowGraphs/SubStory/90000/Flow_npc_90000_1000";
+        var registry = AssetRegistry.Read(GameFile());
+        registry.AddCopy(Script, Copy);
+        var written = registry.Write();
+        var again = AssetRegistry.Read(written);
+        Assert.True(again.Contains(Copy));
+        Assert.True(again.HashesMatch());
+        var state = new FAssetRegistryState(new FByteArchive("registry", written, fixture.Require().Provider.Versions));
+        var entry = Assert.Single(state.PreallocatedAssetDataBuffers, a => a.PackageName.Text == Copy);
+        Assert.Equal("Flow_npc_90000_1000", entry.AssetName.Text);
+        Assert.Empty(entry.TagsAndValues);
+    }
+
+    [Fact]
     public void RefusesMissingAndTakenNames()
     {
         var registry = AssetRegistry.Read(GameFile());

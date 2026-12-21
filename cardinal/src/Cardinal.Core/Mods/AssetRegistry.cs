@@ -75,13 +75,20 @@ public sealed class AssetRegistry
         if (Named(name) is { } other)
             throw new EditException($"The game already has an asset named {name}, {other}, which it would load instead.");
         var source = assets[index];
+        var assetName = Add(name);
+        // Scripts and plenty else have no tags at all: a zero handle, and the copy has none either.
+        if (source.TagMap == 0)
+        {
+            assetIndex[package] = assets.Count;
+            assets.Add(source with { PackageName = Add(package), AssetName = assetName });
+            return;
+        }
         // Every map this game ships has numberless keys, so the handle packs it all: the top bit, then the pair count and first pair.
         if (source.TagMap >> 63 == 0)
             throw new EditException($"{from} keeps its tags in a way Cardinal can't copy yet.");
         var count = (int)((source.TagMap >> 32) & 0xFFFF);
         var begin = (int)(uint)source.TagMap;
 
-        var assetName = Add(name);
         var pairs = numberlessPairs.GetRange(begin, count).Select(pair =>
         {
             if (names[(int)pair.Key] != "PrimaryAssetName")
