@@ -115,7 +115,7 @@ A new face in town! ヽ(・∀・)ﾉ On the Tables tab, open a town's NPC list 
 
 **Where it stands.** Cardinal can't see walls, so a spot typed in by hand can land inside someone's house. (Mine did. All that showed was a hand sticking out of the wall. ( ﾟдﾟ)) So walk there in game instead: with Cardinal Mappings installed, stand where the NPC should stand, face the way they should face, and press **Ctrl+F7**. Then press **Where I stood in game** in the New NPC window, or use `--at here`. A spot taken in another town is refused, since the NPC can only stand in its own town's map.
 
-**What it says.** By default the NPC gets Cardinal's starter conversation: a greeting and a goodbye in words of its own, to rewrite on the Text tab and add barked lines to. Or name any script to copy, and wherever it names its speaker, the copy names your NPC instead. Lines you add to an NPC's conversation never touch the game's own scenes.
+**What it says.** By default the NPC gets Cardinal's starter conversation: a greeting and a goodbye in words of its own, to rewrite on the Text tab and add barked lines to. Or name any script to copy, and wherever it names its speaker, the copy names your NPC instead. Its conversations show up in the Scripts tab under **Your mod**, ready for more lines, and lines you add there never touch the game's own scenes. Give it a **Name** (`--name`) and its own lines start with it, the way subtitles say who's talking: "Ayla: Hm? Oh, hello there."
 
 **How it looks.** Select one of its assets on the Mod tab (`NPCData_90000`) and press **NPC look...**, or use `npc look`: its kind (which picks its animations), size, head, hair, hat or ornament, outfit (a whole NPC outfit, or a creator top with gloves and a lower half), eyes, eyebrows, eyeline, nose, body sliders and every colour, with Windows' own colour picker. `npc choices HeadMesh` lists what a slot can be. The first new mesh gives the NPC parts of its own, so the NPC you copied keeps their face.
 
@@ -216,7 +216,7 @@ Cardinal.exe new town PROJECT.json --from ROW --name TEXT [--id ID]
 Cardinal.exe new part PROJECT.json --kind KIND --from ID [--id ID] [--own-mesh]
 Cardinal.exe new line PROJECT.json --script SCRIPT (--after STEP | --before STEP) --text TEXT (--voice KEY | --silent) [--camera]
 Cardinal.exe barks [WORDS...]
-Cardinal.exe new npc PROJECT.json --from NPC --at "X Y Z"|here [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
+Cardinal.exe new npc PROJECT.json --from NPC --at "X Y Z"|here [--name NAME] [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
 Cardinal.exe npc look PROJECT.json ID [FIELD=VALUE...]
 Cardinal.exe npc choices FIELD
 Cardinal.exe new quest PROJECT.json --from QUEST --name TEXT [--description TEXT] [--id ID]
