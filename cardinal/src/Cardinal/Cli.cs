@@ -121,7 +121,7 @@ static class Cli
                 KEY, a bark from barks, on the speaker as the line appears, with its lip sync; a line without one
                 needs --silent, so none goes silent by accident. The text stays up for the game's reading time
                 either way. --camera cuts to the speaker first, copying one of the scene's own shots of them.
-          new npc PROJECT --from NPC --at "X Y Z" [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
+          new npc PROJECT --from NPC --at "X Y Z" [--name NAME] [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
                 Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z (or "here",
                 where you last pressed Ctrl+F7 in game with Cardinal Mappings installed), facing
                 DEGREES (or the way NPC faces), with its own ID from 90000 (the next free one if left out).
@@ -130,7 +130,8 @@ static class Cli
                 Either way its lines read its own talk data, where new line puts more. --gives makes it the giver of
                 QUEST, one of the project's new quests: it talks the way the giver of the quest QUEST copies does, from
                 the offer to the thanks, through a side story of its own, in words of its own (the giver's to start
-                from), and finishing the quest moves its story on.
+                from), and finishing the quest moves its story on. --name puts NAME at the start of the NPC's own
+                lines, the way subtitles name who talks, in place of the label they had.
           asset show ASSET
                 Every value inside one of the game's assets, a /Game path, one per line: the path asset set takes
                 and its value. For a Blueprint, such as a potion's effect GE_Item_U_00001, its defaults.
@@ -829,7 +830,7 @@ static class Cli
             (at, turn) = (spot.At, turn ?? spot.Turn);
             Console.WriteLine($"Standing it where you stood at {spot.Saved:t}: {spot.At}, facing {spot.Turn}.");
         }
-        var npc = new NewNpc(options.Required("from"), id, at, turn, options.Value("script"), gives);
+        var npc = new NewNpc(options.Required("from"), id, at, turn, options.Value("script"), gives, options.Value("name"));
         var notes = NpcTemplate.Add(game, settings, project, TableCatalog.Discover(game), npc);
         project.Save(projectPath);
         Console.WriteLine($"Added NPC {id} to {projectPath}.");

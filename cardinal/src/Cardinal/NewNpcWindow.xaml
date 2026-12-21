@@ -9,6 +9,10 @@
         <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="New NPCs count from 90000, clear of the game's. The next free one is filled in." />
         <TextBox x:Name="IdBox" Margin="0,4,0,12" Width="120" HorizontalAlignment="Left" />
 
+        <TextBlock FontWeight="Bold" Text="Name (optional)" />
+        <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="Shown at the start of its lines, the way subtitles name who talks, as in &quot;Ayla: Hello!&quot;. Left empty, its lines keep the label they had, or none." />
+        <TextBox x:Name="NameBox" Margin="0,4,0,12" />
+
         <TextBlock FontWeight="Bold" Text="Where it stands (X Y Z)" />
         <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="Filled in with a spot a step beside the NPC it copies, which can turn out to be inside a wall. Better: stand there in game with Cardinal Mappings installed, press Ctrl+F7, then use it here. Unreal units: 100 is a metre." />
         <DockPanel Margin="0,4,0,12">

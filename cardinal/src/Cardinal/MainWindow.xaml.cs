@@ -1044,7 +1044,7 @@ public partial class MainWindow : Window
             return;
 
         var adding = project;
-        var npc = new NewNpc(from, dialog.Id, dialog.At, dialog.Turn, dialog.Gives is null ? dialog.Script : null, dialog.Gives);
+        var npc = new NewNpc(from, dialog.Id, dialog.At, dialog.Turn, dialog.Gives is null ? dialog.Script : null, dialog.Gives, dialog.NpcName);
         if (await Run("Adding the NPC...", () => NpcTemplate.Add(current, settings, adding, sources, npc)) is not { } notes)
             return;
         MarkDirty();

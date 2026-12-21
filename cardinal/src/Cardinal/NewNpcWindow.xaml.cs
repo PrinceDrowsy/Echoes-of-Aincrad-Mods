@@ -13,6 +13,7 @@ public partial class NewNpcWindow : Window
     public double? Turn { get; private set; }
     public string? Script => ScriptBox.Text.Trim() is { Length: > 0 } script ? script : null;
     public int? Gives => QuestBox.SelectedItem is QuestChoice { Id: var id } ? id : null;
+    public string? NpcName => NameBox.Text.Trim() is { Length: > 0 } name ? name : null;
 
     readonly Func<GameSpot?> saved;
     readonly Func<GameSpot, string?> fits;
