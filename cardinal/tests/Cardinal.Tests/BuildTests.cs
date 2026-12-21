@@ -182,6 +182,34 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ANewQuestTakesAFreeNumberAndTheGamesOwnNameKeys()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        var project = new ModProject { Name = "NewQuest" };
+        var id = QuestTemplate.NextId(game, project);
+        Assert.True(id >= QuestTemplate.First);
+        // Not a side quest's type, a number the game ships, or a DLC 2 quest only GameConfig's ExploreQuests knows about yet.
+        foreach (var bad in new[] { 30950, 20020, 20062, 20068 })
+            Assert.Throws<EditException>(() => QuestTemplate.Add(game, fixture.Settings, new ModProject(), new NewQuest(20020, bad, "Test", "A test.")));
+        var notes = QuestTemplate.Add(game, fixture.Settings, project, new NewQuest(20020, id, "Rats in the Cellar", "Clear them out."));
+        Assert.Equal(4, notes.Count);
+        Assert.Equal(id + 1, QuestTemplate.NextId(game, project));
+        var four = (id % 10000).ToString("0000");
+        Assert.Equal(4, project.AddedAssets.Count);
+        Assert.Equal(["QuestName_Sub_" + four, "QuestDescription_Sub_" + four], project.AddedText.Select(t => t.Key));
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        string Field(string package, string field) => JObject.FromObject(modded.Load<UObject>(modded.Spelling(AssetCopier.File(package))).Properties
+            .ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue))[field]!.ToString(Newtonsoft.Json.Formatting.None);
+        Assert.Contains($"Flow_QST_Sub_{four}", Field($"/Game/ROD/DataAssets/QuestAssets/Sub/DA_QuestAsset_Sub_{four}", "QuestFlowGraph"));
+        Assert.Contains($"QST_Sub_{four}", Field($"/Game/ROD/DataAssets/Quests/Free/Free_Sub/QST_Free_{id}", "ParentData"));
+        Assert.Equal("Rats in the Cellar", modded.SourceText("QuestName_Sub_" + four));
+    }
+
+    [Fact]
     public void ValuesInsideMapsChangeByTheirKey()
     {
         var game = fixture.Require();
