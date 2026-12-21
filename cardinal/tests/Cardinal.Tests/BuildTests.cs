@@ -249,6 +249,12 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         const string Potion = "/Game/ROD/GameplayAbilities/Items/Use/GE_Item_U_00001", Heal = "Modifiers[0].ModifierMagnitude.CustomMagnitude.Coefficient.Value";
         var project = new ModProject { Name = "Potion" };
         project.SetFieldEdit(new FieldEdit(Potion, Heal, "23"));
+        // Left at its default, so it isn't stored, but it's listed and can be set: the effect's own class is a Blueprint
+        // the mappings don't list, so its fields come from GameplayEffect, two classes up.
+        var listed = EditableAsset.Load(fixture.Settings, new UAssetAPI.Unversioned.Usmap(fixture.Settings.MappingsFile!), game.Spelling(AssetCopier.File(Potion)));
+        Assert.Contains("bDenyOverflowApplication", listed.Unset());
+        Assert.DoesNotContain(listed.Values(), v => v.Path == "bDenyOverflowApplication");
+        project.SetFieldEdit(new FieldEdit(Potion, "bDenyOverflowApplication", "true"));
         project.SetFieldEdit(new FieldEdit(Potion, "StackLimitCount", "3"));
         project.SetFieldEdit(new FieldEdit(Potion, "Period.Value", "soon"));
         Assert.Contains("needs a number", Assert.Single(ModBuilder.Check(game, fixture.Settings, project)).Problem);
@@ -262,6 +268,7 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.Equal(11.5f, (float)Defaults(game).SelectToken(Heal)!);
         Assert.Equal(23f, (float)Defaults(modded).SelectToken(Heal)!);
         Assert.Equal(3, (int)Defaults(modded)["StackLimitCount"]!);
+        Assert.True((bool)Defaults(modded)["bDenyOverflowApplication"]!);
         Assert.Equal(10f, (float)Defaults(modded).SelectToken("DurationMagnitude.ScalableFloatMagnitude.Value")!);
     }
 

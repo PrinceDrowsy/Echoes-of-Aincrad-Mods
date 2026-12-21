@@ -28,11 +28,22 @@ public sealed class EditableAsset
     /// </summary>
     public Func<string, (string Package, string Name)?>? ClassOf { get; set; }
 
-    internal EditableAsset(string file, UAsset asset, string? problem)
+    // Each Blueprint class met while loading, and the class it extends, so a Blueprint's defaults can be read through
+    // the nearest class the mappings know.
+    readonly Dictionary<string, string> parents;
+
+    internal EditableAsset(string file, UAsset asset, string? problem, Dictionary<string, string>? parents = null)
     {
         File = file;
         this.asset = asset;
         Problem = problem;
+        this.parents = parents ?? [];
+    }
+
+    static void Parents(UAsset asset, Dictionary<string, string> into)
+    {
+        foreach (var cls in asset.Exports.OfType<ClassExport>().Where(c => c.SuperIndex.IsImport()))
+            into[cls.ObjectName.ToString()] = cls.SuperIndex.ToImport(asset).ObjectName.ToString();
     }
 
     /// <summary>Extracts the unmodded asset with retoc and parses it. A file UAssetAPI can't decode comes back read-only instead of blowing up.</summary>
@@ -48,11 +59,14 @@ public sealed class EditableAsset
             // A Blueprint's own defaults (a potion's effect) need every Blueprint it grows from, all the way up the family.
             var blueprints = new Queue<string>(asset.Exports.OfType<RawExport>().Select(e => BlueprintPackage(asset, e.ClassIndex)).OfType<string>().Distinct());
             var fetched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var parents = new Dictionary<string, string>();
+            Parents(asset, parents);
             while (blueprints.TryDequeue(out var package))
             {
                 if (!fetched.Add(package))
                     continue;
                 var parent = new UAsset(Retoc.Extract(settings, Game.ContentRoot + package["/Game/".Length..] + ".uasset", work), EngineVersion.VER_UE5_3, mappings);
+                Parents(parent, parents);
                 foreach (var grand in parent.Exports.OfType<ClassExport>().Select(c => BlueprintPackage(parent, c.SuperIndex)).OfType<string>())
                     blueprints.Enqueue(grand);
             }
@@ -64,7 +78,7 @@ public sealed class EditableAsset
             return new EditableAsset(file, asset, raw is null
                 ? null
                 : $"Cardinal can't decode {Path.GetFileName(file)} with the current mappings, so it's read-only. " +
-                  "Mappings made for your exact game version (Cardinal Mappings writes them) may fix this.");
+                  "Mappings made for your exact game version (Cardinal Mappings writes them) may fix this.", parents);
         }
         finally
         {
@@ -77,7 +91,7 @@ public sealed class EditableAsset
     {
         var source = Load(settings, mappings, AssetCopier.File(copy.From));
         AssetCopier.Rename(source.asset, copy);
-        return new EditableAsset(AssetCopier.File(copy.Package), source.asset, source.Problem);
+        return new EditableAsset(AssetCopier.File(copy.Package), source.asset, source.Problem, source.parents);
     }
 
     // The package of the Blueprint class an index names. Defaults whose class sits beside them in the same package take
@@ -348,6 +362,21 @@ public sealed class EditableAsset
             SetValue(field.Contains('[') ? Find(main, field) : Grow(main, field, fields), value, commit);
     }
 
+    /// <summary>
+    /// The asset's own plain fields it doesn't store, left at the game's default: a number, a switch, a name, a text or an
+    /// asset path, which a field edit can still set.
+    /// </summary>
+    public IEnumerable<string> Unset()
+    {
+        if (Problem is not null)
+            throw new EditException(Problem);
+        var stored = MainFields().Select(p => p.Name.ToString()).ToHashSet();
+        return MainKind().Values.Where(p => !stored.Contains(p.Name) && p.PropertyData.Type is EPropertyType.BoolProperty or EPropertyType.IntProperty
+                or EPropertyType.FloatProperty or EPropertyType.NameProperty or EPropertyType.StrProperty
+                or EPropertyType.EnumProperty or EPropertyType.SoftObjectProperty)
+            .Select(p => p.Name).Order();
+    }
+
     /// <summary>Every value the asset's own fields hold, by the path a field edit takes, as in Modifiers[0].Attribute.AttributeName.</summary>
     public IEnumerable<(string Path, string Value)> Values() =>
         Problem is not null ? throw new EditException(Problem) : MainFields().SelectMany(p => Values(p, p.Name.ToString()));
@@ -397,6 +426,10 @@ public sealed class EditableAsset
         var export = Main()!;
         var kind = export.ClassIndex.IsImport() ? export.ClassIndex.ToImport(asset).ObjectName.ToString()
             : export.ClassIndex.IsExport() ? export.ClassIndex.ToExport(asset).ObjectName.ToString() : "";
+        // A Blueprint class the mappings don't list is read as the nearest one up its family they do, like GameplayEffect
+        // for a potion's effect. Variables the Blueprints add themselves stay out of reach.
+        while (!asset.Mappings.Schemas.ContainsKey(kind) && parents.TryGetValue(kind, out var parent))
+            kind = parent;
         return asset.Mappings.Schemas.TryGetValue(kind, out var schema)
             ? Lineage(schema).SelectMany(s => s.Properties.Values).ToDictionary(p => p.Name)
             : [];
