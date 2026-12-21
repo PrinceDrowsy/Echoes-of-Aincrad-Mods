@@ -1143,6 +1143,9 @@ public partial class MainWindow : Window
             return;
         }
         var field = table.Columns[Grid.Columns.IndexOf(column)];
+        // A list spread into columns, as a curve table's Keys[2].Value, opens whole from any of its cells.
+        if (table.Field(row.Index, field) is JValue && System.Text.RegularExpressions.Regex.Match(field, @"^[^\[]+(?=\[\d+\])") is { Success: true } spread)
+            field = spread.Value;
         var key = table.Rows[row.Index].Key;
         var dialog = new ListEntryWindow(source.Name, key, field, table.Field(row.Index, field) ?? JValue.CreateNull()) { Owner = this };
         if (!dialog.HasLists)
