@@ -40,6 +40,8 @@ public static partial class LineTemplate
     const string Talk = "FlowNode_Talk_C", Out = "Completed", TalkInfo = "TalkInfoArray";
     const string Bark = "FlowNode_PlayAkEvent", Shot = "FlowNode_ChangeViewTarget", StepOut = "Out", Choice = "FlowNode_Choice_C", Timer = "FlowNode_RODTimer";
 
+    const string HeroFraming = "/Game/ROD/Blueprints/GeneralEvent/Camera/BP_GeneralEventCamera_4P_BS_R.BP_GeneralEventCamera_4P_BS_R_C";
+
     // A beat after the player's line before the reply, the way people leave a moment before answering.
     const double Breath = 0.3;
 
@@ -242,7 +244,9 @@ public static partial class LineTemplate
     }
 
     // A copy of one of the scene's own shots of the player, as the scene frames them when they react. A scene that never
-    // looks at the player lends one of its other shots instead: the game's shots are framings aimed at whoever they name.
+    // looks at the player lends one of its other shots instead, aimed at the player and framed the way the game frames
+    // them most: the mirrored bust shot, since an NPC's framing stands the camera on the NPC's side and finds whoever's
+    // near them instead.
     static AddedNode HeroShot(Game game, ModProject project, Place at)
     {
         var shots = Owned(game, project, at.Script, at.Graph).Where(s => s.Kind == Shot && s.Fields["TargetInfo"] is JObject).ToList();
@@ -254,6 +258,7 @@ public static partial class LineTemplate
         {
             fields["TargetInfo.Target"] = "EFlowTarget::Hero";
             fields["TargetInfo.ID"] = "Speaker";
+            fields["CameraClass"] = HeroFraming;
         }
         return new AddedNode(at.Graph, "", Shot, fields, []) { From = shot.Id };
     }

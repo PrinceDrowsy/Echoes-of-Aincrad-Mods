@@ -347,6 +347,8 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         // reply waits until the longest voice is done.
         var turn = built.Steps.Single(s => s.Id == asked.Links.Single(l => l.Output == "0").To);
         Assert.Equal("FlowNode_ChangeViewTarget", turn.Kind);
+        // The starter never looks at the player, so the shot is lent and framed the way the game frames the player most.
+        Assert.Contains("BP_GeneralEventCamera_4P_BS_R", turn.Fields["CameraClass"]!.ToString());
         var said = built.Steps.Single(s => s.Id == turn.Links.Single().To);
         Assert.Equal("FlowNode_PlayAkEvent", said.Kind);
         var wait = built.Steps.Single(s => s.Id == said.Links.Single().To);
