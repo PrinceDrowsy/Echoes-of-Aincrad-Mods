@@ -15,6 +15,9 @@ namespace Cardinal.Mods;
 /// </summary>
 public sealed record NewNpc(string From, int Id, string At, double? Turn, string? Script = null, int? Gives = null);
 
+/// <summary>A spot the modder stood on in game, saved by Cardinal Mappings' spot key: feet as X Y Z, facing, town and when.</summary>
+public sealed record GameSpot(string At, double Turn, string Town, DateTime Saved);
+
 /// <summary>
 /// The "new npc" template. An NPC is an NPCData asset (its look and when it shows), an NPCAction asset (where it stands
 /// and what it does there) and its ID on its town's list. Talking goes through a side story with the same ID, whose one
@@ -210,6 +213,25 @@ public static partial class NpcTemplate
     // The NPC's first place, the NPCAction its story starts it at.
     static string? Place(JObject data) =>
         ((string?)data["SequenceData"]?[0]?["Actions"]?["AssetPathName"])?.Split('.')[0] is { Length: > 0 } place ? place : null;
+
+    /// <summary>The last spot saved in game with Cardinal Mappings' spot key, or null when there's none.</summary>
+    public static GameSpot? LastSpot(string? paks)
+    {
+        if (paks is null)
+            return null;
+        var file = Path.GetFullPath(Path.Combine(paks, "..", "..", "Binaries", "Win64", "ue4ss", "Mods", "CardinalMappings", "Scripts", "spot.txt"));
+        if (!File.Exists(file) || File.ReadAllText(file).Split('\t') is not [var at, var turn, var town])
+            return null;
+        return double.TryParse(turn, NumberStyles.Float, CultureInfo.InvariantCulture, out var yaw)
+            ? new GameSpot(at.Trim(), yaw, town.Trim(), File.GetLastWriteTime(file))
+            : null;
+    }
+
+    /// <summary>Why a spot can't hold a copy of NPC, or null when it can: an NPC stands in its own town's map only.</summary>
+    public static string? Fits(Game game, GameSpot spot, string npc) =>
+        All(game).FirstOrDefault(n => n.Id.ToString(CultureInfo.InvariantCulture) == npc) is { } found && spot.Town.Length > 0 && spot.Town != found.Town
+            ? $"That spot is in town {spot.Town}, but NPC {npc} and so its copy stand in town {found.Town}. Take a spot there, or copy an NPC of that town."
+            : null;
 
     /// <summary>True for a town's list of NPCs, Other/DT_NPC_002 and the like, whose rows a new NPC can be copied from.</summary>
     public static bool IsTownList(string table) => TownList().IsMatch(table);

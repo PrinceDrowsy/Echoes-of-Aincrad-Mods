@@ -281,6 +281,25 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ASpotSavedInGameNamesItsTown()
+    {
+        var game = fixture.Require();
+        var root = Path.Combine(EditableAsset.WorkFolder(), "EchoesofAincrad");
+        var paks = Path.Combine(root, "Content", "Paks");
+        var scripts = Path.Combine(root, "Binaries", "Win64", "ue4ss", "Mods", "CardinalMappings", "Scripts");
+        Directory.CreateDirectory(paks);
+        Directory.CreateDirectory(scripts);
+        Assert.Null(NpcTemplate.LastSpot(paks));
+        File.WriteAllText(Path.Combine(scripts, "spot.txt"), "-71766 150562 24079\t230\t002");
+        var spot = NpcTemplate.LastSpot(paks)!;
+        Assert.Equal(("-71766 150562 24079", 230d, "002"), (spot.At, spot.Turn, spot.Town));
+        // NPC 2004 lives in Horunka, 002; 2028 in Urbas, 004.
+        Assert.Null(NpcTemplate.Fits(game, spot, "2004"));
+        Assert.Contains("town 004", NpcTemplate.Fits(game, spot, "2028"));
+        Directory.Delete(Path.GetDirectoryName(root)!, true);
+    }
+
+    [Fact]
     public void CopiesAreNamedTheWayTheGameLooksThemUp()
     {
         fixture.Require();
