@@ -1263,6 +1263,40 @@ public partial class MainWindow : Window
         }
     }
 
+    // The keys every Windows program answers to. The project ones always mean the mod project, from any tab.
+    void WindowKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        var mods = System.Windows.Input.Keyboard.Modifiers;
+        if (!mods.HasFlag(System.Windows.Input.ModifierKeys.Control) || mods.HasFlag(System.Windows.Input.ModifierKeys.Alt))
+            return;
+        var shift = mods.HasFlag(System.Windows.Input.ModifierKeys.Shift);
+        switch (e.Key)
+        {
+            case System.Windows.Input.Key.S when shift:
+                SaveProjectAs(this, e);
+                break;
+            case System.Windows.Input.Key.S:
+                SaveProject(this, e);
+                break;
+            case System.Windows.Input.Key.O when !shift:
+                OpenProject(this, e);
+                break;
+            case System.Windows.Input.Key.N when !shift:
+                NewProject(this, e);
+                break;
+            case System.Windows.Input.Key.F when !shift && SearchOf(Tabs.SelectedItem) is { IsEnabled: true } box:
+                box.Focus();
+                box.SelectAll();
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+    }
+
+    TextBox? SearchOf(object? tab) =>
+        tab == TablesTab ? SearchBox : tab == ScriptsTab ? ScriptSearchBox : tab == TextTab ? TextSearchBox : tab == AssetsTab ? AssetSearchBox : null;
+
     void OpenChange(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenChange();
 
     void ChangeKey(object sender, System.Windows.Input.KeyEventArgs e)
