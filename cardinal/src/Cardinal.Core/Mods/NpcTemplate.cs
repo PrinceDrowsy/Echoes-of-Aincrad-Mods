@@ -200,7 +200,7 @@ public static partial class NpcTemplate
             : [];
         return
         [.. away,
-            $"It looks like NPC {npc.From} and stands in {shown} from the start of the story. Change SequenceData[0].Min in {data} to bring it in later.",
+            $"It looks like NPC {npc.From} and stands in {shown} from the start of the story. NPC schedule... on the Mod tab brings it in later, or has it move around over the story.",
             $"Talking to it plays {string.Join(", ", talks.Select(t => t.Package[(t.Package.LastIndexOf('/') + 1)..]))}: {spoken}. Its lines go in its own talk data, {talkData[0].Package}. Add more with new line --script {talks[0].Package[(talks[0].Package.LastIndexOf('/') + 1)..]}.",
             $"Its side story {id} only starts with Cardinal's Errand installed, so list that mod as a requirement.",
             "Players need the registry patch for the game to find it. Installing from Cardinal updates it; otherwise press Patch new assets.",

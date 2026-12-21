@@ -422,6 +422,8 @@
                         <Button Content="Revert selected" Padding="8,2" Margin="0,0,4,4" Click="RevertSelected" />
                         <Button Content="NPC look..." Padding="8,2" Margin="0,0,4,4" Click="EditLook"
                                 ToolTip="Changes how the selected NPC looks: head, hair, outfit, face, body and colours. Select one of its assets, as in NPCData_90000." />
+                        <Button Content="NPC schedule..." Padding="8,2" Margin="0,0,4,4" Click="EditSchedule"
+                                ToolTip="Changes when and where the selected NPC shows up over the story. Select one of its assets, as in NPCData_90000." />
                         <Button Content="Quest page..." Padding="8,2" Margin="0,0,4,4" Click="EditQuest"
                                 ToolTip="Changes what the selected quest asks you to bring, its enemies and its rewards. Select one of its assets, as in QST_Free_20900." />
                         <Button Content="Shops..." Padding="8,2" Margin="0,0,4,4" Click="EditShops"

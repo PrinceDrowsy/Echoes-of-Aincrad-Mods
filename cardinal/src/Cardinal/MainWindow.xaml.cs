@@ -2281,6 +2281,32 @@ public partial class MainWindow : Window
         Status.Text = $"Changed {changes.Count} {(changes.Count == 1 ? "thing" : "things")} about NPC {npc}'s look. Build and install to see it in game.";
     }
 
+    async void EditSchedule(object sender, RoutedEventArgs e)
+    {
+        if (game is null)
+            return;
+        var copy = EditList.SelectedItems.Cast<ChangeRow>().Select(r => r.Edit).OfType<AssetCopy>()
+            .FirstOrDefault(c => System.Text.RegularExpressions.Regex.IsMatch(c.Name, @"^NPC(?:Data|Parts|Action)_\d+"));
+        var id = copy is null ? null : System.Text.RegularExpressions.Regex.Match(copy.Name, @"_(\d+)").Groups[1].Value;
+        if (id is null || project.AddedAssets.FirstOrDefault(a => a.Name == $"NPCData_{id}") is not { } data)
+        {
+            Status.Text = "Select one of your NPC's assets first, such as NPCData_90000. new npc on the command line adds an NPC.";
+            return;
+        }
+        var (current, editing, npc) = (game, project, int.Parse(id));
+        // The town check needs the NPC it was copied from, which its data names.
+        var from = System.Text.RegularExpressions.Regex.Match(data.From, @"NPCData_(\d+)$").Groups[1].Value;
+        if (await Run("Reading the schedule...", () => new { Stops = NpcSchedules.Read(editing, npc), Steps = NpcSchedules.Steps(current) }) is not { } read)
+            return;
+        var dialog = new NpcScheduleWindow(npc, read.Stops, read.Steps, () => NpcTemplate.LastSpot(settings.PaksFolder), spot => NpcTemplate.Fits(current, spot, from)) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.Changed is not { } stops)
+            return;
+        if (await Run("Changing the schedule...", () => { NpcSchedules.Set(current, settings, editing, npc, stops); return true; }) != true)
+            return;
+        MarkDirty();
+        Status.Text = $"NPC {npc} now has {stops.Count} {(stops.Count == 1 ? "stop" : "stops")}. Build and install to see it in game.";
+    }
+
     async void EditQuest(object sender, RoutedEventArgs e)
     {
         if (game is null)
