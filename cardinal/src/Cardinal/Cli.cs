@@ -140,8 +140,8 @@ static class Cli
           new quest PROJECT --from QUEST --name NAME [--description TEXT] [--id ID]
                 Adds a side quest that starts as a copy of side quest QUEST (a number, as in 20020): its place,
                 enemies, goal and rewards, running its own copy of the story. It gets the next free number from
-                20900 (or ID, which must start with 2 and be free), and NAME and TEXT under the keys the game reads
-                for that number. Change what it asks with asset set, and hand it out from an NPC's conversation.
+                20900 (or ID, which must start with 2 and be free), and NAME and TEXT as its name and description.
+                Change what it asks with asset set, and hand it out with new npc --gives.
           npc look PROJECT ID [FIELD=VALUE...]
                 The look of the project's NPC ID, one field per line, or changes to it: Kind (which picks the
                 animations), the meshes (HeadMesh, HeadGearMesh for hair, HeadDressMesh for a hat or ornament,

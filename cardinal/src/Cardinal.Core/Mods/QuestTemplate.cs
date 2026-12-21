@@ -22,7 +22,7 @@ public static partial class QuestTemplate
     const string Free = "/Game/ROD/DataAssets/Quests/Free/Free_Sub/QST_Free_", Sub = "/Game/ROD/DataAssets/Quests/Sub/QST_Sub_",
         Asset = "/Game/ROD/DataAssets/QuestAssets/Sub/DA_QuestAsset_Sub_", Flow = "/Game/ROD/Flow/FlowGraphs/Quest/Sub/Flow_QST_Sub_";
 
-    // The game reads a quest number's first digit as its type (2 = side quest), and names it by the last four digits.
+    // The game reads a quest number's first digit as its type (2 = side quest); its name keys go by the last four digits.
     static string Short(int id) => (id % 10000).ToString("0000", CultureInfo.InvariantCulture);
 
     /// <summary>The first number from First up that no side quest uses: the game's, its DLCs', or the project's own.</summary>
@@ -77,8 +77,10 @@ public static partial class QuestTemplate
         // with DLC1/ in front only for quests that live there.
         var flow = new AssetCopy(Source(Flow, from), Flow + id);
         var asset = new AssetCopy(Source(Asset, from), Asset + id) { Fields = { ["QuestFlowGraph"] = flow.Package } };
-        var parent = new AssetCopy(Source(Sub, from), Sub + id) { Fields = { ["QuestAsset"] = asset.Package } };
-        var playable = new AssetCopy(Source(Free, quest.From.ToString(CultureInfo.InvariantCulture)), Free + quest.Id) { Fields = { ["ParentData"] = parent.Package } };
+        // Start Quest names a quest by the key its data holds, so both quest assets name the new keys, not the copied quest's.
+        var named = new Dictionary<string, string> { ["QuestData.NameKey"] = "QuestName_Sub_" + id, ["QuestData.DescriptionKey"] = "QuestDescription_Sub_" + id };
+        var parent = new AssetCopy(Source(Sub, from), Sub + id) { Fields = new(named) { ["QuestAsset"] = asset.Package } };
+        var playable = new AssetCopy(Source(Free, quest.From.ToString(CultureInfo.InvariantCulture)), Free + quest.Id) { Fields = new(named) { ["ParentData"] = parent.Package } };
         var copies = new[] { flow, asset, parent, playable };
         var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
         foreach (var copy in copies)
@@ -102,7 +104,7 @@ public static partial class QuestTemplate
         [
             $"Quest {quest.Id} copies side quest {quest.From}: same place, enemies, goal and rewards, running its own copy of the story, Flow_QST_Sub_{id}" +
             (retargets.Count > 0 ? $", where {retargets.Count} {(retargets.Count == 1 ? "step" : "steps")} that named quest {quest.From} now name {quest.Id}." : "."),
-            $"Its name and description are QuestName_Sub_{id} and QuestDescription_Sub_{id} in {Game.TextNamespace}, the keys the game reads for this number. Translate them on the Text tab.",
+            $"Its name and description are QuestName_Sub_{id} and QuestDescription_Sub_{id} in {Game.TextNamespace}. Translate them on the Text tab.",
             $"Change what it asks with asset set on {parent.Package} (enemies in QuestData.MobCharMap, a boss in QuestData.PlacementCharMap, items in QuestData.ClearCondition), and its story on the Scripts tab.",
             "Nobody hands it out yet: give an NPC's conversation a ReceiveQuest step with this number.",
         ];

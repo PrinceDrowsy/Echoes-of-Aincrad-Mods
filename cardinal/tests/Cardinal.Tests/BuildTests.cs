@@ -206,6 +206,9 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
             .ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue))[field]!.ToString(Newtonsoft.Json.Formatting.None);
         Assert.Contains($"Flow_QST_Sub_{four}", Field($"/Game/ROD/DataAssets/QuestAssets/Sub/DA_QuestAsset_Sub_{four}", "QuestFlowGraph"));
         Assert.Contains($"QST_Sub_{four}", Field($"/Game/ROD/DataAssets/Quests/Free/Free_Sub/QST_Free_{id}", "ParentData"));
+        // Start Quest shows the name key the data holds, so both assets hold the new one.
+        Assert.Contains($"\"NameKey\":\"QuestName_Sub_{four}\"", Field($"/Game/ROD/DataAssets/Quests/Sub/QST_Sub_{four}", "QuestData"));
+        Assert.Contains($"\"NameKey\":\"QuestName_Sub_{four}\"", Field($"/Game/ROD/DataAssets/Quests/Free/Free_Sub/QST_Free_{id}", "QuestData"));
         Assert.Equal("Rats in the Cellar", modded.SourceText("QuestName_Sub_" + four));
     }
 
