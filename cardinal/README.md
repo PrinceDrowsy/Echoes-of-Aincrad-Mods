@@ -133,7 +133,7 @@ On the Tables tab, open **Quests**, select a side quest (`QST_Free_20020` or its
 
 Then give it to an NPC: in the New NPC window pick it under **Gives a quest**, or use `new npc --gives 20900`. The NPC talks the way the original quest's giver does, from start to finish: offering it, offering again after a no, and thanking you once it's done. Every one of those conversations becomes the NPC's own, in words you can rewrite (the giver's to start from), and finishing the quest moves the NPC's story along just like it did the giver's.
 
-To change what the quest asks, edit its values on the Assets tab or with `asset set`: which enemies spawn (`QuestData.MobCharMap[...]`), the boss (`QuestData.PlacementCharMap[...]`), the items to bring (`QuestData.ClearCondition`), and its story steps on the Scripts tab.
+**The quest page.** To change what the quest asks, select one of its assets on the Mod tab (`QST_Free_20900`) and press **Quest page...**: the items to bring and how many, the enemy group every spawn point and placement rolls (bosses and elites included), named by who can show up, like "Troll Reaver, Ruin Kobold Trooper, Kobold", and its rewards, each picked from a list of names you can type into. Your mod's own new items are in the lists too. Its story steps are on the Scripts tab. The values behind the page are on the Assets tab as well (`QuestData.MobCharMap[...]`, `QuestData.ClearCondition`, `QuestData.BaseReward`), for anything the page doesn't cover.
 
 Players need Cardinal's Errand and the registry patch, as for any new NPC.
 
