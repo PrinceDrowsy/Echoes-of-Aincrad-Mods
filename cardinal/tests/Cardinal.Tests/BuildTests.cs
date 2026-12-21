@@ -329,6 +329,50 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.All(bytes.Zip(again.Files.Order().Select(File.ReadAllBytes)), pair => Assert.True(pair.First.AsSpan().SequenceEqual(pair.Second)));
     }
 
+    // Shops keep their goods in a map of shop number to items, so a path takes the shop's number as a key.
+    [Fact]
+    public void AShopSellsANewItem()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string Shops = "Items/DT_ShopItemList";
+        var project = new ModProject { Name = "Shop" };
+        project.SetListEntry(new ListEntry(Shops, "Shop", "ShopList[1].Items", 0, new() { ["Category"] = "ItemCategory_Cost", ["ItemId"] = "48" }));
+        Assert.DoesNotContain(ModBuilder.Check(game, fixture.Settings, project), p => p.Blocks);
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        using var modded = Game.Open(fixture.Settings, true);
+        var shops = TableCatalog.Discover(modded).Single(s => s.Id == Shops).Load(modded);
+        var goods = (JArray)shops.Field(0, "ShopList[1].Items")!;
+        Assert.Equal(48, (int)goods.Last()["ItemId"]!);
+        Assert.Equal(((JArray)TableCatalog.Discover(game).Single(s => s.Id == Shops).Load(game).Field(0, "ShopList[1].Items")!).Count + 1, goods.Count);
+    }
+
+    // A named item sold in a shop gets its number at Patch like everywhere else, so the shop sells the right thing.
+    [Fact]
+    public void AShopSellsANamedItemUnderTheNumberPatchGivesIt()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        var project = new ModProject { Name = "Seller" };
+        ItemTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game),
+            new NewItem("Items/UseItem", "1", 0, "Frost Tea", "Warms you up, oddly.") { Hanger = "someone.seller:frost_tea" });
+        var first = Shops.Read(game, project).First();
+        Assert.NotEmpty(first.Goods);
+        Assert.Throws<EditException>(() => Shops.Sell(game, fixture.Settings, project, 999, "ItemCategory_Cost 1"));
+        Shops.Sell(game, fixture.Settings, project, first.Number, "ItemCategory_Cost 48");
+        Shops.Sell(game, fixture.Settings, project, first.Number, "ItemCategory_Cost {@someone.seller:frost_tea}");
+        Assert.Equal(["ItemCategory_Cost 48", "ItemCategory_Cost {@someone.seller:frost_tea}"], Shops.Read(game, project).First().Mine);
+        Assert.True(Shops.Unsell(project, first.Number, "ItemCategory_Cost 48"));
+        Assert.False(Shops.Unsell(project, first.Number, first.Goods[0]));
+
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        var number = HangerPatch.Build(fixture.Settings).Numbers["someone.seller:frost_tea"];
+        RegistryPatch.Build(fixture.Settings);
+        using var modded = Game.Open(fixture.Settings, true);
+        Assert.Equal($"ItemCategory_Cost {number}", Shops.Read(modded, new ModProject()).First(s => s.Number == first.Number).Goods.Last());
+    }
+
     // A build that goes on top of the installed mods starts from their copies, so a table two mods change keeps both.
     [Fact]
     public void ABuildOverInstalledModsKeepsTheirChanges()
