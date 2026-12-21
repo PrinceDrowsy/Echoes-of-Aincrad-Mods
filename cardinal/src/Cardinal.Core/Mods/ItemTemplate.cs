@@ -50,6 +50,19 @@ public static partial class ItemTemplate
 
     public static bool Craftable(IEnumerable<TableSource> sources, TableSource kind) => sources.Any(s => s.Id == RecipeTable(kind));
 
+    /// <summary>
+    /// The item category a kind's items carry wherever the game points at one (a reward, a recipe's result), as in
+    /// ItemCategory_Mace. Usables are Cost and gloves Gloves; key items keep their whole name.
+    /// </summary>
+    public static string Category(TableSource kind) => "ItemCategory_" + kind.Name switch
+    {
+        "UseItem" => "Cost",
+        "GloveItem" => "Gloves",
+        "KeyItem" => "KeyItem",
+        var name when name.EndsWith("WeaponItem") => name[..^"WeaponItem".Length],
+        var name => name[..^"Item".Length],
+    };
+
     /// <summary>Whether items of a kind can have a name instead of an ID.</summary>
     public static bool Nameable(TableSource kind) => Hangers.For(kind.Name is "UpperItem" or "LowerItem" or "GloveItem" ? "OutfitSet" : kind.Name) is not null;
 
