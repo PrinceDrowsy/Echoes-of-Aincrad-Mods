@@ -107,6 +107,8 @@ Always wanted Iori to say one more thing? Now she can. (◕ᴗ◕✿) In the Scr
 
 **Barks.** Nobody records new lines for mods, but every character already has a pile of short voiced ones: a "Hm?", a "Right!", a laugh. Cardinal gathers them into a bark catalogue, sorted by who recorded them and by mood, and a new line offers its speaker's own barks first, each with a ▶ button to hear it. The bark plays on the speaker with their mouth moving, while your full text stays up for as long as the game gives a line that size to be read. It's the trick Persona uses, and a written line suddenly sounds like it belongs. (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧ A line can be silent too, but only when you pick that on purpose, never by forgetting. `barks` on the command line lists the catalogue; `barks 2004` or `barks Iori agreeing` narrow it down.
 
+**Questions.** `new choice` puts a question to the player right after a line: two to four answers, each with a reply from whoever asked if you like, and every branch walks back into the scene where it was going. Answers play like the game's own. The player looks at whoever asked and the camera finds them while they choose, then they say their pick as a line of their own, with a nod or a shake of the head if you want one, and the camera goes back for the reply. The player gets barks too: 24 quick-chat lines like "I've got this." or "Sorry.", recorded in all twelve creator voices, so every player hears their answer in the voice they picked. `barks --player` lists them.
+
 A line on screen is three things: its text, an entry in the scene's talk data (`DA_Main_pev_01_01_17`) and a Talk step in the scene's script, and Cardinal adds all three. The game only finds a line whose key is spelled the way it spells its scene's own keys, so Cardinal names it for you, counting from `_90000` to stay clear of the game's numbers. The text starts with the speaker's label, `{Rep_PartnerName_IOM}: ` for Iori, unless you give it one of your own, like `Kirito: `.
 
 ## Adding NPCs
@@ -215,7 +217,8 @@ Cardinal.exe merge A.json B.json [C.json...] --install [--force] [--remove-singl
 Cardinal.exe new town PROJECT.json --from ROW --name TEXT [--id ID]
 Cardinal.exe new part PROJECT.json --kind KIND --from ID [--id ID] [--own-mesh]
 Cardinal.exe new line PROJECT.json --script SCRIPT (--after STEP | --before STEP) --text TEXT (--voice KEY | --silent) [--camera]
-Cardinal.exe barks [WORDS...]
+Cardinal.exe new choice PROJECT.json --script SCRIPT --after STEP --answers "A|B[|C|D]" [--replies "R1|R2..." --voices "KEY|silent..."] [--said "KIND|..."] [--gestures "nod|shake..."]
+Cardinal.exe barks [WORDS...] [--player]
 Cardinal.exe new npc PROJECT.json --from NPC --at "X Y Z"|here [--name NAME] [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
 Cardinal.exe npc look PROJECT.json ID [FIELD=VALUE...]
 Cardinal.exe npc choices FIELD
@@ -259,13 +262,14 @@ Cardinal.exe help
 - `seed new` makes a Seed project in `FOLDER`, and `seed build` imports, cooks and packs its images; see [Replacing textures with The Seed](#textures-with-the-seed). Images that differ in size from the game's are listed as notes. `setup --unreal` sets Unreal Engine 5.3's folder when Cardinal doesn't find it.
 - `new part` adds a creator option of `KIND` (`pupil`, `eyebrow`, `eyeline`, `nose` or `jaw`) that starts as a copy of part `ID`; see [Adding creator parts](#adding-creator-parts). Without `--id` it takes the next free ID.
 - `new line` adds a line of dialogue right after (or `--before`) the line at step `STEP` of `SCRIPT`, said by the same speaker: its text, an entry in the talk data and a Talk step. `--voice KEY` plays the bark `KEY` from `barks` on the speaker as the line appears, with its lip sync; a line without one needs `--silent`, so none goes silent by accident. `--camera` cuts to the speaker first with one of the scene's own shots. `STEP` is a number or id as `find steps` prints it, or a line added before. See [Adding dialogue](#adding-dialogue).
-- `barks` lists the bark catalogue, one per line: voice (the NPC number whose actor recorded it), speaker, mood, key and words. With words, only barks where every word appears.
+- `new choice` adds a question after the line at step `STEP`: answers split by `|`. `--replies` gives the speaker a reply to each, voiced by the bark at the same place in `--voices` or `silent`. `--said` gives each answer a player bark by its kind from `barks --player` (empty for none), and `--gestures` a `nod` or `shake` (empty for none). See [Adding dialogue](#adding-dialogue).
+- `barks` lists the bark catalogue, one per line: voice (the NPC number whose actor recorded it), speaker, mood, key and words. With words, only barks where every word appears. `--player` lists the player's barks instead, by kind.
 - `new npc` adds an NPC who looks like NPC `NPC` and stands in its town; see [Adding NPCs](#adding-npcs). Without `--id` it takes the next free ID from 90000. `--at here` takes the spot last saved with Ctrl+F7 in game, facing included unless `--turn` is given. `--gives QUEST` makes it the giver of one of the project's new quests; see [Adding quests](#adding-quests).
 - `npc look` prints a project NPC's look, one field per line, or changes it with `FIELD=VALUE`: `Kind`, the meshes (`HeadMesh`, `HeadGearMesh` for hair, `HeadDressMesh`, `BodyMesh`, `GlovesMesh`, `LowerMesh`; a path or just a name like `SK_CHR_HJ019`, empty for none), face parts by number (`Pupil`, `Eyebrows`, `Eyeline`, `Nose`), body sliders, `MeshScale` and colours in hex. `npc choices` lists what one of them can be.
 - `new quest` adds a side quest that starts as a copy of side quest `QUEST` (a number, as in 20020); see [Adding quests](#adding-quests). Without `--id` it takes the next free number from 20900.
 - `asset show` lists every value inside the game asset `ASSET` (a `/Game` path), with the path `asset set` takes; `asset set` changes one. See [Changing values inside assets](#changing-values-inside-assets).
 - `new item` adds an item to the project; see [Adding items](#adding-items). `--category` is the item table, such as `Items/UseItem`, and is needed when `ROW` is an ID in more than one. Without `--id` it takes the next free ID. `--own-mesh` gives a weapon or shield a mesh named for its ID. For text the project adds, `text set` sets one language's line, and empty text makes that language show the English again.
-- `set`, `text set`, `text import`, `new item`, `new part`, `new line`, `new npc`, `new quest`, `npc look`, `asset set`, `check`, `build` and `merge` always work from the unmodded game and refuse `--with-mods`.
+- `set`, `text set`, `text import`, `new item`, `new part`, `new line`, `new choice`, `new npc`, `new quest`, `npc look`, `asset set`, `check`, `build` and `merge` always work from the unmodded game and refuse `--with-mods`.
 
 Output goes to stdout, errors to stderr. Exit codes:
 
