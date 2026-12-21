@@ -129,21 +129,28 @@ public sealed class EditableAsset
     void SetField(List<PropertyData> fields, string field, string value, bool commit) =>
         SetValue(Find(fields, field), value, commit);
 
-    // A path walks groups of fields by name and lists by index, as in RewardParams[1].RewardLotParams[0].Weight: the same
-    // paths Used by and Game updates print.
+    // A path walks groups of fields by name, lists by index and maps by key, as in RewardParams[1].RewardLotParams[0].Weight
+    // or ProgressConditionMap[Defeat].Num: the same paths Used by, Game updates and asset show print.
     static PropertyData Find(List<PropertyData> fields, string field)
     {
         var parts = field.Split('.');
         PropertyData? property = null;
         for (var i = 0; i < parts.Length; i++)
         {
-            var (name, index) = Part(parts[i]);
+            var (name, key) = Part(parts[i]);
             property = fields.FirstOrDefault(p => p.Name.ToString() == name)
                        ?? throw new EditException($"{field} isn't stored here. Fields left at their default value can't be edited yet.");
-            if (index is { } at)
-                property = property is not ArrayPropertyData list ? throw new EditException($"{field} can't be edited: {name} isn't a list.")
-                    : at < list.Value.Length ? list.Value[at]
-                    : throw new EditException($"{field} can't be edited: {name} has {list.Value.Length} entries, so there's no [{at}].");
+            if (key is not null)
+                property = property switch
+                {
+                    MapPropertyData map => map.Value.FirstOrDefault(e => KeyText(e.Key) == key).Value
+                                           ?? throw new EditException($"{field} can't be edited: {name} has no entry {key}."),
+                    ArrayPropertyData list when int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var at) =>
+                        at < list.Value.Length ? list.Value[at]
+                            : throw new EditException($"{field} can't be edited: {name} has {list.Value.Length} entries, so there's no [{at}]."),
+                    ArrayPropertyData => throw new EditException($"{parts[i]} needs a whole number between the brackets, as in ItemLotParams[0]."),
+                    _ => throw new EditException($"{field} can't be edited: {name} isn't a list or a map."),
+                };
             if (i < parts.Length - 1)
                 fields = property is StructPropertyData nested
                     ? nested.Value
@@ -152,14 +159,10 @@ public sealed class EditableAsset
         return property!;
     }
 
-    static (string Name, int? Index) Part(string part)
+    static (string Name, string? Key) Part(string part)
     {
         var open = part.IndexOf('[');
-        if (open < 0 || !part.EndsWith(']'))
-            return (part, null);
-        return int.TryParse(part[(open + 1)..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var index)
-            ? (part[..open], index)
-            : throw new EditException($"{part} needs a whole number between the brackets, as in ItemLotParams[0].");
+        return open < 0 || !part.EndsWith(']') ? (part, null) : (part[..open], part[(open + 1)..^1]);
     }
 
     /// <summary>Checks that a row can be added without changing anything. Returns why not, or null.</summary>
@@ -349,6 +352,7 @@ public sealed class EditableAsset
             [(path, Text(single.Value[0]))],
         StructPropertyData group => group.Value.SelectMany(p => Values(p, $"{path}.{p.Name}")),
         ArrayPropertyData list => list.Value.SelectMany((p, i) => Values(p, $"{path}[{i}]")),
+        MapPropertyData map => map.Value.SelectMany(e => Values(e.Value, $"{path}[{KeyText(e.Key)}]")),
         _ => [(path, Text(property))],
     };
 

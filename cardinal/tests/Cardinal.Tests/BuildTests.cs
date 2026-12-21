@@ -182,6 +182,33 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ValuesInsideMapsChangeByTheirKey()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        // Which enemies a quest spawns and where its boss waits live in maps, reached by key the way asset show lists them.
+        const string Sub = "/Game/ROD/DataAssets/Quests/Sub/";
+        const string Mobs = "QuestData.MobCharMap[MobPopPoint001].NormalEnemyAssignParams.FloorCharAssignParams[0].MazeDepthCharGroupLotKeys[0]";
+        const string Boss = "QuestData.PlacementCharMap[Boss_QST_Sub_0005_02].MainStoryProgressSpawnThreshold";
+        var project = new ModProject { Name = "Maps" };
+        project.SetFieldEdit(new FieldEdit(Sub + "QST_Sub_0005", Boss, "5"));
+        project.SetAsset(new AssetCopy(Sub + "QST_Sub_0001", Sub + "QST_Sub_0901") { Fields = { [Mobs] = "Mob_QST_20030_F1" } });
+        project.SetFieldEdit(new FieldEdit(Sub + "QST_Sub_0005", "QuestData.PlacementCharMap[Nobody].MainStoryProgressSpawnThreshold", "1"));
+        Assert.Contains("has no entry Nobody", Assert.Single(ModBuilder.Check(game, fixture.Settings, project)).Problem);
+        project.RemoveFieldEdit(Sub + "QST_Sub_0005", "QuestData.PlacementCharMap[Nobody].MainStoryProgressSpawnThreshold");
+        Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
+        ModBuilder.Install(game, fixture.Settings, project, false);
+
+        // Read back through the game's own reader, which lists a map as Key and Value pairs.
+        using var modded = Game.Open(fixture.Settings, true);
+        JToken Entry(string package, string map, string key) => JObject.FromObject(modded.Load<UObject>(modded.Spelling(AssetCopier.File(package))).Properties
+                .ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue))["QuestData"]![map]!
+            .Single(e => e["Key"]!.ToString() == key)["Value"]!;
+        Assert.Equal(5, (int)Entry(Sub + "QST_Sub_0005", "PlacementCharMap", "Boss_QST_Sub_0005_02")["MainStoryProgressSpawnThreshold"]!);
+        Assert.Equal("Mob_QST_20030_F1", (string?)Entry(Sub + "QST_Sub_0901", "MobCharMap", "MobPopPoint001").SelectToken("NormalEnemyAssignParams.FloorCharAssignParams[0].MazeDepthCharGroupLotKeys[0]"));
+    }
+
+    [Fact]
     public void AValueInsideABlueprintsDefaultsChanges()
     {
         var game = fixture.Require();
