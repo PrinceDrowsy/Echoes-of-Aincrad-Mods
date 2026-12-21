@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Globalization;
 using System.Text.RegularExpressions;
 using Cardinal.Mods;
 using CUE4Parse.UE4.Assets.Exports.Wwise;
@@ -111,44 +110,6 @@ public sealed partial class VoiceLines(Game game, Settings settings)
             File.Delete(wem);
         }
     }
-
-    /// <summary>
-    /// How long the longest recording behind an event runs, in seconds, across every voice and language it holds: what a
-    /// scene should wait for, whichever voice the player picked.
-    /// </summary>
-    public double Longest(string eventPackage)
-    {
-        var voiceEvent = game.Load<UAkAudioEvent>(Mods.AssetCopier.File(eventPackage));
-        wwise ??= new WwiseProvider(game.Provider, settings.PaksFolder!);
-        return wwise.ExtractAudioEventSounds(voiceEvent).DistinctBy(s => s.OutputPath)
-            .Select(s => Seconds(new VoiceRecording("", null, s.GetData()))).DefaultIfEmpty(0).Max();
-    }
-
-    /// <summary>A recording's length in seconds, read from its header by vgmstream without decoding it.</summary>
-    public static double Seconds(VoiceRecording recording)
-    {
-        var wem = Path.Combine(Path.GetTempPath(), $"cardinal-{Guid.NewGuid():N}.wem");
-        File.WriteAllBytes(wem, recording.Wem);
-        try
-        {
-            var (ok, output) = Tools.Run(Path.Combine("vgmstream", "vgmstream-cli.exe"), "-m", wem);
-            var samples = SampleCount().Match(output);
-            var rate = SampleRate().Match(output);
-            return ok && samples.Success && rate.Success
-                ? double.Parse(samples.Groups[1].Value, CultureInfo.InvariantCulture) / double.Parse(rate.Groups[1].Value, CultureInfo.InvariantCulture)
-                : throw new GameReadException($"vgmstream couldn't read how long the recording is. {output}".Trim());
-        }
-        finally
-        {
-            File.Delete(wem);
-        }
-    }
-
-    [GeneratedRegex(@"stream total samples: (\d+)")]
-    private static partial Regex SampleCount();
-
-    [GeneratedRegex(@"sample rate: (\d+)")]
-    private static partial Regex SampleRate();
 
     [GeneratedRegex(@"^V[oO]_", RegexOptions.IgnoreCase)]
     private static partial Regex EventKey();

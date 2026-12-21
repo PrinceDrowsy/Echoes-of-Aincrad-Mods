@@ -313,28 +313,21 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var player = Cardinal.Audio.BarkCatalogue.Player(game);
         Assert.Equal(24, player.Count);
         var thanks = player.Single(b => b.Kind == "Thanks");
-        var voices = new Cardinal.Audio.VoiceLines(game, fixture.Settings);
-        Assert.Equal(12, voices.PlayerVoices(thanks.Event).Count);
-        // "Got it." runs well under two seconds in every voice; the scene waits out the longest.
-        var response = player.Single(b => b.Kind == "Response");
-        var longest = voices.Longest(response.Event);
-        Assert.InRange(longest, 0.3, 2.0);
+        Assert.Equal(12, new Cardinal.Audio.VoiceLines(game, fixture.Settings).PlayerVoices(thanks.Event).Count);
         var keys = LineTemplate.Add(game, project, new NewChoice(script, "13", ["Sure, I'll help.", "Not right now."],
             [new ChoiceReply("Oh, thank you!", "Sub_gev_S50_01_01_00400"), new ChoiceReply("Maybe next time, then.", Silent: true)],
-            [new SaidLine(response.Event, longest), new SaidLine(player.Single(b => b.Kind == "Apology").Event, 1.0)], Look: true));
+            [player.Single(b => b.Kind == "Response").Event, player.Single(b => b.Kind == "Apology").Event], [Gesture.Nod, Gesture.Shake]));
         Assert.Equal(2, keys.Count);
         Assert.Equal("Sure, I'll help.", project.FindAddedText(Game.TextNamespace, keys[0])?.English);
 
         var graph = project.AddedAssets.Single(a => a.Name == script).Package;
         var choice = Assert.Single(project.AddedNodes, n => n.Kind == "FlowNode_Choice_C");
         Assert.Equal(["0", "1"], choice.Links.Keys.Order());
-        var replies = project.AddedNodes.Where(n => n.Kind == "FlowNode_Talk_C").ToList();
-        Assert.Equal(2, replies.Count);
-        Assert.Contains(replies, r => project.FindAddedText(Game.TextNamespace, r.Fields["TextID"])?.English == "Ayla: Oh, thank you!");
-        // Both branches go on to where the line went before, and the line now leads to the question.
-        Assert.Single(replies.Select(r => r.Links["Completed"]).Distinct());
-        Assert.Equal(choice.Node, project.NodeChanges.Single(c => c.Asset == graph && c.Links?.ContainsValue(choice.Node) == true).Links!.Values.Single(v => v == choice.Node));
-
+        // Two replies from Ayla, and two answers the player says as lines of their own, words and all.
+        var lines = project.AddedNodes.Where(n => n.Kind == "FlowNode_Talk_C").ToList();
+        Assert.Equal(4, lines.Count);
+        Assert.Contains(lines, r => project.FindAddedText(Game.TextNamespace, r.Fields["TextID"])?.English == "Ayla: Oh, thank you!");
+        Assert.Equal(keys, lines.Where(l => !l.Fields.ContainsKey("Target.ID")).Select(l => l.Fields["TextID"]).Order());
         Assert.Empty(ModBuilder.Check(game, fixture.Settings, project));
         ModBuilder.Install(game, fixture.Settings, project, false);
         using var modded = Game.Open(fixture.Settings, true);
@@ -343,22 +336,23 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.Equal(keys, asked.Fields["ChoiceText"]!.Select(t => (string)t["Key"]!));
         Assert.All(asked.Fields["ChoiceText"]!, t => Assert.Contains("ST_GeneralLocalizeList", (string)t["TableId"]!));
         Assert.Equal(["0", "1"], asked.Links.Select(l => l.Output).Order());
-        // Picking the first answer turns to the player, who says their Response ("Got it.") in their own voice, and the
-        // reply waits until the longest voice is done.
-        var turn = built.Steps.Single(s => s.Id == asked.Links.Single(l => l.Output == "0").To);
-        Assert.Equal("FlowNode_ChangeViewTarget", turn.Kind);
-        // The starter never looks at the player, so the shot is lent and framed the way the game frames the player most.
-        Assert.Contains("BP_GeneralEventCamera_4P_BS_R", turn.Fields["CameraClass"]!.ToString());
-        var said = built.Steps.Single(s => s.Id == turn.Links.Single().To);
-        Assert.Equal("FlowNode_PlayAkEvent", said.Kind);
-        var wait = built.Steps.Single(s => s.Id == said.Links.Single().To);
-        Assert.Equal("FlowNode_RODTimer", wait.Kind);
-        Assert.InRange((double)wait.Fields["CompletionTime"]!, longest, longest + 0.5);
-        // Then the reply, opening with its own bark on the NPC.
-        var reply = built.Steps.Single(s => s.Id == wait.Links.Single(l => l.Output == "Completed").To);
-        Assert.Equal(("FlowNode_PlayAkEvent", "EFlowTarget::NPC"), (reply.Kind, (string?)reply.Fields["Target"]!["Target"]));
-        Assert.Equal("EFlowTarget::Hero", (string?)said.Fields["Target"]!["Target"]);
-        Assert.Contains("Play_VOFX_Chat_Response", said.Fields["AkEvent"]!.ToString());
+        // Staged the way side story 2028's offer is: the player looks at Ayla and the camera finds them before the menu...
+        var before = built.Steps.Single(s => s.Links.Any(l => l.To == asked.Id));
+        Assert.Equal("FlowNode_ChangeViewTarget", before.Kind);
+        Assert.Equal("Speaker", (string?)before.Fields["TargetInfo"]!["ID"]);
+        Assert.Null(before.Fields["TargetInfo"]!["Target"]);
+        Assert.Contains("4P_US_R", before.Fields["CameraClass"]!.ToString());
+        // ...and the first answer runs nod, face, look, a moment, the camera on them, their bark, their own line, a beat,
+        // then the camera back on Ayla for her reply.
+        var kinds = new List<string>();
+        for (var step = built.Steps.Single(s => s.Id == asked.Links.Single(l => l.Output == "0").To); kinds.Count < 11;
+             step = built.Steps.Single(s => s.Id == step.Links.First().To))
+            kinds.Add(Script.KindName(step.Kind));
+        Assert.Equal(["PlayAnimation", "SetEmotion", "LookAt", "RODTimer", "ChangeViewTarget", "PlayAkEvent", "Talk (Blueprint)", "RODTimer",
+            "ChangeViewTarget", "PlayAkEvent", "Talk (Blueprint)"], kinds);
+        var own = built.Steps.Single(s => s.Kind == "FlowNode_Talk_C" && (string?)s.Fields["TextID"] == keys[0]);
+        Assert.Null(own.Fields["Target"]);
+        Assert.Equal(id.ToString(), (string?)own.Fields["SpeakerLookAtTarget"]!["ID"]);
     }
 
     [Fact]

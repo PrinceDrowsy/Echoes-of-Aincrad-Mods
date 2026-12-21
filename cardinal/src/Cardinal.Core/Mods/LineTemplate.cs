@@ -15,17 +15,16 @@ namespace Cardinal.Mods;
 public sealed record NewLine(string Script, string At, string Text, string? Voice = null, bool Before = false, bool Camera = false, bool Silent = false);
 
 /// <summary>
-/// A question for the player right after the line At of Script: two to four Answers to pick from, and for each, if
-/// Replies are given, what the line's speaker says back. Said gives an answer a player bark (an event from
-/// BarkCatalogue.Player, or null), which the player says in their own voice the moment they pick it, and the scene waits
-/// for it before going on; with Look, the camera turns to the player while they say it. Every branch then goes on to where
-/// the scene was going.
+/// A question for the player right after the line At of Script: two to four Answers to pick from. Each answer is said by
+/// the player as a line of their own, staged the way the game's choices are, with a player bark from Said (an event from
+/// BarkCatalogue.Player) in the voice they picked in the creator, and a gesture; then, if Replies are given, the line's
+/// speaker answers back. Every branch then goes on to where the scene was going.
 /// </summary>
 public sealed record NewChoice(string Script, string At, IReadOnlyList<string> Answers, IReadOnlyList<ChoiceReply>? Replies = null,
-    IReadOnlyList<SaidLine?>? Said = null, bool Look = false);
+    IReadOnlyList<string?>? Said = null, IReadOnlyList<Gesture>? Gestures = null);
 
-/// <summary>A player bark an answer is said with: its event, and how long its longest voice runs, which the scene waits out.</summary>
-public sealed record SaidLine(string Event, double Seconds);
+/// <summary>How the player moves as they answer: not at all, a nod, or a shake of the head.</summary>
+public enum Gesture { None, Nod, Shake }
 
 /// <summary>What the speaker says back to one answer: its words, and a bark to voice it or silence on purpose.</summary>
 public sealed record ChoiceReply(string Text, string? Voice = null, bool Silent = false);
@@ -40,10 +39,12 @@ public static partial class LineTemplate
     const string Talk = "FlowNode_Talk_C", Out = "Completed", TalkInfo = "TalkInfoArray";
     const string Bark = "FlowNode_PlayAkEvent", Shot = "FlowNode_ChangeViewTarget", StepOut = "Out", Choice = "FlowNode_Choice_C", Timer = "FlowNode_RODTimer";
 
-    const string HeroFraming = "/Game/ROD/Blueprints/GeneralEvent/Camera/BP_GeneralEventCamera_4P_BS_R.BP_GeneralEventCamera_4P_BS_R_C";
+    // The game's shots of the player: from the waist up while they choose, closer while they answer.
+    const string Choosing = "/Game/ROD/Blueprints/GeneralEvent/Camera/BP_GeneralEventCamera_4P_US_R.BP_GeneralEventCamera_4P_US_R_C",
+        Speaking = "/Game/ROD/Blueprints/GeneralEvent/Camera/BP_GeneralEventCamera_4P_BS_R.BP_GeneralEventCamera_4P_BS_R_C";
 
-    // A beat after the player's line before the reply, the way people leave a moment before answering.
-    const double Breath = 0.3;
+    // A beat after the player's line before the reply, and the moment the game gives each camera cut to land.
+    const string Breath = "0.3", Settle = "0.02";
 
     // New lines count up from here, far above the game's own numbers, so lines a game update adds can't take their keys.
     const int First = 90000, Gap = 10;
@@ -75,43 +76,115 @@ public static partial class LineTemplate
             throw new EditException("Give one reply per answer, or none at all; an answer without one goes straight on.");
         if (choice.Said is { } spoken && spoken.Count != choice.Answers.Count)
             throw new EditException("Give one player bark per answer, or none at all; leave an answer's empty to keep it unspoken.");
+        if (choice.Gestures is { } moves && moves.Count != choice.Answers.Count)
+            throw new EditException("Give one gesture per answer, or none at all.");
         var at = Locate(game, project, choice.Script, choice.At);
         var next = at.Next ?? throw new EditException($"Step {choice.At} leads nowhere, so there's no place after it for a choice.");
-        // Answers are the player's words, so they carry no speaker's label; the game's own say things like "Nod".
+        var npc = Who(project, at) ?? throw new EditException($"Step {choice.At} has no speaker for the player to answer.");
         var keys = new List<string>();
         var answers = new Dictionary<string, string>();
         var links = new Dictionary<string, string>();
+        string Lead(string head, AddedNode step, string output = StepOut) => Before(project, at.Script, at.Graph, head, step, output);
+
+        // Each answer plays the way the game's own choices do (quest 20020's offer, say): the player reacts, looks at
+        // whoever asked, the camera finds them, and they say their answer as a line of their own, in their own voice
+        // when it has a bark; then the camera goes back and the reply comes. The line is what waits for the voice.
         for (var i = 0; i < choice.Answers.Count; i++)
         {
+            // Answers are the player's words, so they carry no speaker's label; the game's own say things like "Nod".
             var key = NextKey(at.Lines, project, at.Namespace, at.Prefix);
             project.SetAddedText(new AddedText(at.Namespace, key, new() { [Text.GameText.English] = choice.Answers[i].Trim() }));
+            project.SetListEntry(new ListEntry(at.Data, "", TalkInfo, at.From, Unvoiced(at.Entries[at.From], key, [])));
             keys.Add(key);
             answers[$"ChoiceText[{i}]"] = $"{at.Table}.{at.Namespace} {key}";
+
             var branch = choice.Replies?[i] is { } reply
-                ? Write(game, project, at, reply.Text, reply.Voice, reply.Silent, false, next).Head
-                : next;
-            // The player says their answer in the voice they picked in the creator: one event, whichever voice that is. A
-            // sound doesn't wait for itself, so a timer as long as its longest voice keeps the reply from talking over it.
-            if (choice.Said?[i] is { } said)
+                ? Write(game, project, at, reply.Text, reply.Voice, reply.Silent, true, next).Head
+                : Lead(next, Camera(game, project, at.Script, at.Graph, npc, choice.At));
+            branch = Lead(branch, Step(Timer, new() { ["CompletionTime"] = Breath }), Out);
+            var gesture = choice.Gestures?[i] ?? Gesture.None;
+            var line = new Dictionary<string, string>
             {
-                var wait = Math.Round(said.Seconds + Breath, 2).ToString(CultureInfo.InvariantCulture);
-                branch = Before(project, at.Script, at.Graph, branch, new AddedNode(at.Graph, "", Timer, new() { ["CompletionTime"] = wait }, []), Out);
-                branch = Before(project, at.Script, at.Graph, branch, new AddedNode(at.Graph, "", Bark, new()
+                ["TextID"] = key,
+                ["EventTalkData"] = at.Data,
+                ["bDisableSkip"] = "true",
+                ["LookAtMode"] = "EGEVLookAtMode::Nod",
+                ["SpeakerLookAtTarget.Target"] = npc.Kind,
+                ["SpeakerLookAtTarget.ID"] = npc.Who,
+            };
+            if (Moods.TryGetValue(gesture, out var mood))
+                line["Emotion"] = mood.Emotion;
+            branch = Lead(branch, Step(Talk, line), Out);
+            if (choice.Said?[i] is { Length: > 0 } said)
+                branch = Lead(branch, Step(Bark, new()
                 {
-                    ["AkEvent"] = said.Event,
+                    ["AkEvent"] = said,
                     ["bSpecifyTarget"] = "true",
                     ["Target.Target"] = "EFlowTarget::Hero",
                     ["Target.ID"] = "Speaker",
-                }, []));
-                if (choice.Look)
-                    branch = Before(project, at.Script, at.Graph, branch, HeroShot(game, project, at));
+                }));
+            branch = Lead(branch, PlayerShot(Speaking));
+            branch = Lead(branch, Step(Timer, new() { ["CompletionTime"] = Settle }), Out);
+            branch = Lead(branch, LookingAt(npc, nod: true));
+            if (Moods.TryGetValue(gesture, out mood))
+            {
+                branch = Lead(branch, Step("FlowNode_SetEmotion", new() { ["Target.ID"] = "Speaker", ["Emotion"] = mood.Emotion }));
+                branch = Lead(branch, Step("FlowNode_PlayAnimation", new() { ["Target.ID"] = "Speaker", ["Montage"] = mood.Montage }));
             }
             links[i.ToString(CultureInfo.InvariantCulture)] = branch;
         }
+
+        // Before the question, the player looks at whoever asked and the camera finds them, so they see themselves choose.
         var id = NewId(at.Script, project, at.Graph);
         project.SetAddedNode(new AddedNode(at.Graph, id, Choice, answers, links));
-        Follow(project, at, id);
+        var head = Lead(id, PlayerShot(Choosing));
+        head = Lead(head, Step(Timer, new() { ["CompletionTime"] = Settle }), Out);
+        head = Lead(head, LookingAt(npc, nod: false));
+        Follow(project, at, head);
         return keys;
+
+        AddedNode Step(string kind, Dictionary<string, string> fields) => new(at.Graph, "", kind, fields, []);
+
+        // The game writes the player as the ID Speaker and no Target at all; naming Hero outright isn't the same to a
+        // camera, which then finds whoever stands in the wrong spot. Sneaky! (・_・;)
+        AddedNode PlayerShot(string framing) => Step(Shot, new() { ["TargetInfo.ID"] = "Speaker", ["CameraClass"] = framing });
+
+        AddedNode LookingAt((string Kind, string Who) whom, bool nod)
+        {
+            var look = new Dictionary<string, string> { ["Target.ID"] = "Speaker", ["LookAtTarget.Target"] = whom.Kind, ["LookAtTarget.ID"] = whom.Who };
+            if (nod)
+                look["LookAtMode"] = "EGEVLookAtMode::Nod";
+            return Step("FlowNode_LookAt", look);
+        }
+    }
+
+    // The game's two answers to an offer: a nod with a smile, or a shake of the head with a sad face.
+    static readonly Dictionary<Gesture, (string Montage, string Emotion)> Moods = new()
+    {
+        [Gesture.Nod] = ("/Game/ROD/ANM/CHR/Humans/Hero/Male/NON/00/EvAct/Agree_00/AM_HS_Male_NON_00_EvAct_Agree_00", "EEmotionType::Joy00"),
+        [Gesture.Shake] = ("/Game/ROD/ANM/CHR/Humans/Hero/Male/NON/00/EvAct/Disagree_00/AM_HS_Male_NON_00_EvAct_Disagree_00", "EEmotionType::Sorrow01"),
+    };
+
+    // The speaker of the line at place, as the project leaves it: its kind of target and ID.
+    static (string Kind, string Who)? Who(ModProject project, Place at) =>
+        at.Talk.Fields["Target"] is JObject target
+            ? ((string)target["Target"]!, project.FindNode(at.Graph, at.Talk.Id)?.Fields.GetValueOrDefault("Target.ID") ?? (string)target["ID"]!)
+            : null;
+
+    // A talk data entry for a line of its own: a copy of entry, unvoiced, with the borrowed lip sync or none.
+    static Dictionary<string, string> Unvoiced(JToken entry, string key, Dictionary<string, string> voice)
+    {
+        var fields = new Dictionary<string, string> { ["TextID"] = key };
+        if ((bool?)entry["bNoVioce"] != true)
+            fields["bNoVioce"] = "true";
+        if (entry["Voice"] is { Type: not JTokenType.Null })
+            fields["Voice"] = "";
+        foreach (var name in new[] { "LipSyncData_Ja", "LipSyncData_En" })
+            if (voice.TryGetValue(name, out var lips))
+                fields[name] = lips;
+            else if (entry[name] is { Type: not JTokenType.Null })
+                fields[name] = "";
+        return fields;
     }
 
     // Where a new line or choice goes: after the line At, a Talk step of the game's or one the project added, and what
@@ -174,17 +247,8 @@ public static partial class LineTemplate
         // The copy keeps the speaker's table and settings but never speaks itself: a voiced line ends with its voice, so
         // a bark would wipe a long line off the screen after a second. Unvoiced, the game holds it for a reading time
         // worked out from its length, while the bark plays beside it and its lip sync still moves the mouth.
-        var fields = new Dictionary<string, string> { ["TextID"] = key };
         var voice = voiceKey is { } borrowed ? Recording(game, borrowed) : [];
-        if ((bool?)entry["bNoVioce"] != true)
-            fields["bNoVioce"] = "true";
-        if (entry["Voice"] is { Type: not JTokenType.Null })
-            fields["Voice"] = "";
-        foreach (var name in new[] { "LipSyncData_Ja", "LipSyncData_En" })
-            if (voice.TryGetValue(name, out var lips))
-                fields[name] = lips;
-            else if (entry[name] is { Type: not JTokenType.Null })
-                fields[name] = "";
+        var fields = Unvoiced(entry, key, voice);
 
         var said = new Dictionary<string, string>(project.FindNode(graph, talk.Id)?.Fields ?? []) { ["TextID"] = key };
         // A bark makes a written line sound like the game's own, so going without one is a choice, never a slip.
@@ -201,9 +265,7 @@ public static partial class LineTemplate
             if ((bool?)talk.Fields[setting] == true)
                 said[setting] = "false";
         project.SetAddedNode(new AddedNode(graph, id, Talk, said, new() { [Out] = next }) { From = talk.Id });
-        var speaker = talk.Fields["Target"] is JObject target
-            ? ((string)target["Target"]!, said.GetValueOrDefault("Target.ID") ?? (string)target["ID"]!)
-            : ((string, string)?)null;
+        var speaker = Who(project, at);
         var head = id;
         // The bark goes off on the speaker just before the line, as the game's own scenes play a voice on a character,
         // and doesn't wait for itself to finish.
@@ -241,26 +303,6 @@ public static partial class LineTemplate
         var id = NewId(script, project, graph);
         project.SetAddedNode(step with { Node = id, Links = new() { [output] = head } });
         return id;
-    }
-
-    // A copy of one of the scene's own shots of the player, as the scene frames them when they react. A scene that never
-    // looks at the player lends one of its other shots instead, aimed at the player and framed the way the game frames
-    // them most: the mirrored bust shot, since an NPC's framing stands the camera on the NPC's side and finds whoever's
-    // near them instead.
-    static AddedNode HeroShot(Game game, ModProject project, Place at)
-    {
-        var shots = Owned(game, project, at.Script, at.Graph).Where(s => s.Kind == Shot && s.Fields["TargetInfo"] is JObject).ToList();
-        var hero = shots.FirstOrDefault(s => (string?)s.Fields["TargetInfo"]!["Target"] is null or "EFlowTarget::Hero" && (string?)s.Fields["TargetInfo"]!["ID"] == "Speaker");
-        var shot = hero ?? shots.FirstOrDefault()
-                   ?? throw new EditException($"{at.Script.Source.Name} has no camera shots at all, so the answer can't turn to the player.");
-        var fields = new Dictionary<string, string>(project.FindNode(at.Graph, shot.Id)?.Fields ?? []);
-        if (hero is null)
-        {
-            fields["TargetInfo.Target"] = "EFlowTarget::Hero";
-            fields["TargetInfo.ID"] = "Speaker";
-            fields["CameraClass"] = HeroFraming;
-        }
-        return new AddedNode(at.Graph, "", Shot, fields, []) { From = shot.Id };
     }
 
     // A copy of one of the scene's own shots of the speaker, so the cut looks like the rest of the scene.
