@@ -281,7 +281,10 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         // Looking like someone else, in another town, works the same: the giver's lines include the hero's, which name nobody.
         var elsewhere = new ModProject { Name = "Elsewhere" };
         QuestTemplate.Add(game, fixture.Settings, elsewhere, new NewQuest(20020, quest, "Rats in the Cellar", "Clear them out."));
-        NpcTemplate.Add(game, fixture.Settings, elsewhere, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Gives: quest, Name: "Ayla"));
+        var away = NpcTemplate.Add(game, fixture.Settings, elsewhere, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Gives: quest, Name: "Ayla"));
+        // The thank-you scene walks the giver to a spot in Urbas, which Horunka's map doesn't have.
+        Assert.Contains("EV_URBAS_Gate_TA_01", away[0]);
+        Assert.DoesNotContain(notes, n => n.Contains("EV_URBAS"));
         Assert.Equal("ERODTown::Hornca", elsewhere.FindRow("Story/SubStories", id.ToString())!.Fields["ProgressInfo[0].Town"]);
         // Named, its own lines say so in place of the giver's label; the hero's nod stays the hero's.
         var words = elsewhere.AddedText.Where(t => t.Key.StartsWith($"Npc_{id}_")).Select(t => t.English).ToList();

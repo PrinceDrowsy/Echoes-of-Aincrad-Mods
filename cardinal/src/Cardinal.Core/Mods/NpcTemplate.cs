@@ -189,8 +189,17 @@ public static partial class NpcTemplate
                 : $"its own copy of {talks[0].From}: its steps that named NPC {speaker} now name it";
         if (pinned > 0)
             spoken += $", and its story stays at step {first} wherever the conversation moved it on, so it can be talked to again";
+        // Scenes walk cast characters to named spots of their own town's map, which another town's map doesn't have.
+        var giverTown = npc.Gives is null ? null : (string?)storyRows.Single(r => r.Key == talks[0].Story).Fields["ProgressInfo"]?[0]?["Town"];
+        var walks = giverTown is not null && giverTown != "ERODTown::" + town
+            ? talks.SelectMany(t => t.Steps).Where(s => Script.KindName(s.Kind) == "SetCastCharacterMode")
+                .SelectMany(s => s.Fields["DestinationTargetIDList"] ?? new JArray()).Select(t => t.ToString()).Distinct().ToList()
+            : [];
+        string[] away = walks.Count > 0
+            ? [$"One of its scenes walks it to {string.Join(", ", walks)}, a spot in {giverTown![(giverTown.IndexOf("::") + 2)..]}'s map, where the giver it copies lives. In {shown} there's no such spot, so check that scene in game, or take the walk out on the Scripts tab."]
+            : [];
         return
-        [
+        [.. away,
             $"It looks like NPC {npc.From} and stands in {shown} from the start of the story. Change SequenceData[0].Min in {data} to bring it in later.",
             $"Talking to it plays {string.Join(", ", talks.Select(t => t.Package[(t.Package.LastIndexOf('/') + 1)..]))}: {spoken}. Its lines go in its own talk data, {talkData[0].Package}. Add more with new line --script {talks[0].Package[(talks[0].Package.LastIndexOf('/') + 1)..]}.",
             $"Its side story {id} only starts with Cardinal's Errand installed, so list that mod as a requirement.",
