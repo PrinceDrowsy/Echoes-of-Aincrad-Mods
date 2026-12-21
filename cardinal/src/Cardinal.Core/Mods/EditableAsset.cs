@@ -28,6 +28,12 @@ public sealed class EditableAsset
     /// </summary>
     public Func<string, (string Package, string Name)?>? ClassOf { get; set; }
 
+    /// <summary>
+    /// For a Blueprint step kind the mappings don't list, such as FlowNode_Choice_C: its package and the nearest native
+    /// class up its family, whose fields it has. Unset, such steps can only be copies of ones already in the graph.
+    /// </summary>
+    public Func<string, (string Package, string Native)?>? BlueprintKind { get; set; }
+
     // Each Blueprint class met while loading, and the class it extends, so a Blueprint's defaults can be read through
     // the nearest class the mappings know.
     readonly Dictionary<string, string> parents;
@@ -586,7 +592,7 @@ public sealed class EditableAsset
         var (graphIndex, graph) = Graph();
         var steps = (MapPropertyData)graph.Data.First(p => p.Name.ToString() == "Nodes");
         var source = added.From is { } from ? Copied(from, added.Kind)
-            : Schema(added.Kind).ModulePath.StartsWith("/Game/")
+            : Schema(added.Kind).ModulePath.StartsWith("/Game/") && !vouched.Contains(added.Kind)
                 ? throw new EditException($"{added.Kind} is made in Blueprint, so a new one starts as a copy: set from to one in the graph.")
                 : null;
         var sibling = source ?? asset.Exports.OfType<NormalExport>().First(e => NodeGuid(e) is not null);
@@ -677,6 +683,12 @@ public sealed class EditableAsset
     {
         foreach (var (name, text) in values)
         {
+            // A brand-new step grows its lists too, an entry at a time, as in ChoiceText[0], ChoiceText[1].
+            if (grow && ListIndex.Match(name) is { Success: true } entry)
+            {
+                SetValue(GrowList(data, entry.Groups[1].Value, int.Parse(entry.Groups[2].Value, CultureInfo.InvariantCulture), fields), text, commit);
+                continue;
+            }
             // A path reaches into a stored field, as in Target.ID or Members[0].ID.
             if (name.IndexOfAny(['.', '[']) >= 0)
             {
@@ -786,9 +798,29 @@ public sealed class EditableAsset
         index.IsImport() ? index.ToImport(asset) : throw new EditException("That step's kind isn't one Cardinal can change.");
 
     UsmapSchema Schema(string name) =>
-        asset.Mappings.Schemas.TryGetValue(name, out var schema)
+        asset.Mappings.Schemas.TryGetValue(name, out var schema) || Vouch(name) && asset.Mappings.Schemas.TryGetValue(name, out schema)
             ? schema
             : throw new EditException($"The game has no kind of step called {name}.");
+
+    // Blueprint step kinds the mappings didn't list, which BlueprintKind vouched for: they can be made fresh.
+    readonly HashSet<string> vouched = [];
+
+    // A Blueprint kind the mappings don't list gets a layout of its own that adds nothing to the native class it grows
+    // from, under its short name and its full path, the two ways UAssetAPI asks for it. Only kinds whose Blueprint
+    // keeps no fields of its own fit that, like FlowNode_Choice_C over FlowNode_ChoiceBase.
+    bool Vouch(string kind)
+    {
+        if (BlueprintKind?.Invoke(kind) is not { } blueprint || !asset.Mappings.Schemas.TryGetValue(blueprint.Native, out var native))
+            return false;
+        var layout = new UsmapSchema(kind, native.Name, 0, new System.Collections.Concurrent.ConcurrentDictionary<int, UsmapProperty>(), false, native.ModulePath, true)
+        {
+            ModulePath = blueprint.Package,
+        };
+        asset.Mappings.Schemas[kind] = layout;
+        asset.Mappings.Schemas[$"{blueprint.Package}.{kind}"] = layout;
+        vouched.Add(kind);
+        return true;
+    }
 
     IEnumerable<UsmapSchema> Lineage(UsmapSchema schema)
     {
@@ -796,11 +828,15 @@ public sealed class EditableAsset
             yield return s;
     }
 
-    PropertyData NewProperty(UsmapProperty field)
+    PropertyData NewProperty(UsmapProperty field) => NewProperty(field.Name, field.PropertyData);
+
+    PropertyData NewProperty(string field, UsmapPropertyData kind)
     {
-        var name = Name(field.Name);
-        return field.PropertyData switch
+        var name = Name(field);
+        return kind switch
         {
+            { Type: EPropertyType.TextProperty } => new TextPropertyData(name),
+            UsmapArrayData list => new ArrayPropertyData(name) { ArrayType = Name(list.InnerType.Type.ToString()), Value = [] },
             { Type: EPropertyType.BoolProperty } => new BoolPropertyData(name),
             { Type: EPropertyType.IntProperty } => new IntPropertyData(name),
             { Type: EPropertyType.FloatProperty } => new FloatPropertyData(name),
@@ -810,8 +846,23 @@ public sealed class EditableAsset
             { Type: EPropertyType.ObjectProperty } => new ObjectPropertyData(name),
             { Type: EPropertyType.SoftObjectProperty } => new SoftObjectPropertyData(name),
             UsmapStructData s => new StructPropertyData(name, Name(s.StructType)) { Value = [] },
-            _ => throw new EditException($"{field.Name} is a {field.PropertyData.Type} field, which Cardinal can't set where it isn't stored yet."),
+            _ => throw new EditException($"{field} is a {kind.Type} field, which Cardinal can't set where it isn't stored yet."),
         };
+    }
+
+    static readonly System.Text.RegularExpressions.Regex ListIndex = new(@"^(\w+)\[(\d+)\]$");
+
+    // A new step's list, made if need be, with entries added up to index, each a fresh value of the list's kind.
+    PropertyData GrowList(List<PropertyData> data, string name, int index, Dictionary<string, UsmapProperty> fields)
+    {
+        var field = fields.GetValueOrDefault(name) ?? throw new EditException($"There's no list {name} here.");
+        if (field.PropertyData is not UsmapArrayData kind)
+            throw new EditException($"{name} isn't a list.");
+        if (data.FirstOrDefault(p => p.Name.ToString() == name) is not ArrayPropertyData list)
+            data.Add(list = (ArrayPropertyData)NewProperty(field));
+        while (list.Value.Length <= index)
+            list.Value = [.. list.Value, NewProperty(name, kind.InnerType)];
+        return list.Value[index];
     }
 
     // Down a path of plain groups, making each part the step doesn't store yet from the mappings, as in Target.ID.
@@ -936,6 +987,18 @@ public sealed class EditableAsset
                 break;
             case StrPropertyData str:
                 if (commit) str.Value = new FString(text);
+                break;
+            // A line of text from a string table, written as the table's path and the key: TABLE KEY.
+            case TextPropertyData line:
+                var cut = text.LastIndexOf(' ');
+                if (cut <= 0 || !text.StartsWith("/Game/"))
+                    throw Expected("a string table's path and a key, as in /Game/ROD/DataAssets/StringTable/ST_GeneralLocalizeList.ST_GeneralLocalizeList Npc_90000_00100", property);
+                if (commit)
+                {
+                    line.HistoryType = TextHistoryType.StringTableEntry;
+                    line.TableId = Name(text[..cut]);
+                    line.Value = new FString(text[(cut + 1)..]);
+                }
                 break;
             case EnumPropertyData enumeration:
                 var value = EnumValue(enumeration.EnumType?.ToString(), text, property);

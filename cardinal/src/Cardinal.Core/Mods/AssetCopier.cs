@@ -30,6 +30,36 @@ public static partial class AssetCopier
         return type?.Outer is { } outer ? (outer.Name.Text, type.Name.Text) : null;
     }
 
+    /// <summary>
+    /// A Blueprint class such as FlowNode_Choice_C, by name: its package and the first native class up its family, whose
+    /// fields it has. Null when the game has no Blueprint of that name, or when it keeps fields of its own.
+    /// </summary>
+    public static (string Package, string Native)? BlueprintKind(Game game, string kind)
+    {
+        if (!kind.EndsWith("_C"))
+            return null;
+        var file = game.Provider.Files.Keys.FirstOrDefault(f => f.EndsWith($"/{kind[..^2]}.uasset", StringComparison.OrdinalIgnoreCase));
+        if (file is null || game.Package(file) is not IoPackage loaded)
+            return null;
+        var package = "/Game/" + file[Game.ContentRoot.Length..^".uasset".Length];
+        // Fields a Blueprint adds aren't in the mappings, and a step written without them would be read wrong.
+        if (game.Provider.LoadPackageObject<CUE4Parse.UE4.Objects.UObject.UStruct>($"{package}.{kind}").ChildProperties is { Length: > 0 })
+            return null;
+        // Up the family until a class from a /Script module: that one the mappings know.
+        var (from, name) = (loaded, kind);
+        while (true)
+        {
+            var at = Array.FindIndex(from.ExportMap, e => from.NameMap[(int)e.ObjectName.NameIndex].Name == name);
+            if (at < 0 || from.ResolveObjectIndex(from.ExportMap[at].SuperIndex) is not { Outer.Name.Text: var outer } super)
+                return null;
+            if (outer.StartsWith("/Script/"))
+                return (package, super.Name.Text);
+            if (game.Package(game.Spelling(File(outer))) is not IoPackage up)
+                return null;
+            (from, name) = (up, super.Name.Text);
+        }
+    }
+
     /// <summary>The same, where a package can also be one of the mod's own copies, which holds what its source holds.</summary>
     public static (string Package, string Name)? ClassOf(Game game, string package, IEnumerable<AssetCopy> copies) =>
         ClassOf(game, package)
@@ -53,6 +83,7 @@ public static partial class AssetCopier
             return null;
         var source = EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), File(copy.From));
         source.ClassOf = package => ClassOf(game, package, others ?? []);
+        source.BlueprintKind = kind => BlueprintKind(game, kind);
         return source.Check(copy);
     }
 

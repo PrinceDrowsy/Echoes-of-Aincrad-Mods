@@ -171,6 +171,7 @@ public static class ModBuilder
         {
             var asset = EditableAsset.Copy(settings, mappings, copy);
             asset.ClassOf = ClassOf;
+            asset.BlueprintKind = kind => AssetCopier.BlueprintKind(game, kind);
             assets[asset.File] = asset;
             plan.Assets.Add(asset);
             if (copy.Fields.Count > 0)
@@ -182,6 +183,7 @@ public static class ModBuilder
             {
                 assets[file] = asset = EditableAsset.Load(settings, mappings, file);
                 asset.ClassOf = ClassOf;
+                asset.BlueprintKind = kind => AssetCopier.BlueprintKind(game, kind);
                 plan.Assets.Add(asset);
             }
             return asset;
