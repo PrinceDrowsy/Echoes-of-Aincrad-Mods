@@ -8,6 +8,9 @@ namespace Cardinal.Audio;
 /// <summary>A short voiced line a character can say under a new line: whose voice it is, its text key, words and mood.</summary>
 public sealed record Bark(string Voice, string Speaker, string Key, string Text, string Mood);
 
+/// <summary>A short line the player says in their own voice: its kind, as in Thanks, and the event that plays it in whichever of the creator's voices they picked.</summary>
+public sealed record PlayerBark(string Kind, string Event);
+
 /// <summary>
 /// The game's barks, by the voice that recorded them: each character's own short voiced lines, the Persona way of giving
 /// a written line a voice. Built from the player's own copy, never shipped.
@@ -53,6 +56,27 @@ public static partial class BarkCatalogue
             ? copy.From[(copy.From.LastIndexOf('_') + 1)..]
             : speaker;
 
+    /// <summary>
+    /// The player's barks: a quick chat every one of the creator's twelve voices recorded, each kind one event that speaks
+    /// in the voice the player picked, so a line can be said in their own voice whoever they are. The game ships no words
+    /// for them, so they go by kind; play one to hear how each voice puts it.
+    /// </summary>
+    public static IReadOnlyList<PlayerBark> Player(Game game) =>
+        game.Provider.Files.Keys.Select(f => PlayerEvent().Match(f)).Where(m => m.Success)
+            .Select(m => new PlayerBark(Kind(m.Groups[2].Value), "/Game/" + m.Groups[1].Value))
+            .DistinctBy(b => b.Event, StringComparer.OrdinalIgnoreCase).OrderBy(b => b.Kind).ToList();
+
+    // DontMind is "Don't mind", and the event the game spells Reparation is the voices saying they're getting ready.
+    static string Kind(string name) => name switch
+    {
+        "DontMind" => "Don't mind",
+        "GoodBye" => "Goodbye",
+        "Reparation" or "reparation" => "Getting ready",
+        _ => Sentence(CamelCase().Replace(name, " $1")),
+    };
+
+    static string Sentence(string words) => char.ToUpperInvariant(words[0]) + words[1..].ToLowerInvariant();
+
     // A rough first sort by the words, good enough to browse by; anything it can't place is just "other".
     static string Mood(string words)
     {
@@ -84,4 +108,10 @@ public static partial class BarkCatalogue
 
     [GeneratedRegex(@"^\{Rep_PartnerName_(\w+)\}$")]
     private static partial Regex PartnerName();
+
+    [GeneratedRegex(@"/Content/(.+/Play_VOFX_Chat_(\w+))\.uasset$", RegexOptions.IgnoreCase)]
+    private static partial Regex PlayerEvent();
+
+    [GeneratedRegex(@"(?<=[a-z])([A-Z])")]
+    private static partial Regex CamelCase();
 }

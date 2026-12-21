@@ -61,6 +61,21 @@ public sealed partial class VoiceLines(Game game, Settings settings)
         return recordings;
     }
 
+    /// <summary>
+    /// The creator's twelve voices saying one of the player's barks, by voice (Male A to F, Female A to F), in English:
+    /// what each player hears in their own voice.
+    /// </summary>
+    public IReadOnlyList<(string Voice, VoiceRecording Recording)> PlayerVoices(string eventPackage)
+    {
+        var voiceEvent = game.Load<UAkAudioEvent>(Mods.AssetCopier.File(eventPackage));
+        wwise ??= new WwiseProvider(game.Provider, settings.PaksFolder!);
+        return wwise.ExtractAudioEventSounds(voiceEvent).DistinctBy(s => s.OutputPath)
+            .Select(s => (Sound: s, Voice: PlayerVoice().Match(Path.GetFileName(s.OutputPath))))
+            .Where(s => s.Voice.Success && s.Voice.Groups[3].Value.StartsWith("English"))
+            .Select(s => ($"{(s.Voice.Groups[1].Value == "M" ? "Male" : "Female")} {s.Voice.Groups[2].Value}", new VoiceRecording(s.Voice.Groups[3].Value, null, s.Sound.GetData())))
+            .OrderBy(v => v.Item1).ToList();
+    }
+
     // A soundbank's DIDX chunk indexes the media it carries: ID, offset and size, twelve bytes each.
     HashSet<uint> Media(string bank)
     {
@@ -101,4 +116,8 @@ public sealed partial class VoiceLines(Game game, Settings settings)
 
     [GeneratedRegex(@"\(([^()]*(?:\([^()]*\))?)\)$")]
     private static partial Regex Tag();
+
+    // The sound's name ends with its voice and language, as in Chat_Thanks_PMA (English(US)).
+    [GeneratedRegex(@"_P([MF])([A-F])(?:_\d+)? \((.+)\)")]
+    private static partial Regex PlayerVoice();
 }
