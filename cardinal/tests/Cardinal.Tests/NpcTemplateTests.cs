@@ -297,7 +297,7 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
-    public void ANewNpcAsksAQuestionWithAReplyToEachAnswer()
+    public void ANewNpcOffersDialogueOptionsWithAResponseToEach()
     {
         var game = fixture.Require();
         fixture.ClearMods();
@@ -308,14 +308,14 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Name: "Ayla"));
         var script = $"Flow_npc_{id}";
         Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewChoice(script, "13", ["Only one"])));
-        Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewChoice(script, "13", ["Yes", "No"], [new ChoiceReply("Hm.")])));
+        Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewChoice(script, "13", ["Yes", "No"], [new ChoiceResponse("Hm.")])));
         // The player's own barks: every kind of quick chat, each in all twelve of the creator's voices.
         var player = Cardinal.Audio.BarkCatalogue.Player(game);
         Assert.Equal(24, player.Count);
         var thanks = player.Single(b => b.Kind == "Thanks");
         Assert.Equal(12, new Cardinal.Audio.VoiceLines(game, fixture.Settings).PlayerVoices(thanks.Event).Count);
         var keys = LineTemplate.Add(game, project, new NewChoice(script, "13", ["Sure, I'll help.", "Not right now."],
-            [new ChoiceReply("Oh, thank you!", "Sub_gev_S50_01_01_00400"), new ChoiceReply("Maybe next time, then.", Silent: true)],
+            [new ChoiceResponse("Oh, thank you!", "Sub_gev_S50_01_01_00400"), new ChoiceResponse("Maybe next time, then.", Silent: true)],
             [player.Single(b => b.Kind == "Response").Event, player.Single(b => b.Kind == "Apology").Event], [Gesture.Nod, Gesture.Shake]));
         Assert.Equal(2, keys.Count);
         Assert.Equal("Sure, I'll help.", project.FindAddedText(Game.TextNamespace, keys[0])?.English);
@@ -323,11 +323,11 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var copy = project.AddedAssets.Single(a => a.Name == script);
         var graph = copy.Package;
         var choice = Assert.Single(project.AddedNodes, n => n.Kind == "FlowNode_Choice_C");
-        // The Scripts tab shows the scene as the mod leaves it, where the answers are still the project's own text.
+        // The Scripts tab shows the scene as the mod leaves it, where the options are still the project's own text.
         var scene = Script.Load(game, Script.List(game).Single(s => s.Package.Equals(copy.From, StringComparison.OrdinalIgnoreCase))).With(game, project, graph);
         Assert.Contains(StepText.For(game, Text.GameText.English).Describe(scene, true).Values, d => d.Text.StartsWith("Choice:"));
         Assert.Equal(["0", "1"], choice.Links.Keys.Order());
-        // Two replies from Ayla, and two answers the player says as lines of their own, words and all.
+        // Two responses from Ayla, and two options the player says as lines of their own, words and all.
         var lines = project.AddedNodes.Where(n => n.Kind == "FlowNode_Talk_C").ToList();
         Assert.Equal(4, lines.Count);
         Assert.Contains(lines, r => project.FindAddedText(Game.TextNamespace, r.Fields["TextID"])?.English == "Ayla: Oh, thank you!");
@@ -346,7 +346,7 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.Equal("Speaker", (string?)before.Fields["TargetInfo"]!["ID"]);
         Assert.Null(before.Fields["TargetInfo"]!["Target"]);
         Assert.Contains("4P_US_R", before.Fields["CameraClass"]!.ToString());
-        // The starter chat hides the player, so the choice shows them first and hides them again after each reply.
+        // The starter chat hides the player, so the choice shows them first and hides them again after each response.
         var shown = built.Steps.Single(s => s.Id == Assert.Single(built.Steps.Single(t => t.Id == "24B2B10F-4C28C356-E114F396-B87CEC24").Links).To);
         Assert.Equal("FlowNode_SetActorVisible", shown.Kind);
         Assert.True((bool?)shown.Fields["bVisible"]);
@@ -355,8 +355,8 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var hid = built.Steps.Single(s => s.Id == Assert.Single(thanked.Links).To);
         Assert.Equal("FlowNode_SetActorVisible", hid.Kind);
         Assert.NotEqual(true, (bool?)hid.Fields["bVisible"]);
-        // ...and the first answer runs nod, face, look, a moment, the camera on them, their bark, their own line, a beat,
-        // then the camera back on Ayla for her reply.
+        // ...and the first option runs nod, face, look, a moment, the camera on them, their bark, their own line, a beat,
+        // then the camera back on Ayla for her response.
         var kinds = new List<string>();
         for (var step = built.Steps.Single(s => s.Id == asked.Links.Single(l => l.Output == "0").To); kinds.Count < 11;
              step = built.Steps.Single(s => s.Id == step.Links.First().To))

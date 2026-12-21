@@ -1,13 +1,13 @@
 <Window x:Class="Cardinal.NewChoiceWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="New question" Width="1040" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
+        Title="New dialogue options" Width="1040" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
     <StackPanel Margin="16">
         <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,0,0,8" />
         <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,12"
-                   Text="Two to four answers. The player says the one they pick as a line of their own, with the camera on them, in the voice they chose in the creator when it has a bark; their lips follow it. Give every answer a reply, or none: an answer without one goes straight on. Every answer then goes on to where the scene was going." />
+                   Text="Two to four options. The player says the one they pick as a line of their own, with the camera on them, in the voice they chose in the creator when it has a bark; their lips follow it. Give every option a response, or none: an option without one goes straight on. Every option then goes on to where the scene was going." />
 
-        <Grid x:Name="AnswerGrid">
+        <Grid x:Name="OptionGrid">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="150" />
@@ -20,11 +20,11 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBlock Grid.Column="0" FontWeight="Bold" Text="Answer (English)" />
+            <TextBlock Grid.Column="0" FontWeight="Bold" Text="Option (English)" />
             <TextBlock Grid.Column="1" FontWeight="Bold" Text="Player says" Margin="8,0,0,0" />
             <TextBlock Grid.Column="3" FontWeight="Bold" Text="Gesture" Margin="8,0,0,0" />
-            <TextBlock Grid.Column="4" FontWeight="Bold" Text="Reply" Margin="8,0,0,0" />
-            <TextBlock Grid.Column="5" FontWeight="Bold" Text="Reply's voice" Margin="8,0,0,0" />
+            <TextBlock Grid.Column="4" FontWeight="Bold" Text="Response" Margin="8,0,0,0" />
+            <TextBlock Grid.Column="5" FontWeight="Bold" Text="Response's voice" Margin="8,0,0,0" />
         </Grid>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">

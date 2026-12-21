@@ -15,19 +15,19 @@ namespace Cardinal.Mods;
 public sealed record NewLine(string Script, string At, string Text, string? Voice = null, bool Before = false, bool Camera = false, bool Silent = false);
 
 /// <summary>
-/// A question for the player right after the line At of Script: two to four Answers to pick from. Each answer is said by
+/// Dialogue options for the player right after the line At of Script: two to four Options to pick from. Each option is said by
 /// the player as a line of their own, staged the way the game's choices are, with a player bark from Said (an event from
-/// BarkCatalogue.Player) in the voice they picked in the creator, and a gesture; then, if Replies are given, the line's
-/// speaker answers back. Every branch then goes on to where the scene was going.
+/// BarkCatalogue.Player) in the voice they picked in the creator, and a gesture; then, if Responses are given, the line's
+/// speaker responds. Every branch then goes on to where the scene was going.
 /// </summary>
-public sealed record NewChoice(string Script, string At, IReadOnlyList<string> Answers, IReadOnlyList<ChoiceReply>? Replies = null,
+public sealed record NewChoice(string Script, string At, IReadOnlyList<string> Options, IReadOnlyList<ChoiceResponse>? Responses = null,
     IReadOnlyList<string?>? Said = null, IReadOnlyList<Gesture>? Gestures = null);
 
-/// <summary>How the player moves as they answer: not at all, a nod, or a shake of the head.</summary>
+/// <summary>How the player moves as they speak: not at all, a nod, or a shake of the head.</summary>
 public enum Gesture { None, Nod, Shake }
 
-/// <summary>What the speaker says back to one answer: its words, and a bark to voice it or silence on purpose.</summary>
-public sealed record ChoiceReply(string Text, string? Voice = null, bool Silent = false);
+/// <summary>What the speaker says back to one option: its words, and a bark to voice it or silence on purpose.</summary>
+public sealed record ChoiceResponse(string Text, string? Voice = null, bool Silent = false);
 
 /// <summary>
 /// The "new line" template. A line on screen is three things: its text in the scene's own string table, an entry in the
@@ -39,14 +39,14 @@ public static partial class LineTemplate
     const string Talk = "FlowNode_Talk_C", Out = "Completed", TalkInfo = "TalkInfoArray";
     const string Bark = "FlowNode_PlayAkEvent", Shot = "FlowNode_ChangeViewTarget", StepOut = "Out", Choice = "FlowNode_Choice_C", Timer = "FlowNode_RODTimer";
 
-    // The game's shots of the player: from the waist up while they choose, closer while they answer.
+    // The game's shots of the player: from the waist up while they choose, closer while they speak.
     const string Choosing = "/Game/ROD/Blueprints/GeneralEvent/Camera/BP_GeneralEventCamera_4P_US_R.BP_GeneralEventCamera_4P_US_R_C",
         Speaking = "/Game/ROD/Blueprints/GeneralEvent/Camera/BP_GeneralEventCamera_4P_BS_R.BP_GeneralEventCamera_4P_BS_R_C";
 
     // Any of the game's mouth tracks can be the copy a new one is written over; this one stores every field a frame has.
     const string LipSyncs = "/Game/ROD/DataAssets/LipSync/", Lips = "DA_LipSync_Sub_gev_S50_01_01_00400";
 
-    // A beat after the player's line before the reply, and the moment the game gives each camera cut to land.
+    // A beat after the player's line before the response, and the moment the game gives each camera cut to land.
     const string Breath = "0.3", Settle = "0.02";
 
     // New lines count up from here, far above the game's own numbers, so lines a game update adds can't take their keys.
@@ -68,24 +68,24 @@ public static partial class LineTemplate
     }
 
     /// <summary>
-    /// Adds the question after the line At and returns the answers' text keys. Each answer can have a reply from the
+    /// Adds the dialogue options after the line At and returns the options' text keys. Each option can have a response from the
     /// line's speaker; every branch then goes on to where the scene was going. Throws EditException when it can't.
     /// </summary>
     public static IReadOnlyList<string> Add(Game game, ModProject project, NewChoice choice)
     {
-        if (choice.Answers.Count is < 2 or > 4 || choice.Answers.Any(string.IsNullOrWhiteSpace))
-            throw new EditException("A choice needs two to four answers, each with its words.");
-        if (choice.Replies is { } given && given.Count != choice.Answers.Count)
-            throw new EditException("Give one reply per answer, or none at all; an answer without one goes straight on.");
-        if (choice.Said is { } spoken && spoken.Count != choice.Answers.Count)
-            throw new EditException("Give one player bark per answer, or none at all; leave an answer's empty to keep it unspoken.");
-        if (choice.Gestures is { } moves && moves.Count != choice.Answers.Count)
-            throw new EditException("Give one gesture per answer, or none at all.");
+        if (choice.Options.Count is < 2 or > 4 || choice.Options.Any(string.IsNullOrWhiteSpace))
+            throw new EditException("A choice needs two to four options, each with its words.");
+        if (choice.Responses is { } given && given.Count != choice.Options.Count)
+            throw new EditException("Give one response per option, or none at all; an option without one goes straight on.");
+        if (choice.Said is { } spoken && spoken.Count != choice.Options.Count)
+            throw new EditException("Give one player bark per option, or none at all; leave an option's empty to keep it unspoken.");
+        if (choice.Gestures is { } moves && moves.Count != choice.Options.Count)
+            throw new EditException("Give one gesture per option, or none at all.");
         var at = Locate(game, project, choice.Script, choice.At);
         var next = at.Next ?? throw new EditException($"Step {choice.At} leads nowhere, so there's no place after it for a choice.");
-        var npc = Who(project, at) ?? throw new EditException($"Step {choice.At} has no speaker for the player to answer.");
+        var npc = Who(project, at) ?? throw new EditException($"Step {choice.At} has no speaker for the player to respond to.");
         var keys = new List<string>();
-        var answers = new Dictionary<string, string>();
+        var options = new Dictionary<string, string>();
         var links = new Dictionary<string, string>();
         string Lead(string head, AddedNode step, string output = StepOut) => Before(project, at.Script, at.Graph, head, step, output);
 
@@ -94,14 +94,14 @@ public static partial class LineTemplate
         var hidden = Hidden(game, project, at);
         var rejoin = hidden ? Lead(next, Visible(false)) : next;
 
-        // Each answer plays the way the game's own choices do (quest 20020's offer, say): the player reacts, looks at
-        // whoever asked, the camera finds them, and they say their answer as a line of their own, in their own voice
-        // when it has a bark; then the camera goes back and the reply comes. The line is what waits for the voice.
-        for (var i = 0; i < choice.Answers.Count; i++)
+        // Each option plays the way the game's own choices do (quest 20020's offer, say): the player reacts, looks at
+        // whoever's talking, the camera finds them, and they say their option as a line of their own, in their own voice
+        // when it has a bark; then the camera goes back and the response comes. The line is what waits for the voice.
+        for (var i = 0; i < choice.Options.Count; i++)
         {
-            // Answers are the player's words, so they carry no speaker's label; the game's own say things like "Nod".
+            // Options are the player's words, so they carry no speaker's label; the game's own say things like "Nod".
             var key = NextKey(at.Lines, project, at.Namespace, at.Prefix);
-            project.SetAddedText(new AddedText(at.Namespace, key, new() { [Text.GameText.English] = choice.Answers[i].Trim() }));
+            project.SetAddedText(new AddedText(at.Namespace, key, new() { [Text.GameText.English] = choice.Options[i].Trim() }));
             // The game never moves the player's lips, having nothing for them to follow; a bark gives them something.
             var said = choice.Said?[i] is { Length: > 0 } bark ? bark : null;
             var lips = new Dictionary<string, string>();
@@ -114,10 +114,10 @@ public static partial class LineTemplate
                 }
             project.SetListEntry(new ListEntry(at.Data, "", TalkInfo, at.From, Unvoiced(at.Entries[at.From], key, lips)));
             keys.Add(key);
-            answers[$"ChoiceText[{i}]"] = $"{at.Table}.{at.Namespace} {key}";
+            options[$"ChoiceText[{i}]"] = $"{at.Table}.{at.Namespace} {key}";
 
-            var branch = choice.Replies?[i] is { } reply
-                ? Write(game, project, at, reply.Text, reply.Voice, reply.Silent, true, rejoin).Head
+            var branch = choice.Responses?[i] is { } response
+                ? Write(game, project, at, response.Text, response.Voice, response.Silent, true, rejoin).Head
                 : Lead(rejoin, Camera(game, project, at.Script, at.Graph, npc, choice.At));
             branch = Lead(branch, Step(Timer, new() { ["CompletionTime"] = Breath }), Out);
             var gesture = choice.Gestures?[i] ?? Gesture.None;
@@ -152,9 +152,9 @@ public static partial class LineTemplate
             links[i.ToString(CultureInfo.InvariantCulture)] = branch;
         }
 
-        // Before the question, the player looks at whoever asked and the camera finds them, so they see themselves choose.
+        // Before the options show, the player looks at whoever's talking and the camera finds them, so they see themselves choose.
         var id = NewId(at.Script, project, at.Graph);
-        project.SetAddedNode(new AddedNode(at.Graph, id, Choice, answers, links));
+        project.SetAddedNode(new AddedNode(at.Graph, id, Choice, options, links));
         var head = Lead(id, PlayerShot(Choosing));
         head = Lead(head, Step(Timer, new() { ["CompletionTime"] = Settle }), Out);
         head = Lead(head, LookingAt(npc, nod: false));
@@ -187,7 +187,7 @@ public static partial class LineTemplate
                         && string.Equals((string?)target["ID"], "Speaker", StringComparison.OrdinalIgnoreCase))
             .MaxBy(s => s.Number) is { } last && (bool?)last.Fields["bVisible"] != true;
 
-    // The game's two answers to an offer: a nod with a smile, or a shake of the head with a sad face. The moves are
+    // The game's two dialogue options for an offer: a nod with a smile, or a shake of the head with a sad face. The moves are
     // switches, which play the male or the female take to match the player's body.
     static readonly Dictionary<Gesture, (string Moves, string Emotion)> Moods = new()
     {

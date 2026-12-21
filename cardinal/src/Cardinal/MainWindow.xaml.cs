@@ -601,12 +601,12 @@ public partial class MainWindow : Window
         Status.Text = $"Added {key}, highlighted in the scene. Translate it on the Text tab like any other line.";
     }
 
-    // A question goes through the same template as new choice on the command line, like a new line does.
-    async void AddQuestion(object sender, RoutedEventArgs e)
+    // Dialogue options go through the same template as new choice on the command line, like a new line does.
+    async void AddOptions(object sender, RoutedEventArgs e)
     {
         if (game is null || script is null || StepGrid.SelectedItem is not StepRow { Id.Length: > 0 } row)
         {
-            Status.Text = "Pick a line of dialogue to put a question after.";
+            Status.Text = "Pick a line of dialogue to put dialogue options after.";
             return;
         }
         var current = game;
@@ -621,13 +621,13 @@ public partial class MainWindow : Window
         var dialog = new NewChoiceWindow(row.Text.Trim(), speaker, theirs, Audio.BarkCatalogue.Player(current), PlayBark, PlayPlayerBark) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
-        var (adding, choice) = (project, new NewChoice(script.Source.Package, row.Id, dialog.Answers, dialog.Replies, dialog.Said, dialog.Gestures));
-        if (await Run("Adding the question...", () => LineTemplate.Add(current, adding, choice)) is not { } keys)
+        var (adding, choice) = (project, new NewChoice(script.Source.Package, row.Id, dialog.Options, dialog.Responses, dialog.Said, dialog.Gestures));
+        if (await Run("Adding the dialogue options...", () => LineTemplate.Add(current, adding, choice)) is not { } keys)
             return;
         MarkDirty();
         ShowSteps();
         ShowText();
-        Status.Text = $"Added a question with {keys.Count} answers, highlighted in the scene. Translate them on the Text tab like any other line.";
+        Status.Text = $"Added {keys.Count} dialogue options, highlighted in the scene. Translate them on the Text tab like any other line.";
     }
 
     // A player bark in one of the creator's twelve voices, the first, since nobody here has picked one.

@@ -121,14 +121,14 @@ static class Cli
                 KEY, a bark from barks, on the speaker as the line appears, with its lip sync; a line without one
                 needs --silent, so none goes silent by accident. The text stays up for the game's reading time
                 either way. --camera cuts to the speaker first, copying one of the scene's own shots of them.
-          new choice PROJECT --script SCRIPT --after STEP --answers "A|B[|C|D]" [--replies "R1|R2..." --voices "KEY|silent..."] [--said "KIND|..."] [--gestures "nod|shake..."]
-                Adds a question for the player right after the line at STEP: two to four answers, split by |. With
-                --replies, the line's speaker says one back to each answer, voiced by the bark at the same place in
+          new choice PROJECT --script SCRIPT --after STEP --options "A|B[|C|D]" [--responses "R1|R2..." --voices "KEY|silent..."] [--said "KIND|..."] [--gestures "nod|shake..."]
+                Adds dialogue options for the player right after the line at STEP: two to four, split by |. With
+                --responses, the line's speaker says one back to each option, voiced by the bark at the same place in
                 --voices or silent on purpose; every branch then goes on to where the scene went. Add more lines to
-                a branch after its reply with new line. --said gives answers a player bark (barks --player lists
-                the kinds, empty for none), said in the voice each player picked in the creator. Each answer plays
-                the way the game's own choices do: the camera finds the player, they say the answer as a line of
-                their own (with a nod or a shake of the head from --gestures), and the camera goes back for the reply.
+                a branch after its response with new line. --said gives options a player bark (barks --player lists
+                the kinds, empty for none), said in the voice each player picked in the creator. Each option plays
+                the way the game's own choices do: the camera finds the player, they say the option as a line of
+                their own (with a nod or a shake of the head from --gestures), and the camera goes back for the response.
           new npc PROJECT --from NPC --at "X Y Z" [--name NAME] [--script SCRIPT | --gives QUEST] [--turn DEGREES] [--id ID]
                 Adds an NPC who looks like NPC (an ID, as in 2004) and stands in the same town at X Y Z (or "here",
                 where you last pressed Ctrl+F7 in game with Cardinal Mappings installed), facing
@@ -893,18 +893,18 @@ static class Cli
     static int NewChoice(Game game, string projectPath, Options options)
     {
         static string[] Split(string text) => text.Split('|', StringSplitOptions.TrimEntries);
-        var answers = Split(options.Required("answers"));
-        List<ChoiceReply>? replies = null;
-        if (options.Value("replies") is { } said)
+        var offered = Split(options.Required("options"));
+        List<ChoiceResponse>? responses = null;
+        if (options.Value("responses") is { } said)
         {
             var words = Split(said);
             var voices = options.Value("voices") is { } barks ? Split(barks)
-                : throw new ArgumentException("Each reply needs a bark from barks, or silent, in --voices, in the same order.");
+                : throw new ArgumentException("Each response needs a bark from barks, or silent, in --voices, in the same order.");
             if (voices.Length != words.Length)
-                throw new ArgumentException($"--voices needs one bark or silent for each of the {words.Length} replies.");
-            replies = words.Zip(voices, (text, voice) => voice.Equals("silent", StringComparison.OrdinalIgnoreCase)
-                ? new ChoiceReply(text, Silent: true)
-                : new ChoiceReply(text, voice)).ToList();
+                throw new ArgumentException($"--voices needs one bark or silent for each of the {words.Length} responses.");
+            responses = words.Zip(voices, (text, voice) => voice.Equals("silent", StringComparison.OrdinalIgnoreCase)
+                ? new ChoiceResponse(text, Silent: true)
+                : new ChoiceResponse(text, voice)).ToList();
         }
         List<string?>? spoken = null;
         if (options.Value("said") is { } kinds)
@@ -920,9 +920,9 @@ static class Cli
                 : throw new ArgumentException($"{move} isn't a gesture. Use nod, shake, or leave it empty.")).ToList()
             : null;
         var project = ModProject.Load(projectPath);
-        var keys = LineTemplate.Add(game, project, new NewChoice(options.Required("script"), options.Required("after"), answers, replies, spoken, gestures));
+        var keys = LineTemplate.Add(game, project, new NewChoice(options.Required("script"), options.Required("after"), offered, responses, spoken, gestures));
         project.Save(projectPath);
-        return Print($"Added a choice with {keys.Count} answers ({string.Join(", ", keys)}) to {projectPath}. Translate them on the Text tab like any other line.");
+        return Print($"Added {keys.Count} dialogue options ({string.Join(", ", keys)}) to {projectPath}. Translate them on the Text tab like any other line.");
     }
 
     static int NewQuest(Game game, Settings settings, string projectPath, Options options)
@@ -1061,7 +1061,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "answers", "replies", "voices", "said", "gestures"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "options", "responses", "voices", "said", "gestures"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];

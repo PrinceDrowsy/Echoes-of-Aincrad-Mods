@@ -226,7 +226,7 @@
                                 <ContextMenu>
                                     <MenuItem Header="Edit this line in the Text tab" Click="EditLine" />
                                     <MenuItem Header="Add a line after this one..." Click="AddLine" />
-                                    <MenuItem Header="Add a question after this line..." Click="AddQuestion" />
+                                    <MenuItem Header="Add dialogue options after this line..." Click="AddOptions" />
                                     <MenuItem Header="Remove this line" Click="RemoveLine" />
                                     <MenuItem Header="Copy step id" Click="CopyStepId" />
                                 </ContextMenu>
