@@ -452,6 +452,7 @@ public partial class MainWindow : Window
         NewItemButton.Visibility = ItemTemplate.Kinds([selected]).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         NewTownButton.Visibility = selected.Id == TownTemplate.Table ? Visibility.Visible : Visibility.Collapsed;
         NewNpcButton.Visibility = NpcTemplate.IsTownList(selected.Id) ? Visibility.Visible : Visibility.Collapsed;
+        NewQuestButton.Visibility = selected.Id == "Quests/Quests" ? Visibility.Visible : Visibility.Collapsed;
         Status.Text = $"{selected.Group} / {selected.Name}";
         await CheckEditable(selected);
     }
@@ -997,6 +998,33 @@ public partial class MainWindow : Window
         MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, notes), "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
+    async void NewQuestClicked(object sender, RoutedEventArgs e)
+    {
+        if (game is null || table is null)
+            return;
+        var cell = Grid.CurrentCell.IsValid ? Grid.CurrentCell : Grid.SelectedCells.FirstOrDefault();
+        // Either half of a side quest will do: the playable QST_Free_20020 or its parent QST_Sub_0020.
+        if (cell.Item is not GridRow { Added: null } selected || QuestTemplate.Number(table.Rows[selected.Index].Key) is not { } from)
+        {
+            Status.Text = "Select a cell in the side quest to copy first, a QST_Free_2NNNN or QST_Sub_NNNN row.";
+            return;
+        }
+        var current = game;
+        var dialog = new NewQuestWindow(from, current.SourceText($"QuestName_Sub_{from % 10000:0000}") ?? "", QuestTemplate.NextId(current, project)) { Owner = this };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        var adding = project;
+        var quest = new NewQuest(from, dialog.Id, dialog.QuestName, dialog.Description);
+        if (await Run("Adding the quest...", () => QuestTemplate.Add(current, settings, adding, quest)) is not { } notes)
+            return;
+        MarkDirty();
+        ShowTable();
+        ShowText();
+        Status.Text = $"Added quest {dialog.Id}, {dialog.QuestName}. Give it to an NPC with New NPC on a town's NPC table.";
+        MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, notes), "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     async void NewNpcClicked(object sender, RoutedEventArgs e)
     {
         if (game is null || table is null)
@@ -1008,12 +1036,13 @@ public partial class MainWindow : Window
             return;
         }
         var current = game;
-        var dialog = new NewNpcWindow(from, NpcTemplate.NextId(current, project), NpcTemplate.Spot(current, from)) { Owner = this };
+        var dialog = new NewNpcWindow(from, NpcTemplate.NextId(current, project), NpcTemplate.Spot(current, from), QuestTemplate.Made(project),
+            () => NpcTemplate.LastSpot(settings.PaksFolder), spot => NpcTemplate.Fits(current, spot, from)) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
 
         var adding = project;
-        var npc = new NewNpc(from, dialog.Id, dialog.At, dialog.Turn, dialog.Script);
+        var npc = new NewNpc(from, dialog.Id, dialog.At, dialog.Turn, dialog.Gives is null ? dialog.Script : null, dialog.Gives);
         if (await Run("Adding the NPC...", () => NpcTemplate.Add(current, settings, adding, sources, npc)) is not { } notes)
             return;
         MarkDirty();
