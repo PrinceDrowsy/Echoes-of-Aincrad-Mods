@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json;
 using Cardinal.Mods;
 using CUE4Parse.UE4.Assets.Exports;
+using CUE4Parse.UE4.Assets.Exports.Material;
 using CUE4Parse.UE4.Assets.Exports.SkeletalMesh;
 using CUE4Parse.UE4.Assets.Exports.Texture;
 using CUE4Parse.UE4.Objects.UObject;
@@ -24,8 +25,11 @@ public sealed record SeedTexture(string File, string Package, string Compression
 /// </summary>
 public sealed record SeedMesh(string File, string Package, string Donor, string Skeleton, string? Physics, string? PostProcess, IReadOnlyList<SeedSlot> Slots);
 
-/// <summary>A material slot by name, and the game material it wears there, with that material's class; none for an empty slot.</summary>
-public sealed record SeedSlot(string Name, string? Material, string? Class);
+/// <summary>
+/// A material slot by name, and the game material it wears there, with that material's class; none for an empty slot.
+/// When the project has new textures for that material, Own is the mesh's copy of it and Swaps its textures, game to new.
+/// </summary>
+public sealed record SeedSlot(string Name, string? Material, string? Class, string? Own = null, IReadOnlyDictionary<string, string>? Swaps = null);
 
 /// <summary>What a Seed build made, and notes for the modder, such as an image whose size differs from the game's.</summary>
 public sealed record SeedBuild(IReadOnlyList<string> Files, IReadOnlyList<string> Notes);
@@ -67,6 +71,7 @@ public static class SeedProject
         if (!Directory.Exists(root))
             return [];
         var textures = new List<SeedTexture>();
+        var meshes = new Lazy<IReadOnlyList<SeedMesh>>(() => Meshes(game, folder));
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
                      .Where(f => Images.Contains(Path.GetExtension(f).ToLowerInvariant())).Order(StringComparer.OrdinalIgnoreCase))
         {
@@ -74,10 +79,11 @@ public static class SeedProject
             relative = relative[..relative.LastIndexOf('.')];
             var package = "/Game/" + relative;
             var like = game.Provider.Files.ContainsKey(AssetCopier.File(package)) ? null
-                : Like(game, package) ?? throw new EditException(
+                : Like(game, package) ?? Borrowed(game, package, meshes.Value) ?? throw new EditException(
                     $"{TexturesFolder}/{relative} isn't a texture in the game, and nothing in its folder is named like it. A new texture goes " +
                     "next to the game's own of its kind and is numbered like them, so it can copy their settings: " +
-                    $"{TexturesFolder}/ROD/DataAssets/Items/Textures/Thumbnails/WMA/T_Item_Thumbnail_WMA44.png takes T_Item_Thumbnail_WMA1's.");
+                    $"{TexturesFolder}/ROD/DataAssets/Items/Textures/Thumbnails/WMA/T_Item_Thumbnail_WMA44.png takes T_Item_Thumbnail_WMA1's. " +
+                    $"A new mesh's texture goes in its folder named with its number, such as {TexturesFolder}/ROD/CHR/Humans/HeadGear/HG001901/Textures/T_CHR_HG001901_M.png.");
             var source = like ?? package;
             if (game.Load<UObject>(AssetCopier.File(source)) is not UTexture2D texture)
                 throw new EditException($"{source} isn't a texture.");
@@ -109,6 +115,29 @@ public static class SeedProject
             .FirstOrDefault();
     }
 
+    // A new mesh's textures sit in its own folder named with its number (HG001901/Textures/T_CHR_HG001901_M), and take
+    // the settings of its donor's texture of the same name (HG001001/Textures/T_CHR_HG001001_M).
+    static string? Borrowed(Game game, string package, IReadOnlyList<SeedMesh> meshes) =>
+        meshes.Where(m => m.Donor != m.Package && package.Contains(Number(m.Package)))
+            .Select(m => package.Replace(Number(m.Package), Number(m.Donor)))
+            .FirstOrDefault(p => game.Provider.Files.ContainsKey(AssetCopier.File(p)));
+
+    // A mesh's number is its folder's name: HG001901 for HeadGear/HG001901/SK_CHR_HG001901.
+    static string Number(string package)
+    {
+        var folder = package[..package.LastIndexOf('/')];
+        return folder[(folder.LastIndexOf('/') + 1)..];
+    }
+
+    static HashSet<string> TexturePackages(string folder)
+    {
+        var root = Path.Combine(folder, TexturesFolder);
+        return Directory.Exists(root)
+            ? Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => Images.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                .Select(f => "/Game/" + Path.ChangeExtension(Path.GetRelativePath(root, f), null).Replace('\\', '/')).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : [];
+    }
+
     // Settings left at their default aren't stored at all, so the engine's default fills in.
     static string Setting(UObject texture, string name, string fallback) =>
         texture.GetOrDefault<FName>(name) is { IsNone: false } value ? value.Text[(value.Text.LastIndexOf(':') + 1)..] : fallback;
@@ -130,6 +159,7 @@ public static class SeedProject
         if (!Directory.Exists(root))
             return [];
         var meshes = new List<SeedMesh>();
+        var ourTextures = TexturePackages(folder);
         foreach (var file in Directory.EnumerateFiles(root, "*.glb", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase))
         {
             var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
@@ -144,7 +174,7 @@ public static class SeedProject
             if (game.Load<UObject>(AssetCopier.File(donor)) is not USkeletalMesh mesh)
                 throw new EditException($"{donor} isn't a character mesh.");
             var slots = mesh.SkeletalMaterials.Select(m => m.MaterialInterface?.ResolvedObject is { } material
-                ? new SeedSlot(m.MaterialSlotName.Text, PackageOf(m.MaterialInterface), material.Class!.Name.Text)
+                ? Own(game, new SeedSlot(m.MaterialSlotName.Text, PackageOf(m.MaterialInterface), material.Class!.Name.Text), package, donor, ourTextures)
                 : new SeedSlot(m.MaterialSlotName.Text, null, null)).ToList();
             foreach (var material in gltf["materials"]?.AsArray().Select(m => (string?)m?["name"]) ?? [])
                 if (!slots.Any(s => s.Name == material))
@@ -155,6 +185,19 @@ public static class SeedProject
                 mesh.GetOrDefault<FPackageIndex?>("PostProcessAnimBlueprint") is { ResolvedObject: not null } post ? PackageOf(post) : null, slots));
         }
         return meshes;
+    }
+
+    // A donor material whose textures the project redraws for this mesh becomes the mesh's own copy, at the donor's path
+    // with the mesh's number: an exact copy with the texture paths swapped, so it reuses the game's compiled shaders as is.
+    static SeedSlot Own(Game game, SeedSlot slot, string package, string donor, HashSet<string> ours)
+    {
+        var (mine, theirs) = (Number(package), Number(donor));
+        if (donor == package || !slot.Material!.Contains(theirs) || game.Load<UObject>(AssetCopier.File(slot.Material)) is not UMaterialInstanceConstant material)
+            return slot;
+        var swaps = material.TextureParameterValues.Select(t => t.ParameterValue?.ResolvedObject is null ? null : PackageOf(t.ParameterValue))
+            .OfType<string>().Where(t => t.Contains(theirs) && ours.Contains(t.Replace(theirs, mine))).Distinct()
+            .ToDictionary(t => t, t => t.Replace(theirs, mine));
+        return swaps.Count == 0 ? slot : slot with { Own = slot.Material.Replace(theirs, mine), Swaps = swaps };
     }
 
     static string PackageOf(FPackageIndex index) => index.ResolvedObject!.GetPathName().Split('.')[0];
@@ -187,28 +230,37 @@ public static class SeedProject
 
     // Each mesh's borrowed assets get stand-ins of the same name under /Game/Seed/MESH, so every mesh keeps a rig of its own
     // in the editor. After the cook, the mesh's name map points those paths back at the game's, which the game then loads.
+    // A slot with a material of its own points at that instead, object name and all.
     static Dictionary<string, string> StandIns(SeedMesh mesh)
     {
-        IEnumerable<string> borrowed = [mesh.Skeleton, .. new[] { mesh.Physics, mesh.PostProcess }.Concat(mesh.Slots.Select(s => s.Material)).OfType<string>()];
-        return borrowed.Distinct().ToDictionary(path => Twin(mesh, path), path => path);
+        IEnumerable<string> borrowed = [mesh.Skeleton, .. new[] { mesh.Physics, mesh.PostProcess }.Concat(mesh.Slots.Where(s => s.Own is null).Select(s => s.Material)).OfType<string>()];
+        var standIns = borrowed.Distinct().ToDictionary(path => Twin(mesh, path), path => path);
+        foreach (var slot in mesh.Slots.Where(s => s.Own is not null).DistinctBy(s => s.Own))
+        {
+            standIns[Twin(mesh, slot.Material!)] = slot.Own!;
+            standIns[Leaf(slot.Material!)] = Leaf(slot.Own!);
+        }
+        return standIns;
     }
+
+    static string Leaf(string package) => package[(package.LastIndexOf('/') + 1)..];
 
     static string Twin(SeedMesh mesh, string path) => $"/Game/Seed/{mesh.Package[(mesh.Package.LastIndexOf('/') + 1)..]}/{path[(path.LastIndexOf('/') + 1)..]}";
 
     // Repoints the stand-ins, then makes sure the cooked mesh asks only for the game's assets, the engine's, or this build's
     // own: under unversioned properties anything else is a crash at load, not a warning.
-    static void Rewire(Game game, Usmap mappings, string file, SeedMesh mesh, IReadOnlyCollection<string> built)
+    static void Rewire(Game game, Usmap mappings, string file, string package, IReadOnlyDictionary<string, string> renames, IReadOnlyCollection<string> built)
     {
         var asset = new UAsset(file, EngineVersion.VER_UE5_3, mappings, CustomSerializationFlags.SkipParsingExports);
-        var standIns = StandIns(mesh);
         var names = asset.GetNameMapIndexList();
         for (var i = 0; i < names.Count; i++)
-            if (standIns.TryGetValue(names[i].Value, out var real))
+            if (renames.TryGetValue(names[i].Value, out var real))
                 asset.SetNameReference(i, new FString(real));
-        var strays = asset.Imports.Where(i => i.ClassName.Value.Value == "Package").Select(i => i.ObjectName.Value.Value)
+        // Read whole names: T_QubemapRough_40 is stored as T_QubemapRough plus the number 40, sneaky as ever.
+        var strays = asset.Imports.Where(i => i.ClassName.Value.Value == "Package").Select(i => i.ObjectName.ToString())
             .Where(p => !p.StartsWith("/Script/") && !built.Contains(p) && !game.Provider.Files.ContainsKey(AssetCopier.File(p))).ToList();
         if (strays.Count > 0)
-            throw new IOException($"{mesh.Package} still points at {string.Join(", ", strays)}, which the game doesn't have, so it would crash the game.");
+            throw new IOException($"{package} still points at {string.Join(", ", strays)}, which the game doesn't have, so it would crash the game.");
         asset.Write(file);
     }
 
@@ -272,9 +324,17 @@ public static class SeedProject
             if (meshes.Count > 0)
             {
                 var mappings = new Usmap(settings.MappingsFile!);
-                var built = textures.Select(t => t.Package).Concat(meshes.Select(m => m.Package)).ToHashSet();
+                var owned = meshes.SelectMany(m => m.Slots).Where(s => s.Own is not null).DistinctBy(s => s.Own).ToList();
+                var built = textures.Select(t => t.Package).Concat(meshes.Select(m => m.Package)).Concat(owned.Select(s => s.Own!)).ToHashSet();
                 foreach (var mesh in meshes)
-                    Rewire(game, mappings, Stage(mesh.Package), mesh, built);
+                    Rewire(game, mappings, Stage(mesh.Package), mesh.Package, StandIns(mesh), built);
+                foreach (var slot in owned)
+                {
+                    var file = Path.Combine(stage, Name, "Content", slot.Own!["/Game/".Length..] + ".uasset");
+                    EditableAsset.Copy(settings, mappings, new AssetCopy(slot.Material!, slot.Own)).Write(file);
+                    var swaps = slot.Swaps!.Concat(slot.Swaps!.Select(p => KeyValuePair.Create(Leaf(p.Key), Leaf(p.Value)))).ToDictionary();
+                    Rewire(game, mappings, file, slot.Own, swaps, built);
+                }
             }
             return new SeedBuild(Retoc.Pack(stage, output, Mod(folder).FileName()), notes);
         }

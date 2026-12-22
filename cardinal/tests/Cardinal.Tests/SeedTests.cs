@@ -125,4 +125,20 @@ public class SeedTests(GameFixture fixture)
         var wrong = Assert.Throws<EditException>(() => SeedProject.Meshes(game, folder));
         Assert.Contains("T_CHR_UM001001", wrong.Message);
     }
+
+    [Fact]
+    public void ANewMeshsTexturesGiveItAMaterialOfItsOwn()
+    {
+        var game = fixture.Require();
+        var folder = Project("ROD/CHR/Humans/HeadGear/HG001901/Textures/T_CHR_HG001901_M.png");
+        Mesh(folder, "SK_CHR_HG001001", "/Game/ROD/CHR/Humans/HeadGear/HG001901/SK_CHR_HG001901");
+
+        var texture = Assert.Single(SeedProject.Textures(game, folder));
+        Assert.Equal("/Game/ROD/CHR/Humans/HeadGear/HG001001/Textures/T_CHR_HG001001_M", texture.Like);
+        var slot = Assert.Single(Assert.Single(SeedProject.Meshes(game, folder)).Slots);
+        Assert.Equal("/Game/ROD/CHR/Humans/HeadGear/HG001001/Materials/MI_CHR_HG001001_mat", slot.Material);
+        Assert.Equal("/Game/ROD/CHR/Humans/HeadGear/HG001901/Materials/MI_CHR_HG001901_mat", slot.Own);
+        // Only the redrawn texture moves; the shading texture stays the donor's.
+        Assert.Equal(new Dictionary<string, string> { ["/Game/ROD/CHR/Humans/HeadGear/HG001001/Textures/T_CHR_HG001001_M"] = texture.Package }, slot.Swaps);
+    }
 }
