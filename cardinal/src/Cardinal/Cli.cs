@@ -108,6 +108,8 @@ static class Cli
                 and its own English name and description. --category is the item table, such as Items/UseItem,
                 needed when ROW is an ID in more than one of them. A weapon or shield shows ROW's model unless
                 --own-mesh points it at a mesh named for the new ID, such as SK_ITM_WH004038, for the mod to ship.
+                An outfit gets an outfit set of its own, numbered as set × 1000 + 1; with --own-mesh it wears meshes
+                named for its set, such as SK_CHR_UM031001 and SK_CHR_UF031001, which The Seed makes.
                 --named gives it a name instead of an ID, such as someone.frost:mace: Patch gives it a number on each
                 player's PC, the same on every PC with the same mods, that no other mod or game update can take.
           new town PROJECT --from ROW --name TEXT [--id ID]

@@ -241,6 +241,32 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void ANewOutfitGetsASetOfItsOwn()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        const string Tops = "Items/UpperItem", Sets = "/Game/ROD/DataAssets/AvatarParts/Costumes/Upper/AvatarMesh_Upper";
+        var sources = TableCatalog.Discover(game);
+        var project = new ModProject { Name = "Top" };
+        // Sets 1-30, 38 and 99 are the game's and 40-52 the DLC's, so 31 is the first one free.
+        var id = ItemTemplate.NextId(game, sources.Single(s => s.Id == Tops), project);
+        Assert.Equal(31001, id);
+        Assert.Throws<EditException>(() => ItemTemplate.Add(game, fixture.Settings, new ModProject(), sources, new NewItem(Tops, "1001", 2001, "Top", "A test.")));
+        Assert.Throws<EditException>(() => ItemTemplate.Add(game, fixture.Settings, new ModProject(), sources, new NewItem(Tops, "1001", 31002, "Top", "A test.")));
+        ItemTemplate.Add(game, fixture.Settings, project, sources, new NewItem(Tops, "1001", id, "Test Top", "A test.") { OwnMesh = true });
+        Assert.Equal(32001, ItemTemplate.NextId(game, sources.Single(s => s.Id == Tops), project));
+
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        Assert.Empty(RegistryPatch.Build(fixture.Settings).Problems);
+        using var modded = Game.Open(fixture.Settings, true);
+        var set = modded.Load<UObject>(AssetCopier.File(Sets + "031"));
+        Assert.Equal("/Game/ROD/CHR/Humans/Costumes/Upper/UM031001/SK_CHR_UM031001.SK_CHR_UM031001",
+            set.GetOrDefault<FSoftObjectPath[]>("MaleAvatarMeshes")[0].AssetPathName.Text);
+        Assert.Equal("/Game/ROD/CHR/Humans/Costumes/Upper/UF031001/SK_CHR_UF031001_MorphData.SK_CHR_UF031001_MorphData",
+            set.GetOrDefault<FSoftObjectPath>("FemaleMorphToolsRuntimeData").AssetPathName.Text);
+    }
+
+    [Fact]
     public void AMaterialsValuesAreListed()
     {
         var game = fixture.Require();

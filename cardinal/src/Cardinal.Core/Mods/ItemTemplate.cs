@@ -99,6 +99,15 @@ public static partial class ItemTemplate
     public static int NextId(Game game, TableSource kind, ModProject project)
     {
         var table = kind.Load(game);
+        if (Outfits.TryGetValue(kind.Name, out var outfit))
+        {
+            var registry = AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File));
+            var taken = table.Rows.Select(r => Id(r.Key) / 1000).Concat(project.AddedRows.Where(r => r.Table == kind.Id).Select(r => Id(r.Key) / 1000)).ToHashSet();
+            var set = 1;
+            while (taken.Contains(set) || registry.Named(SetName(outfit, set.ToString("000", CultureInfo.InvariantCulture))) is not null)
+                set++;
+            return set * 1000 + 1;
+        }
         var limit = Craftable(TableCatalog.Discover(game), kind) ? MaxCraftableId : int.MaxValue;
         var id = table.Rows.Select(r => Id(r.Key)).Concat(project.AddedRows.Where(r => r.Table == kind.Id).Select(r => Id(r.Key)))
             .Where(n => n <= limit).DefaultIfEmpty(0).Max() + 1;
@@ -156,9 +165,9 @@ public static partial class ItemTemplate
         rows.AddRange(Pictures(game, sources, project, kind, from, key, item.Hanger is not null));
         if (Enhancement(game, sources, kind, from, key) is { } enhancement)
             rows.Add(enhancement);
-        var parts = Parts(game, kind, from, item, number.Padded);
+        var parts = Parts(game, kind, from, item, number.Padded) ?? Set(game, kind, from, item);
         if (parts is null && item.OwnMesh)
-            throw new EditException($"A mesh of its own only works for weapons and shields so far, not {kind.Id}.");
+            throw new EditException($"A mesh of its own only works for weapons, shields and outfits so far, not {kind.Id}.");
         if (parts is not null && AssetCopier.Check(game, settings, AssetRegistry.Read(game.Provider.SaveAsset(AssetRegistry.File)), number.Sample(parts)) is { } partsProblem)
             throw new EditException(partsProblem);
 
@@ -181,7 +190,11 @@ public static partial class ItemTemplate
         });
         if (rows.Count > 1)
             notes.Add($"It also copies {source}'s rows in {string.Join(", ", rows.Skip(1).Select(r => r.Table).Distinct())}, which the game looks up by ID.");
-        if (parts is not null)
+        if (parts is not null && Outfits.ContainsKey(kind.Name))
+            notes.Add(item.OwnMesh
+                ? $"It wears {string.Join(" and ", parts.Fields.Where(f => f.Key.EndsWith("[0]")).Select(f => f.Value[..f.Value.LastIndexOf('.')]))} (one for each body), for your mod to ship, each with its MorphData. The Seed makes both from a .glb (see the README); without them the outfit has nothing to show."
+                : $"It wears {source}'s look through an outfit set of its own, a copy of {parts.From}, so meshes of its own can be set there later.");
+        else if (parts is not null)
             notes.Add(item.OwnMesh
                 ? $"Its model is {parts.Fields.Single().Value}, for your mod to ship. Without it the item has no model to show."
                 : $"It shows {source}'s model through its own copy of {parts.From}, so a mesh of its own can be set there later.");
@@ -297,6 +310,50 @@ public static partial class ItemTemplate
         if (game.Provider.Files.ContainsKey(AssetCopier.File(own[..own.LastIndexOf('.')])))
             throw new EditException($"The game already has a mesh {own}. Try another ID.");
         return copy with { Fields = new() { [field] = own } };
+    }
+
+    // Outfits find their look through a set numbered by ID ÷ 1000 (AvatarMesh_Upper001 for top 1001) that holds a mesh and
+    // its MorphData for each body. A new outfit gets a set of its own: otherwise it shows someone else's, or, for a set
+    // that doesn't exist, locks the menu the moment it's equipped (╥﹏╥)
+    sealed record OutfitKind(string Folder, string Male, string Female);
+
+    static readonly Dictionary<string, OutfitKind> Outfits = new()
+    {
+        ["UpperItem"] = new("Upper", "UM", "UF"),
+        ["LowerItem"] = new("Lower", "LM", "LF"),
+        ["GloveItem"] = new("Gloves", "GM", "GF"),
+    };
+
+    static string SetName(OutfitKind outfit, string set) => $"AvatarMesh_{outfit.Folder}{set}";
+
+    static AssetCopy? Set(Game game, TableSource kind, TableRow from, NewItem item)
+    {
+        if (!Outfits.TryGetValue(kind.Name, out var outfit))
+            return null;
+        var fromSet = (Id(from.Fields["ID"]?.ToString() ?? "") / 1000).ToString("000", CultureInfo.InvariantCulture);
+        // DLC sets live under ROD/DLC1, so the set is looked up by name rather than built from a path.
+        var source = game.Provider.Files.Keys.FirstOrDefault(f => f.EndsWith($"/{SetName(outfit, fromSet)}.uasset", StringComparison.OrdinalIgnoreCase))
+                     ?? throw new EditException($"{kind.Id} {from.Key} has no outfit set {SetName(outfit, fromSet)} to copy.");
+        var set = item.Hanger is { } named ? $"{{@{named}:000}}" : (item.Id / 1000).ToString("000", CultureInfo.InvariantCulture);
+        if (item.Hanger is null && (item.Id % 1000 != 1 || game.Provider.Files.Keys.Any(f => f.EndsWith($"/{SetName(outfit, set)}.uasset", StringComparison.OrdinalIgnoreCase))))
+            throw new EditException($"Outfits are numbered by set, as set × 1000 + 1, and each needs a set of its own, so {item.Id} won't do. The next free ID is {NextId(game, kind, new ModProject())}.");
+        var copy = new AssetCopy(AssetCopier.Spelled(game, "/Game/" + source[Game.ContentRoot.Length..^".uasset".Length]),
+            $"/Game/ROD/DataAssets/AvatarParts/Costumes/{outfit.Folder}/{SetName(outfit, set)}");
+        if (!item.OwnMesh)
+            return copy;
+        if (item.Hanger is not null)
+            throw new EditException("An outfit with a name can't have meshes of its own yet: they're named after its set, which Patch only numbers on each PC. Give it an ID instead.");
+        string Mesh(string body) => $"/Game/ROD/CHR/Humans/Costumes/{outfit.Folder}/{body}{set}001/SK_CHR_{body}{set}001";
+        return copy with
+        {
+            Fields = new()
+            {
+                ["MaleAvatarMeshes[0]"] = $"{Mesh(outfit.Male)}.SK_CHR_{outfit.Male}{set}001",
+                ["MaleMorphToolsRuntimeData"] = $"{Mesh(outfit.Male)}_MorphData.SK_CHR_{outfit.Male}{set}001_MorphData",
+                ["FemaleAvatarMeshes[0]"] = $"{Mesh(outfit.Female)}.SK_CHR_{outfit.Female}{set}001",
+                ["FemaleMorphToolsRuntimeData"] = $"{Mesh(outfit.Female)}_MorphData.SK_CHR_{outfit.Female}{set}001_MorphData",
+            },
+        };
     }
 
     // The last three digits of a mesh's number, as in the 002 of WH004002, in both its folder and its name.
