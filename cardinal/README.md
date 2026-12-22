@@ -196,7 +196,9 @@ Every character in the game hangs on one shared skeleton, and the game only acce
 
 To see it in game, give a new NPC the mesh with **Look** (or `npc look`): hair and outfits from the open Seed project are offered beside the game's. A hairstyle can also become a new option in the character creator (see [Adding creator parts](#adding-creator-parts)), and an outfit a new item with `--own-mesh` (see [Adding items](#adding-items)).
 
-**VRoid and other VRM models.** Before you build anything from someone's model, `Cardinal.exe vrm info MODEL.vrm` reads what its license allows. Converting a model shares a changed copy of it, so a mod you upload needs both rights, to share and to change; a model that doesn't give them can still become a build for your own use. It also lists what to confirm first (only the author may use it, other terms to read, no violence) and whom to credit, then the model's hair, clothes, face and body parts. Turning those parts into game meshes is the next step and isn't in Cardinal yet.
+**VRoid and other VRM models.** Before you build anything from someone's model, `Cardinal.exe vrm info MODEL.vrm` reads what its license allows. Converting a model shares a changed copy of it, so a mod you upload needs both rights, to share and to change; a model that doesn't give them can still become a build for your own use. It also lists what to confirm first (only the author may use it, other terms to read, no violence) and whom to credit, then the model's hair, clothes, face and body parts.
+
+Then `Cardinal.exe vrm hair MODEL.vrm SEEDFOLDER --as SK_CHR_HG001902` turns the model's hair into a new hairstyle in that Seed project, in a few seconds. Blender (4.2 or newer, free from blender.org) moves it from the model's head onto the game's and sizes it head to head, and a front and side preview lands in the project's `Exports`. It wears a game hair's look, `SK_CHR_HG001001`'s unless `--like` names another: that hair's material, and its colour mask, so the player's hair colours dye it. The hair's own texture layout gets flat stand-ins in `Textures`, ready to paint over. A model whose license doesn't allow sharing a changed copy needs `--personal`, and the mod it makes is for you alone. For now the hair is rigid on the head; making its spring bones swing is still to come. Cardinal finds Blender by itself; if it doesn't, `setup --blender` points it at `blender.exe`.
 
 Not there yet: the game's cloth simulation on some outfits, which a Seed mesh doesn't carry. The physics graph is borrowed, but I haven't watched hair swing in game yet, nor a Seed outfit on the hero.
 
@@ -225,7 +227,7 @@ Then press **Save and open the game files**.
 Nearly everything the window does works without it too, so scripts and mod managers can pull the game's data or build mods on their own. Any arguments run Cardinal without the window. Commands use the saved settings; `--paks`, `--key`, `--usmap` and `--oodle` override them for one run. `--with-mods` reads the game as the mods installed in `Paks\~mods` change it, instead of unmodded.
 
 ```
-Cardinal.exe setup [--paks DIR] [--key HEX] [--usmap FILE] [--oodle FILE] [--unreal DIR] [--download-oodle]
+Cardinal.exe setup [--paks DIR] [--key HEX] [--usmap FILE] [--oodle FILE] [--unreal DIR] [--blender FILE] [--download-oodle]
 Cardinal.exe list tables
 Cardinal.exe list floors
 Cardinal.exe list layers WL02
@@ -234,6 +236,7 @@ Cardinal.exe export map WL02|all --out DIR
 Cardinal.exe export skills --out DIR [--only Linear,FromParry]
 Cardinal.exe export mesh SK_CHR_HG001001 --out DIR
 Cardinal.exe vrm info MODEL.vrm
+Cardinal.exe vrm hair MODEL.vrm SEEDFOLDER --as SK_CHR_HG001902 [--like SK_CHR_HG001001] [--personal]
 Cardinal.exe list cultures
 Cardinal.exe find steps WORDS... [--real-names]
 Cardinal.exe find hooks WORDS... [--kind KIND] [--headers DIR]
