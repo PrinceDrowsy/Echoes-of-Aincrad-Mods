@@ -490,7 +490,8 @@ public sealed class EditableAsset
         while (!asset.Mappings.Schemas.ContainsKey(kind) && parents.TryGetValue(kind, out var parent))
             kind = parent;
         return asset.Mappings.Schemas.TryGetValue(kind, out var schema)
-            ? Lineage(schema).SelectMany(s => s.Properties.Values).ToDictionary(p => p.Name)
+            // A family can declare one name twice (materials keep two PhysicalMaterialMaps); the class's own comes first and wins.
+            ? Lineage(schema).SelectMany(s => s.Properties.Values).DistinctBy(p => p.Name).ToDictionary(p => p.Name)
             : [];
     }
 

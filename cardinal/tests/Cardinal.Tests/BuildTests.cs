@@ -241,6 +241,16 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
     }
 
     [Fact]
+    public void AMaterialsValuesAreListed()
+    {
+        var game = fixture.Require();
+        const string Hair = "/Game/ROD/CHR/Humans/HeadGear/HG001001/Materials/MI_CHR_HG001001_mat";
+        var listed = EditableAsset.Load(fixture.Settings, new UAssetAPI.Unversioned.Usmap(fixture.Settings.MappingsFile!), game.Spelling(AssetCopier.File(Hair)));
+        Assert.Contains(listed.Values(), v => v.Path == "TextureParameterValues[1].ParameterInfo.Name" && v.Value == "CustomMask");
+        Assert.NotEmpty(listed.Unset());
+    }
+
+    [Fact]
     public void AValueInsideABlueprintsDefaultsChanges()
     {
         var game = fixture.Require();
