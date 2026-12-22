@@ -82,6 +82,10 @@ static class Cli
                 to the character's mesh. ID is the end of the action's tag, such as Linear or FromParry, or the
                 whole tag.
                 Needs CUE4Parse-Natives.dll beside Cardinal.exe to decode the animation.
+          vrm info FILE
+                What a VRoid or other VRM model's license allows: whether a mod built from it may be shared, or only
+                kept for your own use, what to confirm first and whom to credit, then its parts (hair, clothes, face,
+                body), going by VRoid's material names. Needs no game files.
           export mesh MESH --out DIR
                 DIR/MESH.glb: a character mesh from the game, such as SK_CHR_HG001001 (a hairstyle), with the game's
                 own skeleton, weights, vertex colours, UV sets and shape keys, to reshape in Blender and build back
@@ -277,6 +281,7 @@ static class Cli
                 2 when Word(0) == "export" && Word(1) == "tables" => WithGame(options, (game, _) => ExportTables(game, options)),
                 3 when Word(0) == "export" && Word(1) == "map" => WithGame(options, (game, _) => ExportMap(game, w[2], options)),
                 2 when Word(0) == "export" && Word(1) == "skills" => WithGame(options, (game, _) => ExportSkills(game, options)),
+                3 when Word(0) == "vrm" && Word(1) == "info" => Guarded(() => VrmInfo(w[2])),
                 3 when Word(0) == "export" && Word(1) == "mesh" => WithGame(options, (game, _) => Print(Seed.Glb.Export(game, w[2], options.Required("out")))),
                 3 when Word(0) == "new" && Word(1) == "item" => WithUnmoddedGame(options, (game, settings) => NewItem(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "town" => WithUnmoddedGame(options, (game, settings) => NewTown(game, settings, w[2], options)),
@@ -881,6 +886,23 @@ static class Cli
         project.Save(projectPath);
         Console.WriteLine($"Added NPC {id} to {projectPath}.");
         return Lines(notes);
+    }
+
+    static int VrmInfo(string file)
+    {
+        var license = Seed.Vrm.License(file);
+        var verdict = Seed.Vrm.Judge(license);
+        var lines = new List<string>
+        {
+            $"{(license.Title.Length > 0 ? license.Title : Path.GetFileName(file))} by {(license.Authors.Count > 0 ? string.Join(", ", license.Authors) : "an unnamed author")} (VRM {license.Version})",
+            verdict.Shareable ? "Sharing: allowed, as a mod others can download." : "Sharing: not allowed. A build for your own use only: " + string.Join(" ", verdict.Reasons),
+        };
+        lines.AddRange(verdict.Asks.Select(a => "Confirm first: " + a));
+        lines.AddRange(verdict.Credits.Select(c => "Credit: " + c));
+        lines.AddRange(license.Fields.Select(f => $"  {f.Key}\t{f.Value}"));
+        lines.Add("Parts:");
+        lines.AddRange(Seed.Vrm.Parts(file).Select(p => $"  {p.Kind}\t{p.Mesh}\t{p.Material}"));
+        return Lines(lines);
     }
 
     static int ShowAsset(Game game, Settings settings, string package)
