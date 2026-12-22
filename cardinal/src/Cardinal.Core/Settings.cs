@@ -14,6 +14,9 @@ public sealed class Settings
     /// <summary>The Unreal Engine 5.3 folder, the UE_5.3 the Epic Games launcher installs. Only The Seed needs it.</summary>
     public string? UnrealFolder { get; set; }
 
+    /// <summary>Blender's blender.exe, which turns VRM models' parts into game meshes. Only vrm hair needs it.</summary>
+    public string? BlenderFile { get; set; }
+
     /// <summary>The game language Cardinal shows the game's text in, as a culture code such as en or ja-JP.</summary>
     public string TextLanguage { get; set; } = Text.GameText.English;
 
@@ -36,6 +39,7 @@ public sealed class Settings
         settings.PaksFolder ??= FindPaksFolder();
         settings.OodleFile ??= FindOodle();
         settings.UnrealFolder ??= FindUnreal();
+        settings.BlenderFile ??= FindBlender();
         settings.MappingsFile = NewerMappings(settings.MappingsFile, settings.PaksFolder);
         return settings;
     }
@@ -156,6 +160,17 @@ public sealed class Settings
             .Where(app => app.GetProperty("AppName").GetString() == "UE_5.3")
             .Select(app => app.GetProperty("InstallLocation").GetString())
             .FirstOrDefault(Directory.Exists);
+    }
+
+    /// <summary>The newest Blender installed the usual way, under Program Files\Blender Foundation.</summary>
+    public static string? FindBlender()
+    {
+        var foundation = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Blender Foundation");
+        return Directory.Exists(foundation)
+            ? Directory.EnumerateDirectories(foundation)
+                .Select(d => (File: Path.Combine(d, "blender.exe"), Version: Version.TryParse(Path.GetFileName(d).Replace("Blender", "").Trim(), out var v) ? v : new Version()))
+                .Where(b => File.Exists(b.File)).OrderByDescending(b => b.Version).Select(b => b.File).FirstOrDefault()
+            : null;
     }
 
     /// <summary>Downloads the Oodle library the same way FModel does, from the OodleUE builds on GitHub.</summary>

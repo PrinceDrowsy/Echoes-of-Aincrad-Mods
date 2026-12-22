@@ -82,6 +82,16 @@ public static class Vrm
         return new VrmVerdict(reasons.Count == 0, reasons, asks, credits);
     }
 
+    /// <summary>The name of the node the model's humanoid map calls its head, VRM 0.x or 1.0.</summary>
+    public static string HeadBone(string file)
+    {
+        var gltf = Glb.Json(file);
+        var node = (int?)gltf["extensions"]?["VRMC_vrm"]?["humanoid"]?["humanBones"]?["head"]?["node"]
+                   ?? (int?)gltf["extensions"]?["VRM"]?["humanoid"]?["humanBones"]?.AsArray().FirstOrDefault(b => (string?)b?["bone"] == "head")?["node"]
+                   ?? throw new EditException($"{Path.GetFileName(file)} doesn't say which bone is its head.");
+        return (string?)gltf["nodes"]![node]!["name"] ?? throw new EditException($"{Path.GetFileName(file)}'s head bone has no name.");
+    }
+
     /// <summary>
     /// The model's mesh parts, sorted into hair, clothes, face, body and eyes: by VRoid's material names
     /// (N00_000_00_HairBack_00_HAIR, N00_002_01_Tops_01_CLOTH), or for other models by the mesh's own name. Anything

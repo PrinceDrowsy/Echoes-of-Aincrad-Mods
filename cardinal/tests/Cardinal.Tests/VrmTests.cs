@@ -77,4 +77,30 @@ public class VrmTests
     [Fact]
     public void AModelWithoutMetaIsRefused() =>
         Assert.Throws<EditException>(() => Vrm.License(Model(new JsonObject())));
+
+    [Collection("Game")]
+    public class Hair(GameFixture fixture)
+    {
+        static string Seed()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "VrmTests-" + Guid.NewGuid().ToString("N"));
+            SeedProject.Create(folder);
+            return folder;
+        }
+
+        [Fact]
+        public void AClosedLicenseNeedsPersonalAndAModelNeedsHair()
+        {
+            var game = fixture.Require();
+            var closed = Model(One(new JsonObject { ["name"] = "Quiet", ["authors"] = new JsonArray("Someone") }), "N00_000_00_HairBack_00_HAIR");
+            var refused = Assert.Throws<EditException>(() => VrmHair.Make(game, fixture.Settings, closed, Seed(), "SK_CHR_HG001902", "SK_CHR_HG001001", false));
+            Assert.Contains("--personal", refused.Message);
+            var bald = Model(One(new JsonObject
+            {
+                ["name"] = "Bald", ["authors"] = new JsonArray("Rin"), ["avatarPermission"] = "everyone", ["allowRedistribution"] = true,
+                ["modification"] = "allowModificationRedistribution",
+            }), "N00_002_01_Tops_01_CLOTH");
+            Assert.Contains("no part", Assert.Throws<EditException>(() => VrmHair.Make(game, fixture.Settings, bald, Seed(), "SK_CHR_HG001902", "SK_CHR_HG001001", false)).Message);
+        }
+    }
 }

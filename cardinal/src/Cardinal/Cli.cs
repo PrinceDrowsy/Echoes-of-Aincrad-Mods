@@ -21,7 +21,7 @@ static class Cli
         Cardinal {Diagnostics.Version} - reads Echoes of Aincrad's game files and builds data, text and new-item mods. Run with no arguments for the window.
 
         Commands:
-          setup [--paks DIR] [--key HEX] [--usmap FILE] [--oodle FILE] [--unreal DIR] [--download-oodle]
+          setup [--paks DIR] [--key HEX] [--usmap FILE] [--oodle FILE] [--unreal DIR] [--blender FILE] [--download-oodle]
                 Saves settings for later runs and reports anything still missing.
           diagnostics              Setup, game version and installed mods for a bug report. Never shows the key.
           list tables              Every table: id, row source, and "editable" or "read-only".
@@ -86,6 +86,11 @@ static class Cli
                 What a VRoid or other VRM model's license allows: whether a mod built from it may be shared, or only
                 kept for your own use, what to confirm first and whom to credit, then its parts (hair, clothes, face,
                 body), going by VRoid's material names. Needs no game files.
+          vrm hair MODEL.vrm SEED --as MESH [--like HAIR] [--personal]
+                Turns the model's hair into a new hairstyle in the Seed project SEED, as MESH, such as SK_CHR_HG001902:
+                fitted onto the game's head in Blender and wearing HAIR's look (SK_CHR_HG001001 unless given), with a
+                preview picture in the project's Exports. Only models whose license allows sharing a changed copy,
+                unless --personal builds one for your own use. Needs Blender 4.2 or newer (setup --blender).
           export mesh MESH --out DIR
                 DIR/MESH.glb: a character mesh from the game, such as SK_CHR_HG001001 (a hairstyle), with the game's
                 own skeleton, weights, vertex colours, UV sets and shape keys, to reshape in Blender and build back
@@ -282,6 +287,8 @@ static class Cli
                 3 when Word(0) == "export" && Word(1) == "map" => WithGame(options, (game, _) => ExportMap(game, w[2], options)),
                 2 when Word(0) == "export" && Word(1) == "skills" => WithGame(options, (game, _) => ExportSkills(game, options)),
                 3 when Word(0) == "vrm" && Word(1) == "info" => Guarded(() => VrmInfo(w[2])),
+                4 when Word(0) == "vrm" && Word(1) == "hair" => WithUnmoddedGame(options, (game, settings) =>
+                    Lines(Seed.VrmHair.Make(game, settings, w[2], w[3], options.Required("as"), options.Value("like") ?? "SK_CHR_HG001001", options.Has("personal")))),
                 3 when Word(0) == "export" && Word(1) == "mesh" => WithGame(options, (game, _) => Print(Seed.Glb.Export(game, w[2], options.Required("out")))),
                 3 when Word(0) == "new" && Word(1) == "item" => WithUnmoddedGame(options, (game, settings) => NewItem(game, settings, w[2], options)),
                 3 when Word(0) == "new" && Word(1) == "town" => WithUnmoddedGame(options, (game, settings) => NewTown(game, settings, w[2], options)),
@@ -1114,8 +1121,8 @@ static class Cli
 
     sealed class Options
     {
-        static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "options", "responses", "voices", "said", "gestures", "named", "remember", "if"];
+        static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player", "personal"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "blender", "like", "as", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "options", "responses", "voices", "said", "gestures", "named", "remember", "if"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];
@@ -1157,6 +1164,7 @@ static class Cli
             settings.MappingsFile = Full("usmap") ?? settings.MappingsFile;
             settings.OodleFile = Full("oodle") ?? settings.OodleFile;
             settings.UnrealFolder = Full("unreal") ?? settings.UnrealFolder;
+            settings.BlenderFile = Full("blender") ?? settings.BlenderFile;
             return settings;
         }
     }

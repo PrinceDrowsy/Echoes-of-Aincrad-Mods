@@ -129,7 +129,7 @@ public static class SeedProject
             .FirstOrDefault(p => game.Provider.Files.ContainsKey(AssetCopier.File(p)));
 
     // A mesh's number is its folder's name: HG001901 for HeadGear/HG001901/SK_CHR_HG001901.
-    static string Number(string package)
+    internal static string Number(string package)
     {
         var folder = package[..package.LastIndexOf('/')];
         return folder[(folder.LastIndexOf('/') + 1)..];
