@@ -196,6 +196,8 @@ Every character in the game hangs on one shared skeleton, and the game only acce
 
 To see it in game, give a new NPC the mesh with **Look** (or `npc look`): hair and outfits from the open Seed project are offered beside the game's. A hairstyle can also become a new option in the character creator (see [Adding creator parts](#adding-creator-parts)), and an outfit a new item with `--own-mesh` (see [Adding items](#adding-items)).
 
+**VRoid and other VRM models.** Before you build anything from someone's model, `Cardinal.exe vrm info MODEL.vrm` reads what its license allows. Converting a model shares a changed copy of it, so a mod you upload needs both rights, to share and to change; a model that doesn't give them can still become a build for your own use. It also lists what to confirm first (only the author may use it, other terms to read, no violence) and whom to credit, then the model's hair, clothes, face and body parts. Turning those parts into game meshes is the next step and isn't in Cardinal yet.
+
 Not there yet: the game's cloth simulation on some outfits, which a Seed mesh doesn't carry. The physics graph is borrowed, but I haven't watched hair swing in game yet, nor a Seed outfit on the hero.
 
 ## Mods that change the same files
@@ -231,6 +233,7 @@ Cardinal.exe export tables --out DIR [--only Items/MaterialItem,Skills/DT_Active
 Cardinal.exe export map WL02|all --out DIR
 Cardinal.exe export skills --out DIR [--only Linear,FromParry]
 Cardinal.exe export mesh SK_CHR_HG001001 --out DIR
+Cardinal.exe vrm info MODEL.vrm
 Cardinal.exe list cultures
 Cardinal.exe find steps WORDS... [--real-names]
 Cardinal.exe find hooks WORDS... [--kind KIND] [--headers DIR]
