@@ -59,6 +59,8 @@ The cheats write to the save and are for solo play only. The game has anti-cheat
 
 ## Docs
 
+- `docs/aincrad-calendar.md`: Aincrad's tree months, where they come from, and how mods should write dates
+- `docs/hangers.md`: mod items without ID conflicts
 - `docs/performance-notes.md`: performance measurements
 
 ## Game install
