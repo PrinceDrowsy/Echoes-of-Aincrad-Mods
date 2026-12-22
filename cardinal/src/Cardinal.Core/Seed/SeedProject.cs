@@ -208,8 +208,7 @@ public static class SeedProject
         var strays = asset.Imports.Where(i => i.ClassName.Value.Value == "Package").Select(i => i.ObjectName.Value.Value)
             .Where(p => !p.StartsWith("/Script/") && !built.Contains(p) && !game.Provider.Files.ContainsKey(AssetCopier.File(p))).ToList();
         if (strays.Count > 0)
-            throw new IOException($"{mesh.Package} still points at {string.Join(", ", strays)}, which the game doesn't have, so it would crash the game. " +
-                                  "Its log is in the project's Saved/Logs folder.");
+            throw new IOException($"{mesh.Package} still points at {string.Join(", ", strays)}, which the game doesn't have, so it would crash the game.");
         asset.Write(file);
     }
 
