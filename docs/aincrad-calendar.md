@@ -57,3 +57,5 @@ Please don't hard-code any of this yourself (future you will thank you). Just as
 ## Real dates or Aincrad days
 
 In the books, Aincrad follows the real calendar, so Christmas is on Christmas. Some players would rather have dates move with the game's own day and night cycle, though. When a save is created, or loads with the calendar installed for the first time, the game asks which one you want, and that save keeps its choice. Every mod then follows the same day, so two holiday mods can share a festival instead of each running its own clock. :3
+
+In co-op, everyone follows the host's date, so a festival shows up on every screen at once. Your own save doesn't change, though: it keeps its own date and choice, and picks up right where it left off when you're back in single player.
