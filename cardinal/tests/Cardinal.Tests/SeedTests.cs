@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Cardinal.Mods;
 using Cardinal.Seed;
+using CUE4Parse.UE4.Assets.Exports;
 using CUE4Parse.UE4.Assets.Exports.SkeletalMesh;
 
 namespace Cardinal.Tests;
@@ -140,5 +141,53 @@ public class SeedTests(GameFixture fixture)
         Assert.Equal("/Game/ROD/CHR/Humans/HeadGear/HG001901/Materials/MI_CHR_HG001901_mat", slot.Own);
         // Only the redrawn texture moves; the shading texture stays the donor's.
         Assert.Equal(new Dictionary<string, string> { ["/Game/ROD/CHR/Humans/HeadGear/HG001001/Textures/T_CHR_HG001001_M"] = texture.Package }, slot.Swaps);
+    }
+
+    // Unpacks MorphData back into its plain bytes: archives of one block each, back to back.
+    static byte[] Unpack(byte[] data)
+    {
+        var raw = new MemoryStream();
+        for (var at = 0; at < data.Length;)
+        {
+            var (packed, size) = (BitConverter.ToInt64(data, at + 17), BitConverter.ToInt64(data, at + 25));
+            var piece = new byte[size];
+            CUE4Parse.Compression.OodleHelper.Instance!.Decompress(data.AsSpan(at + 49, (int)packed), piece);
+            raw.Write(piece);
+            at += 49 + (int)packed;
+        }
+        return raw.ToArray();
+    }
+
+    // The first morph's name and its first LOD's records, as bytes.
+    static (string Name, byte[] Records) FirstMorph(byte[] raw)
+    {
+        var length = BitConverter.ToInt32(raw, 8);
+        var name = System.Text.Encoding.ASCII.GetString(raw, 12, length - 1);
+        var at = 12 + length + 4;
+        var count = BitConverter.ToInt32(raw, at);
+        return (name, raw[(at + 4)..(at + 4 + 28 * count)]);
+    }
+
+    [Fact]
+    public void AnOutfitsMorphDataComesFromItsOwnMorphs()
+    {
+        var game = fixture.Require();
+        const string Top = "/Game/ROD/CHR/Humans/Costumes/Upper/UM001001/SK_CHR_UM001001";
+        var mine = Unpack(MorphData.Write(game.Load<USkeletalMesh>(AssetCopier.File(Top))));
+        var theirs = Unpack(game.Load<UObject>(AssetCopier.File(Top + "_MorphData")).GetOrDefault<byte[]>("Data"));
+        Assert.Equal(BitConverter.ToInt32(theirs, 4), BitConverter.ToInt32(mine, 4));
+        Assert.Equal(mine.Length - 4, BitConverter.ToInt32(mine, 0));
+        var (name, records) = FirstMorph(mine);
+        Assert.Equal("BS_BOD_Chest", name);
+        // Same vertices, same deltas give or take a hundredth of a millimetre: the cooked morphs we read from are packed
+        // a touch coarser than the originals MorphTools kept.
+        var expected = FirstMorph(theirs).Records;
+        Assert.Equal(expected.Length, records.Length);
+        for (var at = 0; at < records.Length; at += 28)
+        {
+            Assert.Equal(BitConverter.ToUInt32(expected, at + 24), BitConverter.ToUInt32(records, at + 24));
+            for (var f = 0; f < 3; f++)
+                Assert.InRange(BitConverter.ToSingle(records, at + 4 * f) - BitConverter.ToSingle(expected, at + 4 * f), -0.01f, 0.01f);
+        }
     }
 }
