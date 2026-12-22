@@ -5,8 +5,12 @@ using CUE4Parse.UE4.Assets.Exports;
 using CUE4Parse.UE4.Assets.Exports.Material;
 using CUE4Parse.UE4.Assets.Exports.SkeletalMesh;
 using CUE4Parse.UE4.Assets.Exports.Texture;
+using CUE4Parse.FileProvider;
+using CUE4Parse.MappingsProvider.Usmap;
 using CUE4Parse.UE4.Objects.UObject;
+using CUE4Parse.UE4.Versions;
 using UAssetAPI;
+using UAssetAPI.ExportTypes;
 using EngineVersion = UAssetAPI.UnrealTypes.EngineVersion;
 using FString = UAssetAPI.UnrealTypes.FString;
 using UAssetAPI.Unversioned;
@@ -21,9 +25,11 @@ public sealed record SeedTexture(string File, string Package, string Compression
 
 /// <summary>
 /// A .glb in a Seed project, the mesh it becomes, and the game mesh it takes its skeleton, physics and materials from:
-/// the mesh it replaces, or for a new one, the game mesh of its kind whose physics bones it shares.
+/// the mesh it replaces, or for a new one, the game mesh of its kind whose physics bones it shares. MorphData is the
+/// donor's body-slider data when it has some, which an outfit gets a fresh copy of, written from its own morphs.
 /// </summary>
-public sealed record SeedMesh(string File, string Package, string Donor, string Skeleton, string? Physics, string? PostProcess, IReadOnlyList<SeedSlot> Slots);
+public sealed record SeedMesh(string File, string Package, string Donor, string Skeleton, string? Physics, string? PostProcess, IReadOnlyList<SeedSlot> Slots,
+    string? MorphData = null);
 
 /// <summary>
 /// A material slot by name, and the game material it wears there, with that material's class; none for an empty slot.
@@ -182,7 +188,8 @@ public static class SeedProject
                                             $"({string.Join(", ", slots.Select(s => s.Name).Distinct())}). Name each material after the slot whose look it takes.");
             meshes.Add(new SeedMesh(file, package, donor, PackageOf(mesh.Skeleton),
                 mesh.PhysicsAsset?.ResolvedObject is null ? null : PackageOf(mesh.PhysicsAsset),
-                mesh.GetOrDefault<FPackageIndex?>("PostProcessAnimBlueprint") is { ResolvedObject: not null } post ? PackageOf(post) : null, slots));
+                mesh.GetOrDefault<FPackageIndex?>("PostProcessAnimBlueprint") is { ResolvedObject: not null } post ? PackageOf(post) : null, slots,
+                game.Provider.Files.ContainsKey(AssetCopier.File(donor + "_MorphData")) ? donor + "_MorphData" : null));
         }
         return meshes;
     }
@@ -249,6 +256,31 @@ public static class SeedProject
 
     // Repoints the stand-ins, then makes sure the cooked mesh asks only for the game's assets, the engine's, or this build's
     // own: under unversioned properties anything else is a crash at load, not a warning.
+    // The cooked mesh as the game will see it, read straight from the stage, for its morphs in the order Unreal built them.
+    static USkeletalMesh Cooked(Settings settings, string stage, string package)
+    {
+        // CUE4Parse names loose files from the folder it's given, that folder's own name included, so it gets the project's.
+        var provider = new DefaultFileProvider(Path.Combine(stage, Name), SearchOption.AllDirectories, new VersionContainer(EGame.GAME_UE5_3))
+        {
+            MappingsContainer = new FileUsmapTypeMappingsProvider(settings.MappingsFile!),
+        };
+        provider.Initialize();
+        return provider.LoadPackageObject<USkeletalMesh>($"{Name}/Content/{package["/Game/".Length..]}.{Leaf(package)}");
+    }
+
+    // A MorphData's Data goes straight in where the old bytes sat, found by the compressed archive's tag. Data is the
+    // first of its three packed arrays; the two physics ones after it go by bone, and a Seed mesh keeps its donor's bones.
+    static void Splice(Usmap mappings, string file, byte[] data)
+    {
+        var asset = new UAsset(file, EngineVersion.VER_UE5_3, mappings, CustomSerializationFlags.SkipParsingExports);
+        var export = (RawExport)asset.Exports.Single();
+        var tag = BitConverter.GetBytes(0x222222229E2A83C1);
+        var at = export.Data.AsSpan().IndexOf(tag) - 4;
+        var old = BitConverter.ToInt32(export.Data, at);
+        export.Data = [.. export.Data[..at], .. BitConverter.GetBytes(data.Length), .. data, .. export.Data[(at + 4 + old)..]];
+        asset.Write(file);
+    }
+
     static void Rewire(Game game, Usmap mappings, string file, string package, IReadOnlyDictionary<string, string> renames, IReadOnlyCollection<string> built)
     {
         var asset = new UAsset(file, EngineVersion.VER_UE5_3, mappings, CustomSerializationFlags.SkipParsingExports);
@@ -328,6 +360,14 @@ public static class SeedProject
                 var built = textures.Select(t => t.Package).Concat(meshes.Select(m => m.Package)).Concat(owned.Select(s => s.Own!)).ToHashSet();
                 foreach (var mesh in meshes)
                     Rewire(game, mappings, Stage(mesh.Package), mesh.Package, StandIns(mesh), built);
+                foreach (var mesh in meshes.Where(m => m.MorphData is not null))
+                {
+                    var package = mesh.Package + "_MorphData";
+                    var file = Path.Combine(stage, Name, "Content", package["/Game/".Length..] + ".uasset");
+                    EditableAsset.Copy(settings, mappings, new AssetCopy(mesh.MorphData!, package)).Write(file);
+                    Splice(mappings, file, MorphData.Write(Cooked(settings, stage, mesh.Package)));
+                    Rewire(game, mappings, file, package, new Dictionary<string, string> { [mesh.Donor] = mesh.Package, [Leaf(mesh.Donor)] = Leaf(mesh.Package) }, built);
+                }
                 foreach (var slot in owned)
                 {
                     var file = Path.Combine(stage, Name, "Content", slot.Own!["/Game/".Length..] + ".uasset");
