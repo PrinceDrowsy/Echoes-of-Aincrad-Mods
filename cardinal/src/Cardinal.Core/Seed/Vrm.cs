@@ -54,7 +54,7 @@ public static class Vrm
                 reasons.Add($"Its license doesn't allow sharing a changed copy (modification is {(f.ContainsKey("modification") ? Get("modification") : "left out, which means prohibited")}).");
             permission = f.ContainsKey("avatarPermission") ? Get("avatarPermission") : "onlyAuthor";
             if (Get("creditNotation") != "unnecessary")
-                credits.Add(byLine + (Get("copyrightInformation") is { Length: > 0 } copyright ? $" ({copyright})" : ""));
+                credits.Add(byLine + (Get("copyrightInformation") is { Length: > 0 } copyright && !license.Authors.Contains(copyright) ? $" ({copyright})" : ""));
             if (Get("allowExcessivelyViolentUsage") != "true")
                 asks.Add("Its license doesn't allow excessive violence: keep it out of fights where it gets hurt or dies.");
             if (Get("thirdPartyLicenses") is { Length: > 0 } third)
@@ -83,8 +83,9 @@ public static class Vrm
     }
 
     /// <summary>
-    /// The model's mesh parts, sorted into hair, clothes, face, body and eyes by VRoid's material names
-    /// (N00_000_00_HairBack_00_HAIR, N00_002_01_Tops_01_CLOTH). Anything else is "other".
+    /// The model's mesh parts, sorted into hair, clothes, face, body and eyes: by VRoid's material names
+    /// (N00_000_00_HairBack_00_HAIR, N00_002_01_Tops_01_CLOTH), or for other models by the mesh's own name. Anything
+    /// else is "other".
     /// </summary>
     public static IReadOnlyList<VrmPart> Parts(string file)
     {
@@ -92,18 +93,19 @@ public static class Vrm
         var materials = gltf["materials"]?.AsArray().Select(m => (string?)m?["name"] ?? "").ToList() ?? [];
         return gltf["meshes"]?.AsArray().SelectMany(m => m!["primitives"]!.AsArray()
                 .Select(p => (int?)p!["material"] is { } i && i < materials.Count ? materials[i] : "")
-                .Distinct().Select(material => new VrmPart((string?)m["name"] ?? "", material, Kind(material))))
+                .Distinct().Select(material => new VrmPart((string?)m["name"] ?? "", material, Kind((string?)m["name"] ?? "", material))))
             .ToList() ?? [];
     }
 
-    static string Kind(string material)
+    // VRoid ends each material's name with its kind in capitals, before any " (Instance)": N00_000_00_HairBack_00_HAIR.
+    static readonly (string Marker, string Kind)[] VRoid = [("_HAIR", "hair"), ("_CLOTH", "clothes"), ("_EYE", "eyes"), ("_FACE", "face"), ("_SKIN", "body"), ("_BODY", "body")];
+    static readonly (string Word, string Kind)[] Named = [("hair", "hair"), ("cloth", "clothes"), ("wear", "clothes"), ("face", "face"), ("head", "face"), ("body", "body")];
+
+    static string Kind(string mesh, string material)
     {
-        var upper = material.ToUpperInvariant();
-        return upper.Contains("_HAIR") ? "hair"
-            : upper.Contains("_CLOTH") ? "clothes"
-            : upper.Contains("_EYE") ? "eyes"
-            : upper.Contains("_FACE") ? "face"
-            : upper.Contains("_SKIN") || upper.Contains("_BODY") ? "body"
-            : "other";
+        var bare = material.Split(" (")[0];
+        return VRoid.FirstOrDefault(v => bare.EndsWith(v.Marker, StringComparison.Ordinal)).Kind
+               ?? Named.FirstOrDefault(n => mesh.Contains(n.Word, StringComparison.OrdinalIgnoreCase)).Kind
+               ?? "other";
     }
 }
