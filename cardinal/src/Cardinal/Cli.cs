@@ -114,10 +114,11 @@ static class Cli
                 Adds a town that starts as a copy of DT_TownList row ROW, with its own town ID (the next free one
                 if left out) and English name, and a copy of that town's Town_ asset.
           new part PROJECT --kind KIND --from ID [--id ID] [--own-mesh]
-                Adds a character creator option of KIND (pupil, eyebrow, eyeline, nose or jaw) that starts as a
-                copy of part ID, with its own ID (the next free one if left out), rows for its tile and its mesh
+                Adds a character creator option of KIND (pupil, eyebrow, eyeline, nose, jaw or hair) that starts as
+                a copy of part ID, with its own ID (the next free one if left out), rows for its tile and its mesh
                 in the kind's mesh list. The mesh is a copy of the starting part's, or, with --own-mesh, one the
-                mod ships itself under the part's name.
+                mod ships itself under the part's name, such as a hairstyle built with The Seed. A hair's ID stays in
+                its style: --from 1001 gives 1002, whose mesh is SK_CHR_HG001002.
           new line PROJECT --script SCRIPT (--after STEP | --before STEP) --text TEXT (--voice KEY | --silent) [--camera] [--if NAME=PICK]
                 Adds a line of dialogue to SCRIPT (its name, or folder and name as find steps prints them), said
                 by the speaker of the line at STEP (a step number or id), right after it or right before it.
@@ -822,7 +823,7 @@ static class Cli
         var project = OpenOrNew(projectPath);
         var id = options.Value("id") is { } text
             ? int.TryParse(text, out var parsed) ? parsed : throw new ArgumentException("--id needs a whole number.")
-            : PartTemplate.NextId(game, sources.Single(s => s.Id == kind.Parts).Load(game), project, kind);
+            : PartTemplate.NextId(game, sources.Single(s => s.Id == kind.Parts).Load(game), project, kind, from);
         var notes = PartTemplate.Add(game, settings, project, sources, new NewPart(kind.Name, from, id, options.Has("own-mesh")));
         project.Save(projectPath);
         Console.WriteLine($"Added {kind.Name} {id} to {projectPath}.");

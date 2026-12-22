@@ -111,11 +111,13 @@ Removing a mod that added a town, quest or item leaves saves that still load: th
 
 ## Adding creator parts
 
-No more eye mods overwriting each other! (๑•̀ㅂ•́)و✧ New pupils, eyebrows, eyelines, noses and jaws go in as new options at the end of the character creator's lists, instead of replacing the game's own. A creator option is three things: a row in the kind's parts table (such as `Avatar/PupilParts`) and its thumbnail table (`Other/DT_Pupil`), both holding the part's ID, and a mesh named after that ID, `SK_CHR_PUP030` for pupil 30, listed in the kind's mesh list (`AvatarMesh_Pupil`). The game finds the mesh by the number in its name among the listed meshes, so a mesh the list doesn't name shows nothing.
+No more eye mods overwriting each other! (๑•̀ㅂ•́)و✧ New pupils, eyebrows, eyelines, noses, jaws and hairstyles go in as new options at the end of the character creator's lists, instead of replacing the game's own. A creator option is three things: a row in the kind's parts table (such as `Avatar/PupilParts`) and its thumbnail table (`Other/DT_Pupil`), both holding the part's ID, and a mesh named after that ID, `SK_CHR_PUP030` for pupil 30, listed in the kind's mesh list (`AvatarMesh_Pupil`). The game finds the mesh by the number in its name among the listed meshes, so a mesh the list doesn't name shows nothing.
 
 `new part` adds all of it. It starts the new part as a copy of an existing one, mesh included, so it works in game straight away, and takes the next free ID: the game ships meshes for some numbers it doesn't offer, such as pupils 17 to 29, so those are skipped. To give a part a mesh of your own, ship it under the part's name on the game's head skeleton and add the part with `--own-mesh`, which leaves out the copy. The thumbnail starts as the copied part's; set `ThumbnailTexture` in its parts row to change it.
 
-Every part mod changes the same creator files, so two part mods replace each other's copies of them. Merge them to keep both: their meshes all go into the lists, since list items never clash. Hair is built differently and isn't covered yet.
+Every part mod changes the same creator files, so two part mods replace each other's copies of them. Merge them to keep both: their meshes all go into the lists, since list items never clash.
+
+Hair is built a little differently: its ID is the style times 1000 plus a variant (hair 1001 is style 1, whose mesh is `HeadGear/HG001001/SK_CHR_HG001001`), and each style has a mesh list of its own. So a new hair stays in the style it starts from: `new part MyHair.json --kind hair --from 1001 --own-mesh` adds hair 1002, wearing `SK_CHR_HG001002`. Make that mesh with The Seed (export `SK_CHR_HG001001`, reshape it, and put it at `Meshes/ROD/CHR/Humans/HeadGear/HG001002/SK_CHR_HG001002.glb`; see [Hair and outfits with The Seed](#hair-and-outfits-with-the-seed)). Whether the creator shows a second hair in a style hasn't been tried in game yet.
 
 ## Adding dialogue
 
@@ -187,9 +189,9 @@ Every character in the game hangs on one shared skeleton, and the game only acce
 3. **Put it in the project's `Meshes` folder** at the path of the mesh it becomes. A new hairstyle gets a folder of its own beside the game's, numbered like them: `Meshes/ROD/CHR/Humans/HeadGear/HG001901/SK_CHR_HG001901.glb`. A file at a game mesh's own path replaces that mesh.
 4. **Build** as for textures. A new mesh borrows the skeleton, materials, physics asset and physics graph of the game mesh of its kind whose physics bones it shares (usually the one you exported), and the tab says which. The cooked mesh points at the game's own copies of those, so nothing of the game's ships in your mod, and Cardinal refuses a build that would point anywhere the game doesn't have.
 
-To see it in game, give a new NPC the mesh with **Look** (or `npc look`): hair and outfits from the open Seed project are offered beside the game's.
+To see it in game, give a new NPC the mesh with **Look** (or `npc look`): hair and outfits from the open Seed project are offered beside the game's. A hairstyle can also become a new option in the character creator; see [Adding creator parts](#adding-creator-parts).
 
-Not there yet: new textures and colours (a new mesh wears its donor's look for now), outfits for the player's own creator and items, and the game's cloth simulation on some outfits, which a Seed mesh doesn't carry. The physics graph is borrowed, but I haven't watched hair swing in game yet.
+Not there yet: new textures and colours (a new mesh wears its donor's look for now), outfits for the player's own items, and the game's cloth simulation on some outfits, which a Seed mesh doesn't carry. The physics graph is borrowed, but I haven't watched hair swing in game yet.
 
 ## Mods that change the same files
 
