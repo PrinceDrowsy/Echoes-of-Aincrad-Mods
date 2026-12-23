@@ -618,7 +618,7 @@ public partial class MainWindow : Window
         var dialog = new NewLineWindow(row.Text.Trim(), speaker, theirs, PlayBark, LineTemplate.Picks(project).Select(p => p.Name).ToList()) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
-        var (adding, line) = (project, new NewLine(script.Source.Package, row.Id, dialog.Line, dialog.Voice, dialog.Before, dialog.Camera, dialog.IsSilent) { If = dialog.If });
+        var (adding, line) = (project, new NewLine(script.Source.Package, row.Id, dialog.Line, dialog.Voice, dialog.Before, dialog.Camera, dialog.IsSilent) { If = dialog.If, On = dialog.On });
         if (await Run("Adding the line...", () => LineTemplate.Add(current, adding, line)) is not { } key)
             return;
         MarkDirty();

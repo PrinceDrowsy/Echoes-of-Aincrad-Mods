@@ -42,6 +42,13 @@
             <ComboBox x:Name="PickName" Width="220" Margin="6,0,0,0" IsEditable="True" SelectionChanged="PickChosen" />
         </StackPanel>
 
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12"
+                    ToolTip="A holiday (christmasEve, newYear, linkStart, gameCleared), a date as month-day (12-24), a few days from one (12-30+4) or a weekday (saturday). Players without the Aincrad Calendar never hear it.">
+            <CheckBox x:Name="OnBox" VerticalAlignment="Center" Content="Only _on" />
+            <ComboBox x:Name="OnDays" Width="160" Margin="6,0,0,0" IsEditable="True" TextBoxBase.TextChanged="DaysTyped" />
+            <TextBlock VerticalAlignment="Center" Margin="6,0,0,0" Foreground="Gray" Text="of the Aincrad Calendar" />
+        </StackPanel>
+
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Add to the mod" IsDefault="True" Padding="12,4" Margin="0,0,8,0" Click="AddClicked" />
             <Button Content="Cancel" IsCancel="True" Padding="12,4" />

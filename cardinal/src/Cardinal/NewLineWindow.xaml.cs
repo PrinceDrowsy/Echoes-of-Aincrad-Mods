@@ -19,6 +19,7 @@ public partial class NewLineWindow : Window
     public bool Before => BeforeIt.IsChecked == true;
     public bool Camera => CameraBox.IsChecked == true;
     public Remembered? If => IfBox.IsChecked == true && int.TryParse(PickBox.Text.Trim(), out var pick) ? new Remembered(PickName.Text.Trim(), pick) : null;
+    public string? On => OnBox.IsChecked == true ? OnDays.Text.Trim() : null;
 
     /// <param name="picks">The picks the mod's choices remember, by name, for a line said for one of them only.</param>
     public NewLineWindow(string at, string speaker, IReadOnlyList<Bark> barks, Action<string> play, IReadOnlyList<string> picks)
@@ -26,6 +27,7 @@ public partial class NewLineWindow : Window
         InitializeComponent();
         this.play = play;
         PickName.ItemsSource = picks;
+        OnDays.ItemsSource = CalendarDays.Holidays.Keys;
         IfPanel.IsEnabled = picks.Count > 0;
         IfPanel.ToolTip = picks.Count > 0 ? null : "None of your dialogue options remember their pick yet. Tick Remember the pick as when you add some.";
         Intro.Text = $"A new line said by {speaker}, next to \"{at}\".";
@@ -48,6 +50,8 @@ public partial class NewLineWindow : Window
 
     void PickChosen(object sender, SelectionChangedEventArgs e) => IfBox.IsChecked = true;
 
+    void DaysTyped(object sender, TextChangedEventArgs e) => OnBox.IsChecked = OnDays.Text.Trim().Length > 0;
+
     void BarkPicked(object sender, SelectionChangedEventArgs e) => Barked.IsChecked = BarkList.SelectedItem is not null;
 
     void PlayClicked(object sender, RoutedEventArgs e)
@@ -66,6 +70,11 @@ public partial class NewLineWindow : Window
         if (IfBox.IsChecked == true && (PickName.Text.Trim().Length == 0 || If is not { Pick: > 0 }))
         {
             MessageBox.Show(this, "Say which pick the line is for: an option number from 1, and the name its choice remembers.", "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (OnBox.IsChecked == true && OnDays.Text.Trim().Length == 0)
+        {
+            MessageBox.Show(this, "Say which days the line is for: a holiday, a date like 12-24, or a weekday.", "Cardinal", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (Voice is null && !IsSilent)
