@@ -281,27 +281,38 @@ if #dated > 0 then
     Calendar.watch(keepDated)
 end
 
+local function look()
+    mod.refreshSettings()
+    if mod.failed then
+        return
+    end
+    -- Only in a loaded world: the title screen has a game state too, with nobody's story in it.
+    local controller = FindFirstOf("RODInGamePlayerController")
+    local state = FindFirstOf("RODGameState")
+    if not (controller and controller:IsValid() and controller.Pawn:IsValid() and state and state:IsValid()) then
+        return
+    end
+    if state:GetAddress() ~= settled then
+        startStories(state)
+    end
+    if not placed then
+        placed = true
+        local words = WORDS[Calendar.language()]
+        Menus.entry({ id = "cardinalsErrand.calendar", at = "chest", text = words.row, caption = words.caption, pick = switchCalendar })
+    end
+    keepCalendar(state)
+end
+
+-- One error in a game-thread callback makes UE4SS drop the hook every mod's game-thread work runs on, so a look that
+-- trips mid-load (a controller half torn down) stays in here and the next one tries again. Each new error is logged once.
+local lastError
 LoopAsync(CHECK_MS, function()
     ExecuteInGameThread(function()
-        mod.refreshSettings()
-        if mod.failed then
-            return
+        local ok, problem = pcall(look)
+        if not ok and problem ~= lastError then
+            lastError = problem
+            mod.log("skipped a look: " .. tostring(problem))
         end
-        -- Only in a loaded world: the title screen has a game state too, with nobody's story in it.
-        local controller = FindFirstOf("RODInGamePlayerController")
-        local state = FindFirstOf("RODGameState")
-        if not (controller and controller:IsValid() and controller.Pawn:IsValid() and state and state:IsValid()) then
-            return
-        end
-        if state:GetAddress() ~= settled then
-            startStories(state)
-        end
-        if not placed then
-            placed = true
-            local words = WORDS[Calendar.language()]
-            Menus.entry({ id = "cardinalsErrand.calendar", at = "chest", text = words.row, caption = words.caption, pick = switchCalendar })
-        end
-        keepCalendar(state)
     end)
     return false
 end)
