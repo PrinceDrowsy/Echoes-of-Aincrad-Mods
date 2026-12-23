@@ -17,6 +17,7 @@ The Cardinal System, Cardinal for short, is a modding tool for Echoes of Aincrad
 - **Merging and conflicts:** combine several mods into one merged patch so they all work, and see which installed mods, made with Cardinal or not, replace the same game files and which copy the game loads.
 - **Map:** see each floor from above, cell by cell, colored by region, plus the HLOD grids the game draws in the distance. Switch on the developer layers the level designers left in the game, such as combat area circles with their sizes, treasure chest spots, barriers and size references. Hover for details, and switch on the cells installed mods replace.
 - **Hooks:** for UE4SS mods, search every function, event and delegate in the game's code and its Blueprints, with the exact path `RegisterHook` takes and whether a hook on it will fire. Right-click a delegate to find the functions that most likely run when it fires.
+- **Wiki:** help right inside Cardinal, offline. It starts with how to put your mod's source on GitHub (free, all in the browser, and so worth it!), with more guides on the way.
 - **Command line:** everything the window does, scriptable, for batch work and AI assistants.
 
 Your game, your files: Cardinal reads your own copy of the game and never changes the game's own files. Mods it builds are new files in `Paks\~mods`, so deleting them undoes them. It doesn't contain any of the game's files either.
