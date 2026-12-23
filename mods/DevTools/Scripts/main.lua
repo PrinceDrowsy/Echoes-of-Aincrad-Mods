@@ -329,12 +329,8 @@ cheat(Key.EIGHT, "set side story " .. SET_SIDE_STORY.ID .. " to " .. SET_SIDE_ST
     FindFirstOf("RODInGamePlayerController"):ServerDebugSetSubStoryProgress(FName(SET_SIDE_STORY.ID), SET_SIDE_STORY.Progress)
 end)
 
--- Both the saved day and the live one, or Errand would keep whichever is later.
 cheat(Key.C, "pretend it's " .. Calendar.format(Calendar.date(PRETEND_DAY)), function()
-    local game = FindFirstOf("RODGameState")
-    game:K2_UpdateSubStoryProgress(FName(Calendar.SAVE_MODE), Calendar.AINCRAD)
-    game:K2_UpdateSubStoryProgress(FName(Calendar.SAVE_DAY), PRETEND_DAY)
-    game.RODWorldTimeDay = PRETEND_DAY
+    Calendar.choose(Calendar.AINCRAD, PRETEND_DAY)
 end)
 
 -- Dyeing unlocks through a side story step (RODGameConfig.ReleaseEquipmentColorChange). This sets the same release
