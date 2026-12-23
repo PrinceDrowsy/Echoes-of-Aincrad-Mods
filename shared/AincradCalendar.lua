@@ -206,4 +206,103 @@ function Calendar.today()
     return Calendar.date(number)
 end
 
+---@class AincradEvent
+---@field month? integer the first day's month, for a yearly event or a one-off with `year`
+---@field day? integer the first day
+---@field days? integer how many days it lasts, 1 when left out; it may run on past New Year
+---@field year? integer only that year; every year when left out
+---@field weekday? integer every week on this day instead, 1 is Sunday
+
+-- Holidays every mod shares by name, so a second festival mod adds to Christmas Eve instead of declaring a rival one.
+local events = {
+    newYear = { month = 1, day = 1 },
+    christmasEve = { month = 12, day = 24 }, -- the 24th of the month of Holly, canon
+    linkStart = { month = 11, day = 6 },
+    gameCleared = { month = 11, day = 7 },
+}
+
+---Declares an event of your own mod's, or adds days to a shared one by using its name. Names are shared between mods,
+---so pick one that says what it is (`"starlightFestival"`), never `"event1"`.
+---@param name string
+---@param event AincradEvent
+function Calendar.event(name, event)
+    events[name] = event
+end
+
+local function covers(event, date)
+    if event.weekday then
+        return date.weekday == event.weekday
+    end
+    -- A yearly event that began last Holly can still be running this Pine.
+    for year = event.year or date.year - 1, event.year or date.year do
+        local first = Calendar.dayOf(year, event.month, event.day)
+        if date.number >= first and date.number < first + (event.days or 1) then
+            return true
+        end
+    end
+    return false
+end
+
+---Whether an event is on: today when no date is given (false while the calendar has no day yet).
+---@param name string
+---@param date? AincradDate
+---@return boolean
+function Calendar.running(name, date)
+    date = date or Calendar.today()
+    return date ~= nil and events[name] ~= nil and covers(events[name], date)
+end
+
+---Every event on a day, today when none is given, in no particular order.
+---@param date? AincradDate
+---@return string[]
+function Calendar.events(date)
+    date = date or Calendar.today()
+    local on = {}
+    if date then
+        for name, event in pairs(events) do
+            if covers(event, date) then
+                on[#on + 1] = name
+            end
+        end
+    end
+    return on
+end
+
+local watchers
+
+---Calls `changed(today, why)` after every load (`why` is "load") and whenever the day turns ("day"), so date-tied
+---content swaps over. It waits while a menu or a conversation is open: a shop row vanishing mid-purchase is rude.
+---One light check every 3 seconds, however many things a mod watches.
+---@param changed fun(today: AincradDate, why: "load"|"day")
+function Calendar.watch(changed)
+    if watchers then
+        watchers[#watchers + 1] = changed
+        return
+    end
+    watchers = { changed }
+    local seenState, seenDay
+    LoopAsync(3000, function()
+        ExecuteInGameThread(function()
+            local today = Calendar.today()
+            if not today then
+                return
+            end
+            local ui = FindFirstOf("RODInGameUIManager")
+            local menu = ui and ui:IsValid() and ui:GetCurrentMenuWidget()
+            if menu and menu:IsValid() then
+                return
+            end
+            local state = FindFirstOf("RODGameState")
+            local why = state ~= seenState and "load" or today.number ~= seenDay and "day" or nil
+            seenState, seenDay = state, today.number
+            if why then
+                for _, watcher in ipairs(watchers) do
+                    watcher(today, why)
+                end
+            end
+        end)
+        return false
+    end)
+end
+
 return Calendar
