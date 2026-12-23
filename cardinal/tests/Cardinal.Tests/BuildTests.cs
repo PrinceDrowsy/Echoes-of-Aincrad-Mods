@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Cardinal.Mods;
 using Cardinal.Scripts;
 using Cardinal.Tables;
@@ -455,6 +456,48 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         RegistryPatch.Build(fixture.Settings);
         using var modded = Game.Open(fixture.Settings, true);
         Assert.Equal($"ItemCategory_Cost {number}", Shops.Read(modded, new ModProject()).First(s => s.Number == first.Number).Goods.Last());
+    }
+
+    // Errand keeps saves in step with named items from Patch's table of them, and placeholders need their words in the
+    // game's text. Both come and go with the named items, never with a save's history, so every PC gets the same files.
+    [Fact]
+    public void PatchListsNamedItemsForErrand()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        var sources = TableCatalog.Discover(game);
+        var project = new ModProject { Name = "Kit" };
+        ItemTemplate.Add(game, fixture.Settings, project, sources, new NewItem("Items/MaceWeaponItem", "2", 0, "Kit Mace", "Heavy.") { Hanger = "someone.kit:mace" });
+        ItemTemplate.Add(game, fixture.Settings, project, sources, new NewItem("Items/UpperItem", "1001", 0, "Kit Coat", "Warm.") { Hanger = "someone.kit:coat" });
+
+        var binaries = Path.GetFullPath(Path.Combine(fixture.Settings.PaksFolder!, "..", "..", "Binaries"));
+        Directory.CreateDirectory(Path.GetDirectoryName(HangerPatch.NamedFile(fixture.Settings))!);
+        try
+        {
+            ModBuilder.Install(game, fixture.Settings, project, false);
+            var numbers = HangerPatch.Build(fixture.Settings).Numbers;
+            var categories = game.Provider.MappingsForGame!.Enums["EItemCategory"];
+            long Category(string name) => categories.Single(c => c.Value == name).Key;
+            var lua = File.ReadAllText(HangerPatch.NamedFile(fixture.Settings));
+            Assert.Contains($"{{ name = \"someone.kit:mace\", category = {Category("ItemCategory_Mace")}, number = {numbers["someone.kit:mace"]}, " +
+                            "map = \"MaceWeaponItemDataAsMap\", upgrade = \"MaceWeaponEnhancementDataAsMap\", template = 1, first = 1000, last = 9999, step = 1 }", lua);
+            // An outfit is three pieces on one set, and none of them has upgrades.
+            var coat = numbers["someone.kit:coat"] * 1000 + 1;
+            foreach (var piece in new[] { "ItemCategory_Upper", "ItemCategory_Lower", "ItemCategory_Gloves" })
+                Assert.Contains($"category = {Category(piece)}, number = {coat}, ", lua);
+            Assert.Equal(3, Regex.Matches(lua, $@"number = {coat}, map = ""\w+"", upgrade = nil").Count);
+            using (var modded = Game.Open(fixture.Settings, true))
+                Assert.Equal("Unknown mod item", modded.Text(HangerPatch.UnknownName));
+
+            // With no named items left, the table goes too.
+            fixture.ClearMods();
+            HangerPatch.Build(fixture.Settings);
+            Assert.False(File.Exists(HangerPatch.NamedFile(fixture.Settings)));
+        }
+        finally
+        {
+            Directory.Delete(binaries, true);
+        }
     }
 
     // Goods sold only on some days wait for Patch, which lists them for Errand instead of building them into the shop.
