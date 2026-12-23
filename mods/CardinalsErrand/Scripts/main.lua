@@ -17,6 +17,7 @@ local SAVED_DAY = FName(Calendar.SAVE_DAY)
 
 local firstSteps -- story id -> its first step's progress, read once a session
 local settled -- the game state every modded story was already running in, so they rest until a save loads
+local sunSet -- the game state whose sun real dates last moved, so a scene's own jump to night stands until the next load
 
 local function readStories()
     local manage = StaticFindObject(STORIES)
@@ -64,6 +65,13 @@ local function keepCalendar(state)
     if mode == Calendar.REAL then
         local now = os.date("*t")
         day = Calendar.dayOf(now.year, now.month, now.day)
+        if state ~= sunSet then
+            -- The time of day lives in two fields, and only both together move the sun.
+            local seconds = now.hour * 3600 + now.min * 60 + now.sec
+            state.RODWorldTimeSec = seconds
+            state.RODWorldTimeCtrl = seconds
+            sunSet = state
+        end
     elseif mode == Calendar.AINCRAD then
         -- The game's counter only moves forward from the saved day, one midnight at a time, so the larger one
         -- is today. Anything smaller is the game's own count from a fresh load.
