@@ -183,26 +183,27 @@ function Calendar.choose(mode, day)
     local state = FindFirstOf("RODGameState")
     store(state, Calendar.SAVE_MODE, mode)
     if mode == Calendar.AINCRAD then
-        day = day or Calendar.startDay()
-        store(state, Calendar.SAVE_DAY, day)
-        state.RODWorldTimeDay = day
+        -- Errand moves the game's day over on its next look, a few seconds on, with the date lines and the notice.
+        store(state, Calendar.SAVE_DAY, day or Calendar.startDay())
     end
 end
 
 ---Where a save that has played a while starts counting Aincrad days: the day the books' front line reached its highest
----teleport gate, or the beta's first day for a save that's only seen the beta.
+---teleport gate, the beta's first day for a save that's only seen the beta, and Link Start for a brand-new one.
 ---@return integer
 function Calendar.startDay()
     local slot = FindFirstOf("RODGameInstance").CurrentCharacterSlotIndex
-    local highest
+    local highest, beta
     FindFirstOf("RODSaveLoadSubsystem").CurrentSaveGame.CharacterSaveData[slot + 1].ActivatedTerminalData:ForEach(function(_, entry)
         local terminal = entry:get()
         local floor = tonumber(terminal.LevelName:ToString():match("^PL_WL(%d+)_WP$"))
-        if floor and not terminal.bBeta and floor > (highest or 0) then
+        if floor and terminal.bBeta then
+            beta = true
+        elseif floor and floor > (highest or 0) then
             highest = floor
         end
     end)
-    return highest and Calendar.floorDay(highest) or Calendar.BETA_START
+    return highest and Calendar.floorDay(highest) or beta and Calendar.BETA_START or Calendar.LINK_START
 end
 
 ---Today in the running game, or nil while Cardinal's Errand hasn't set the day yet (the game's own counter starts
