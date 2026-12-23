@@ -18,13 +18,13 @@ Echoes of Aincrad itself has no months at all: only a time of day, plus seasons 
 
 | Month | Name | Japanese | From |
 |---|---|---|---|
-| January | Pine | マツ (松) | ours |
-| February | Plum | ウメ (梅) | ours |
+| January | Pine | マツ (松) | mine |
+| February | Plum | ウメ (梅) | mine |
 | March | Acacia | アカシア (金合歓) | *Progressive 9* |
 | April | Cherry | サクラ | Volume 8 |
-| May | Oak | カシワ (柏) | ours |
-| June | Myrtle | ギンバイカ (銀梅花) | ours |
-| July | Willow | ヤナギ (柳) | ours |
+| May | Oak | カシワ (柏) | mine |
+| June | Myrtle | ギンバイカ (銀梅花) | mine |
+| July | Willow | ヤナギ (柳) | mine |
 | August | Cinnamon | ニッケイ (肉桂) | *Progressive 9* |
 | September | Hazel | ハシバミ (榛) | *Material 1*, *Progressive 9*, *Mystery Labyrinth* |
 | October | Ash | トネリコ | Volume 1, *Material 1* |

@@ -104,7 +104,7 @@ local function runClock(state, mode)
     -- os.clock is wall time on Windows, which is what a clock wants; the 3 s loop only ever sees whole steps of it.
     local now = os.clock()
     local live = state.RODWorldTimeSec
-    -- A scene that sets a time of its own jumps far further than one step of ours ever could.
+    -- A scene that sets a time of its own jumps far further than one step of the clock ever could.
     -- A load, or a switch of calendar, starts the clock afresh.
     local loaded = clock.state ~= state:GetAddress() or clock.mode ~= mode
     local scene = not loaded and math.abs(live - clock.sec) > state.RODWorldTimeSpeed * CHECK_MS / 500
@@ -119,11 +119,11 @@ local function runClock(state, mode)
         end
         sec = not clock.held and pc.hour * 3600 + pc.min * 60 + pc.sec or nil
     elseif loaded then
-        sec = live -- a load: the day carries on from whatever hour the game woke us up at
+        sec = live -- a load: the day carries on from whatever hour the game wakes the hero up at
     elseif scene then
         sec = live
         if live < clock.sec then
-            day = day + 1 -- the scene skipped us past midnight (｡•̀ᴗ-)
+            day = day + 1 -- the scene skipped the clock past midnight (｡•̀ᴗ-)
         end
     else
         sec = clock.sec + (now - clock.at) * state.RODWorldTimeSpeed

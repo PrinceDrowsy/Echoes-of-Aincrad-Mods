@@ -7,7 +7,7 @@ One shared date for every mod. Christmas Eve is the 24th of Holly for everyone, 
 
 ## The months
 
-Aincrad's months are trees. Seven come straight from the books: Acacia (March), Cherry (April), Cinnamon (August), Hazel (September), Ash (October), Cypress (November) and Holly (December). The books never name the other five, so the calendar fills them in: **Pine** (January), **Plum** (February), **Oak** (May), **Myrtle** (June) and **Willow** (July). Those five are ours, not canon, so don't quote them as the books'. A date reads "Holly 24" in English and "ヒイラギの月24日" in Japanese.
+Aincrad's months are trees. Seven come straight from the books: Acacia (March), Cherry (April), Cinnamon (August), Hazel (September), Ash (October), Cypress (November) and Holly (December). The books never name the other five, so the calendar fills them in: **Pine** (January), **Plum** (February), **Oak** (May), **Myrtle** (June) and **Willow** (July). Those five are mine, not canon, so don't quote them as the books'. A date reads "Holly 24" in English and "ヒイラギの月24日" in Japanese.
 
 ## Real dates or Aincrad days
 
