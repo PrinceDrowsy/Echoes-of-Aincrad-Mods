@@ -717,8 +717,7 @@ end
 
 ---@class AincradEntry
 ---@field id string names the entry for every mod at once, so make it yours: `"aincradLife.cook"`, never `"cook"`
----@field at AincradPlace which menu gets the row: the game's own (in every town and every variant of it), or
----"home", the framework's page behind its own row in the Start Menu
+---@field at AincradPlace the game's own menu (every town, every variant) or "home", the framework's Start Menu page
 ---@field text string the row's name
 ---@field caption? string the small line under it
 ---@field pick fun() called once the menu has closed, with the hero free again; ask something or open a page here
