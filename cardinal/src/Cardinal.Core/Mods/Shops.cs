@@ -42,7 +42,7 @@ public static class Shops
         var entry = new ListEntry(Table, Row, List(shop), 0, new() { ["Category"] = item[..cut], ["ItemId"] = item[(cut + 1)..] });
         var target = TableCatalog.Discover(game).Single(s => s.Id == Table).Target!;
         // A named item's number only comes at Patch, so the check sees it numbered the way this game alone would.
-        var probe = new ModProject { Hangers = [.. project.Hangers] };
+        var probe = new ModProject { Name = project.Name, Hangers = [.. project.Hangers] };
         probe.SetListEntry(entry);
         if (EditableAsset.Load(settings, new UAssetAPI.Unversioned.Usmap(settings.MappingsFile!), target.File).Check(target, Hangers.Provisional(game, probe).AddedListEntries[0]) is { } problem)
             throw new EditException(problem);

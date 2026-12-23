@@ -719,10 +719,13 @@ static class Cli
         var copied = from is null ? entries.Count - 1
             : int.TryParse(from, out var parsed) ? parsed : throw new ArgumentException("--from needs the number of the entry to copy, from 0.");
         var entry = new ListEntry(source.Id, row, list, copied, set is null ? [] : Pairs(set, "--set"));
-        if (EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), target.File).Check(target, entry) is { } problem)
+        var project = OpenOrNew(projectPath);
+        // A named item's {@number} only comes at Patch, so the check sees it numbered the way this game alone would.
+        var probe = new ModProject { Name = project.Name, Hangers = [.. project.Hangers] };
+        probe.SetListEntry(entry);
+        if (EditableAsset.Load(settings, new Usmap(settings.MappingsFile!), target.File).Check(target, Hangers.Provisional(game, probe).AddedListEntries[0]) is { } problem)
             throw new EditException(problem);
 
-        var project = OpenOrNew(projectPath);
         project.SetListEntry(entry);
         project.Save(projectPath);
         return Print($"{entry.Label}. {project.Changes} changes in {projectPath}");
