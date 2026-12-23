@@ -314,7 +314,8 @@ function Calendar.watch(changed)
             if menu and menu:IsValid() then
                 return
             end
-            local state = FindFirstOf("RODGameState")
+            -- By address: UE4SS hands out a new wrapper on every lookup, and two never compare equal.
+            local state = FindFirstOf("RODGameState"):GetAddress()
             local why = state ~= seenState and "load" or today.number ~= seenDay and "day" or nil
             seenState, seenDay = state, today.number
             if why then
