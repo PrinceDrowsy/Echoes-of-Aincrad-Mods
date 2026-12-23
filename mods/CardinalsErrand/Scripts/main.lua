@@ -2,12 +2,14 @@
 -- main story scene, and a save that's already past that scene would never meet a modded NPC at all.
 -- Side stories numbered from 90000 are the mods' own: each one still unstarted when a save loads begins at its
 -- first step, the same way a main story scene would start it.
--- It also keeps Aincrad's calendar: see AincradCalendar.lua.
+-- It also keeps Aincrad's calendar (see AincradCalendar.lua) and saves in step with named items (see hangers.lua).
 local Foundation = require("AincradFoundation")
 local Calendar = require("AincradCalendar")
 local Menus = require("AincradMenus")
 local Save = require("AincradSave")
+local Hangers = require("hangers")
 local mod = Foundation.new("CardinalsErrand")
+Hangers.start(mod.log)
 
 local FIRST_ID = 90000
 -- Patch's list of entries only on some days, from every installed mod, beside this mod's Scripts folder.
