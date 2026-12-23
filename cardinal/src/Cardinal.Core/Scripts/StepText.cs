@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Cardinal.Mods;
 using Cardinal.Text;
 using Newtonsoft.Json.Linq;
 
@@ -103,6 +104,10 @@ public sealed partial class StepText(Game game, Locres language)
             // A mod's remembered pick is a side story under an ID of its own, mod.name, so it reads as the pick it is.
             "SetSubStory" when Pick(f["ID"]) is { } pick => $"Remembers the pick {pick}: option {f["NewProgress"]}.",
             "SetSubStory" => $"Side story {f["ID"]} moves to step {f["NewProgress"]}.",
+            "CheckSubStory" when (string?)f["ID"] == CalendarDays.DateEntry && (int?)f["CheckProgress"] is { } date =>
+                $"Depending on whether today is before, on or past {CalendarDays.Name(date)}:",
+            "CheckSubStory" when (string?)f["ID"] == CalendarDays.WeekdayEntry && (int?)f["CheckProgress"] is { } weekday =>
+                $"Depending on whether today is a {CalendarDays.WeekdayName(weekday)}:",
             "CheckSubStory" when Pick(f["ID"]) is { } pick && (string?)f["CheckProgress"] == "0" => $"Depending on whether the pick {pick} was made before:",
             "CheckSubStory" when Pick(f["ID"]) is { } pick => $"Depending on whether the pick {pick} was option {f["CheckProgress"]}:",
             "CheckSubStory" => $"Depending on whether side story {f["ID"]} is before, at or past step {f["CheckProgress"]}:",

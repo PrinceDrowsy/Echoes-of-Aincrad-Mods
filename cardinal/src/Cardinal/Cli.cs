@@ -130,7 +130,7 @@ static class Cli
                 in the kind's mesh list. The mesh is a copy of the starting part's, or, with --own-mesh, one the
                 mod ships itself under the part's name, such as a hairstyle built with The Seed. A hair's ID stays in
                 its style: --from 1001 gives 1002, whose mesh is SK_CHR_HG001002.
-          new line PROJECT --script SCRIPT (--after STEP | --before STEP) --text TEXT (--voice KEY | --silent) [--camera] [--if NAME=PICK]
+          new line PROJECT --script SCRIPT (--after STEP | --before STEP) --text TEXT (--voice KEY | --silent) [--camera] [--if NAME=PICK] [--on DAYS]
                 Adds a line of dialogue to SCRIPT (its name, or folder and name as find steps prints them), said
                 by the speaker of the line at STEP (a step number or id), right after it or right before it.
                 Before keeps the scene's own camera and reactions between two lines in one piece. STEP can also
@@ -141,6 +141,9 @@ static class Cli
                 either way. --camera cuts to the speaker first, copying one of the scene's own shots of them.
                 --if says the line only if the player picked option PICK (counting from 1) of a choice that
                 remembered its pick as NAME, in this scene or an earlier one; otherwise the scene goes on without it.
+                --on says it only on those days of the Aincrad Calendar: a holiday (christmasEve, newYear,
+                linkStart, gameCleared), a date as month-day (12-24), a few days from one (12-30+4) or a weekday
+                (saturday). Players without the calendar never hear it.
           new choice PROJECT --script SCRIPT --after STEP --options "A|B[|C|D]" [--responses "R1|R2..." --voices "KEY|silent..."] [--said "KIND|..."] [--gestures "nod|shake..."] [--remember NAME]
                 Adds dialogue options for the player right after the line at STEP: two to four, split by |. With
                 --responses, the line's speaker says one back to each option, voiced by the bark at the same place in
@@ -863,6 +866,7 @@ static class Cli
                     ? new Remembered(name.Trim(), number)
                     : throw new ArgumentException("--if takes NAME=PICK, as in helped=1: the name a choice remembered and the option, from 1.")
                 : null,
+            On = options.Value("on"),
         };
         var key = LineTemplate.Add(game, project, line);
         project.Save(projectPath);
@@ -1128,7 +1132,7 @@ static class Cli
     sealed class Options
     {
         static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player", "personal"];
-        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "blender", "like", "as", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "options", "responses", "voices", "said", "gestures", "named", "remember", "if"];
+        static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "blender", "like", "as", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "options", "responses", "voices", "said", "gestures", "named", "remember", "if", "on"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
         public List<string> Words { get; } = [];

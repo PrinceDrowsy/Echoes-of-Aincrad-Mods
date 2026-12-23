@@ -468,6 +468,69 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewLine(script, "Nope_123", "Lost.", Silent: true)));
     }
 
+    // A line can wait for a day of the Aincrad Calendar, checked with the game's own story steps on the date Errand keeps.
+    [Fact]
+    public void ALineWaitsForItsDays()
+    {
+        Assert.Equal(new CalendarDays(1230, 102, null), CalendarDays.Parse("12-30+4"));
+        Assert.Equal(new CalendarDays(229, 229, null), CalendarDays.Parse("2-29"));
+        Assert.Equal(new CalendarDays(1224, 1224, null), CalendarDays.Parse("christmasEve"));
+        Assert.Equal(7, CalendarDays.Parse("Saturday").Weekday);
+        Assert.Throws<EditException>(() => CalendarDays.Parse("13-40"));
+        Assert.Throws<EditException>(() => CalendarDays.Parse("funday"));
+
+        var game = fixture.Require();
+        fixture.ClearMods();
+        var project = new ModProject { Name = "Dates" };
+        var id = NpcTemplate.NextId(game, project);
+        NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Name: "Ayla"));
+        var script = $"Flow_npc_{id}";
+        var eve = LineTemplate.Add(game, project, new NewLine(script, "18", "Merry Christmas Eve!", Silent: true) { On = "christmasEve" });
+        var festival = LineTemplate.Add(game, project, new NewLine(script, eve, "The festival lasts into the new year.", Silent: true) { On = "12-30+4" });
+        var market = LineTemplate.Add(game, project, new NewLine(script, festival, "Market day!", Silent: true) { On = "saturday" });
+        var bloom = LineTemplate.Add(game, project, new NewLine(script, market, "The cherries are out.", Silent: true) { On = "4-1+7" });
+        Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewLine(script, "18", "Never.", Silent: true) { On = "someday" }));
+
+        AddedNode Talk(string key) => project.AddedNodes.Single(n => n.Kind == "FlowNode_Talk_C" && n.Fields["TextID"] == key);
+        AddedNode Asking(string value) => project.AddedNodes.Single(n => n.Kind == "FlowNode_CheckSubStory" && n.Fields["CheckProgress"] == value);
+        var once = Asking("1224");
+        Assert.Equal(CalendarDays.DateEntry, once.Fields["ID"]);
+        Assert.Equal(Talk(eve).Node, once.Links["[=] Equal"]);
+        Assert.Equal(once.Links["[<] Less than"], once.Links["[>] Greater than"]);
+        // Past New Year: on or after Holly 30 says it, and so does on or before Pine 2.
+        var (late, early) = (Asking("1230"), Asking("102"));
+        Assert.Equal(Talk(festival).Node, late.Links["[=] Equal"]);
+        Assert.Equal(Talk(festival).Node, late.Links["[>] Greater than"]);
+        Assert.Equal(early.Node, late.Links["[<] Less than"]);
+        Assert.Equal(Talk(festival).Node, early.Links["[<] Less than"]);
+        // Skipping a line still asks about the ones put after it.
+        Assert.Equal(Asking("7").Node, early.Links["[>] Greater than"]);
+        Assert.Equal(late.Node, once.Links["[<] Less than"]);
+        Assert.Equal(CalendarDays.WeekdayEntry, Asking("7").Fields["ID"]);
+        var (from, until) = (Asking("401"), Asking("407"));
+        Assert.Equal(until.Node, from.Links["[>] Greater than"]);
+        Assert.Equal(Talk(bloom).Node, until.Links["[<] Less than"]);
+
+        var graph = project.AddedAssets.Single(a => a.Name == script).Package;
+        Assert.DoesNotContain(ModBuilder.Check(game, fixture.Settings, project), p => p.Blocks);
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        using (var modded = Game.Open(fixture.Settings, true))
+        {
+            var built = Script.Load(modded, Script.List(modded).Single(s => s.Package.Equals(graph, StringComparison.OrdinalIgnoreCase)));
+            Assert.Equal(Talk(festival).Node, built.Steps.Single(s => s.Id == early.Node).Links.Single(l => l.Output == "[<] Less than").To);
+            var steps = StepText.For(modded, Text.GameText.English).Describe(built, true).Values.Select(d => d.Text).ToList();
+            Assert.Contains("Depending on whether today is before, on or past Holly 24:", steps);
+            Assert.Contains("Depending on whether today is a Saturday:", steps);
+        }
+
+        // Taking the festival line out takes both its checks, and the lines around it still follow on.
+        var copy = Script.Copies(Script.List(game), project).Single(s => s.Package.Equals(graph, StringComparison.OrdinalIgnoreCase));
+        LineTemplate.Remove(Script.Load(game, copy), project, Talk(festival).Node);
+        Assert.DoesNotContain(project.AddedNodes, n => n.Node == late.Node || n.Node == early.Node);
+        Assert.Equal(Asking("7").Node, Talk(eve).Links["Completed"]);
+        Assert.Equal(Asking("7").Node, Asking("1224").Links["[<] Less than"]);
+    }
+
     // A schedule is the game's own: story windows, each with a place of its own, read and written as stops.
     [Fact]
     public void ANewNpcKeepsASchedule()

@@ -16,6 +16,9 @@ public sealed record NewLine(string Script, string At, string Text, string? Voic
 {
     /// <summary>Says the line only if the player picked this option when a choice remembered it; otherwise the scene goes on without it.</summary>
     public Remembered? If { get; init; }
+
+    /// <summary>Says the line only on those days of the Aincrad Calendar, as CalendarDays.Parse reads them; never without the calendar.</summary>
+    public string? On { get; init; }
 }
 
 /// <summary>An earlier pick: the name a choice remembered it by, and the option, counting from 1.</summary>
@@ -81,11 +84,39 @@ public static partial class LineTemplate
                 new() { [Equal] = head, ["[<] Less than"] = next, ["[>] Greater than"] = next }));
             head = check;
         }
+        if (line.On is { } on)
+            head = OnDays(project, at, CalendarDays.Parse(on), head, next);
         if (line.Before)
             Redirect(game, project, at.Script, at.Graph, at.Anchor, head);
         else
             Follow(project, at, head);
         return key;
+    }
+
+    // The game's story checks, pointed at the date Cardinal's Errand keeps: a span is "on or past its first day, then on
+    // or before its last", and one past New Year is "on or past its first day, or else on or before its last". A save
+    // without the calendar has no date entry at all, which reads as before every day, so the line just never comes.
+    static string OnDays(ModProject project, Place at, CalendarDays days, string say, string skip)
+    {
+        string Step(string entry, int value, string less, string equal, string greater)
+        {
+            var id = NewId(at.Script, project, at.Graph);
+            project.SetAddedNode(new AddedNode(at.Graph, id, Check,
+                new() { ["ID"] = entry, ["CheckProgress"] = value.ToString(CultureInfo.InvariantCulture) },
+                new() { ["[<] Less than"] = less, [Equal] = equal, ["[>] Greater than"] = greater }));
+            return id;
+        }
+        if (days.Weekday is { } weekday)
+            return Step(CalendarDays.WeekdayEntry, weekday, skip, say, skip);
+        if (days.First == days.Last)
+            return Step(CalendarDays.DateEntry, days.First, skip, say, skip);
+        if (days.First < days.Last)
+        {
+            var last = Step(CalendarDays.DateEntry, days.Last, say, say, skip);
+            return Step(CalendarDays.DateEntry, days.First, skip, last, last);
+        }
+        var early = Step(CalendarDays.DateEntry, days.Last, say, say, skip);
+        return Step(CalendarDays.DateEntry, days.First, early, say, say);
     }
 
     /// <summary>
