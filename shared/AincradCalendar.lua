@@ -1,5 +1,6 @@
 -- Aincrad's calendar: the real one with tree months. A date is one number, days since 1 January 1970, and
 -- Cardinal's Errand keeps it in the game's own day counter, so every mod (and every co-op guest) reads the same day.
+local Save = require("AincradSave")
 local Calendar = {}
 
 ---@class AincradDate
@@ -152,34 +153,12 @@ function Calendar.format(date, form)
     return name .. " " .. date.day
 end
 
--- The game's own calls only ever raise a side story's step, so a lower value goes straight into both copies: the live
--- list and the save's. Write only the live one and the save's copy wins on the next load. ( ˘•ω•˘ )
-local function store(state, name, value)
-    local id = FName(name)
-    if state:GetSubStoryProgress(id) <= value then
-        state:K2_UpdateSubStoryProgress(id, value)
-        return
-    end
-    state.SubStoryProgress:ForEach(function(_, entry)
-        local info = entry:get()
-        if info.ID:ToString() == name then
-            info.Progress = value
-        end
-    end)
-    local slot = FindFirstOf("RODGameInstance").CurrentCharacterSlotIndex
-    FindFirstOf("RODSaveLoadSubsystem").CurrentSaveGame.CharacterSaveData[slot + 1].SubStoryProgress:ForEach(function(key, entry)
-        if key:get():ToString() == name then
-            entry:get().Progress = value
-        end
-    end)
-end
-
 ---Writes today into the entries story checks read (`SAVE_DATE` and `SAVE_WEEKDAY`). For Cardinal's Errand only.
 ---@param state userdata the game state
 ---@param date AincradDate
 function Calendar.mark(state, date)
-    store(state, Calendar.SAVE_DATE, date.month * 100 + date.day)
-    store(state, Calendar.SAVE_WEEKDAY, date.weekday)
+    Save.story(state, Calendar.SAVE_DATE, date.month * 100 + date.day)
+    Save.story(state, Calendar.SAVE_WEEKDAY, date.weekday)
 end
 
 ---Sets the save's calendar: `REAL`, or `AINCRAD` counting on from `day`. For Cardinal's Errand and test tools only,
@@ -188,10 +167,10 @@ end
 ---@param day? integer where Aincrad days start; `startDay()` when left out
 function Calendar.choose(mode, day)
     local state = FindFirstOf("RODGameState")
-    store(state, Calendar.SAVE_MODE, mode)
+    Save.story(state, Calendar.SAVE_MODE, mode)
     if mode == Calendar.AINCRAD then
         -- Errand moves the game's day over on its next look, a few seconds on, with the date lines and the notice.
-        store(state, Calendar.SAVE_DAY, day or Calendar.startDay())
+        Save.story(state, Calendar.SAVE_DAY, day or Calendar.startDay())
     end
 end
 
