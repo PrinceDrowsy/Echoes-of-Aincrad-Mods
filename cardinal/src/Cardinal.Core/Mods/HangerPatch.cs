@@ -38,7 +38,9 @@ public static class HangerPatch
         var patch = new ModProject { Name = Name, Priority = Priority };
         // The registry patch still lists the last Patch's mod items, which would look like the game's own; Patch
         // rebuilds it right after this anyway.
-        foreach (var file in ModBuilder.Extensions.Select(ext => Path.Combine(mods, patch.FileName() + ext)).Append(Path.Combine(mods, RegistryPatch.FileName + ".pak")))
+        // Only files that are there: deleting from a ~mods folder that doesn't exist yet throws too, and would pass for a
+        // locked file.
+        foreach (var file in ModBuilder.Extensions.Select(ext => Path.Combine(mods, patch.FileName() + ext)).Append(Path.Combine(mods, RegistryPatch.FileName + ".pak")).Where(File.Exists))
             try
             {
                 File.Delete(file);
