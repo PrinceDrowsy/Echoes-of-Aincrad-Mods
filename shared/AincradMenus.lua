@@ -128,16 +128,48 @@ local function open(prompt)
     current = prompt
 end
 
+local notices = {}
+
+local function write(text)
+    local before = addresses("WBP_InformationDetail_C")
+    ui():AddInformationMessage(NOTICE_HOST)
+    for _, line in ipairs(FindAllOf("WBP_InformationDetail_C") or {}) do
+        if not before[line:GetAddress()] then
+            line.InformationText:SetText(FText(text))
+        end
+    end
+end
+
 local function pump()
     if current and not (valid(current.window) and current.window:IsInViewport()) then
         -- Torn down without a close, as a load does to every window.
         table.insert(queue, 1, current)
         current = nil
     end
-    if current or #queue == 0 or not free() then
+    if current or (#queue == 0 and #notices == 0) or not free() then
         return
     end
-    open(table.remove(queue, 1))
+    for _, text in ipairs(notices) do
+        write(text)
+    end
+    notices = {}
+    if #queue > 0 then
+        open(table.remove(queue, 1))
+    end
+end
+
+-- One light check every quarter second, only once a mod has asked or noticed something.
+local running = false
+
+local function run()
+    if running then
+        return
+    end
+    running = true
+    LoopAsync(CHECK_MS, function()
+        ExecuteInGameThread(pump)
+        return false
+    end)
 end
 
 local hooked = false
@@ -147,6 +179,7 @@ local function hook()
         return
     end
     hooked = true
+    run()
     RegisterHook("/Script/ROD.RODInputWidgetBase:OnInputButtonDown", function(self, _, kind)
         local prompt = current
         if not prompt or self:get():GetAddress() ~= prompt.window:GetAddress() then
@@ -181,10 +214,6 @@ local function hook()
             table.insert(queue, 1, prompt)
         end
     end)
-    LoopAsync(CHECK_MS, function()
-        ExecuteInGameThread(pump)
-        return false
-    end)
 end
 
 ---@class AincradPrompt
@@ -204,25 +233,12 @@ function Menus.ask(prompt)
 end
 
 ---Writes a line in the side feed, where the game says things like "A party member has fallen unconscious", with
----its chime. Takes rich text tags. Only this player sees it. Call it on the game thread; returns false when there's
----no feed to write in, such as on the title screen.
+---its chime. Takes rich text tags. Only this player sees it. Like `ask`, it waits until the hero is free, so a line
+---sent during a load turns up once the wake-up scene is over, before any prompt that's waiting too.
 ---@param text string
----@return boolean
 function Menus.notice(text)
-    local manager = ui()
-    if not manager then
-        return false
-    end
-    local before = addresses("WBP_InformationDetail_C")
-    manager:AddInformationMessage(NOTICE_HOST)
-    local wrote = false
-    for _, line in ipairs(FindAllOf("WBP_InformationDetail_C") or {}) do
-        if not before[line:GetAddress()] then
-            line.InformationText:SetText(FText(text))
-            wrote = true
-        end
-    end
-    return wrote
+    run()
+    notices[#notices + 1] = text
 end
 
 return Menus
