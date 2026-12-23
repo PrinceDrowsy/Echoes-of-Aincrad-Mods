@@ -21,10 +21,11 @@ local SAVED_DAY = FName(Calendar.SAVE_DAY)
 local firstSteps -- story id -> its first step's progress, read once a session
 -- Game states are kept by address: UE4SS hands out a new wrapper on every lookup, and two never compare equal.
 local settled -- the game state every modded story was already running in, so they rest until a save loads
--- The calendar's clock: the game state it runs in, the time of day it last wrote, and when. held means a story scene
--- set the time and real dates leave it be until the next load.
+-- The calendar's clock: the game state and mode it runs in, the time of day it last wrote, and when. held means a
+-- story scene set the time and real dates leave it be until the next load.
 local clock = {}
 local dated -- the entries Patch listed in dated.lua
+local placed -- whether the chest's calendar row is in, which waits for a world so it's in the game's own language
 local asked -- the game state the calendar question was put in, so it's asked once a load
 
 -- The question and the date line, in the two languages the calendar speaks.
@@ -34,12 +35,24 @@ local WORDS = {
             .. "On <GMYellow>Aincrad days</>, a day goes by in 36 minutes.",
         options = { "Real dates", "Aincrad days" },
         today = "Today is <GMYellow>%s</> in Aincrad.",
+        row = "Calendar",
+        caption = "How this save's dates run",
+        switch = "This save follows <GMYellow>%s</>.\nSwitch to <GMYellow>%s</>? The date jumps to match.",
+        modes = { "real dates", "Aincrad days" },
+        choices = { "Switch", "Keep it" },
+        guest = "In co-op, everyone follows the host's calendar.",
     },
     ja = {
         question = "このセーブデータの暦を選んでください。\n<GMYellow>現実の日付</>はPCの日付と時計どおりに、"
             .. "<GMYellow>アインクラッドの日々</>は1日36分で進みます。",
         options = { "現実の日付", "アインクラッドの日々" },
         today = "今日のアインクラッドは<GMYellow>%s</>。",
+        row = "暦",
+        caption = "このセーブデータの日付の進み方",
+        switch = "このセーブデータは<GMYellow>%s</>で進んでいます。\n<GMYellow>%s</>に切り替えますか？ 日付もそれに合わせて変わります。",
+        modes = { "現実の日付", "アインクラッドの日々" },
+        choices = { "切り替える", "このままにする" },
+        guest = "マルチプレイ中は、ホストの暦に合わせます。",
     },
 }
 
@@ -235,6 +248,29 @@ local function keepDated(today)
     end
 end
 
+-- Changing a save's calendar later, from the chest in the room: the question first, since the date jumps.
+local function switchCalendar()
+    local words = WORDS[Calendar.language()]
+    if not FindFirstOf("RODGameMode_World"):IsValid() then
+        Menus.notice(words.guest)
+        return
+    end
+    local now = FindFirstOf("RODGameState"):GetSubStoryProgress(MODE) == Calendar.AINCRAD and 2 or 1
+    Menus.ask({
+        text = words.switch:format(words.modes[now], words.modes[3 - now]),
+        options = words.choices,
+        answer = function(pick)
+            if pick ~= 1 then
+                return
+            end
+            -- Back to Aincrad days picks up the day the save left them on, rather than starting over.
+            local saved = FindFirstOf("RODGameState"):GetSubStoryProgress(SAVED_DAY)
+            Calendar.choose(now == 1 and Calendar.AINCRAD or Calendar.REAL, saved >= Calendar.BETA_START and saved or nil)
+        end,
+        cancel = function() end,
+    })
+end
+
 dated = (loadfile(DATED) or function() return {} end)()
 if #dated > 0 then
     mod.log(#dated .. " entries only on some days")
@@ -255,6 +291,11 @@ LoopAsync(CHECK_MS, function()
         end
         if state:GetAddress() ~= settled then
             startStories(state)
+        end
+        if not placed then
+            placed = true
+            local words = WORDS[Calendar.language()]
+            Menus.entry({ id = "cardinalsErrand.calendar", at = "chest", text = words.row, caption = words.caption, pick = switchCalendar })
         end
         keepCalendar(state)
     end)
