@@ -17,9 +17,9 @@ local CHECK_MS = 250
 -- EInputButtonKindInWidget. Arrow keys arrive as the d-pad.
 local ACCEPT, BACK = 1, 2
 local STEPS = { [13] = -1, [14] = 1, [15] = 1, [16] = -1, [17] = -1, [18] = 1, [19] = 1, [20] = -1 }
--- EMenuWidgetState::Close and ESlateVisibility::Collapsed
+-- EMenuWidgetState::Close and ESlateVisibility
 local CLOSING = 4
-local COLLAPSED = 1
+local COLLAPSED, HIDDEN = 1, 2
 
 local function valid(object)
     return object ~= nil and object:IsValid()
@@ -337,7 +337,8 @@ end
 local MENU_ICON = "/Game/ROD/Widget/Console/MainMenu/WBP_Console_MainMenu_MenuIcon.WBP_Console_MainMenu_MenuIcon_C"
 local MENU_LIST = "/Game/ROD/Widget/Console/MainMenu/WBP_Console_MainMenu_List.WBP_Console_MainMenu_List_C"
 local HOME_NAME = "Mod pages"
-local HOME_PICTURE = "/Game/ROD/Widget/Console/MainMenu/T_Mainmenu_Icon_Data.T_Mainmenu_Icon_Data"
+-- The side feed's own System mark, so the row and the framework's notices wear the same face.
+local HOME_PICTURE = "/Game/ROD/Widget/Cockpit/Information/Texture/T_Information_SystemIcon.T_Information_SystemIcon"
 local MAIN_MENU = "WBP_Console_MainMenu_C"
 -- The rail builds itself after the menu is made, and a row put in too soon gets in its way (the game hides Logout
 -- by position, so an early row can be the one it hides). The Mod Menu's notes put the safe floor at 600 ms and
@@ -419,6 +420,99 @@ local function later(ms, action)
     end)
 end
 
+-- Up and down along the whole rail. The game's list only knows its own rows, and it wraps from its last to its first
+-- (and back) telling nobody but FocusEvent, so added rows need bridging by hand. One owner per rail, though: the
+-- Mod Menu already bridges every row on it, so while its row is there the framework keeps its hands off, and only
+-- the copy of this library that placed the row ever bridges at all.
+local VERTICAL = { [13] = -1, [14] = 1, [17] = -1, [18] = 1 }
+local RAIL_MOVE_SOUND = "Play_UI_MainMenu_Move"
+local NATIVE_ROWS = 7
+local lastNative = {} -- by list address: the game's row index that had focus before the latest FocusEvent
+local redirect -- "first" or "last" added row, from FocusEvent's pre-hook to its post-hook
+
+-- The rail's visible rows top to bottom, each with its game row index if it's one of the game's, and whether the
+-- Mod Menu is minding it.
+local function railOf(list)
+    local natives = {}
+    for i = 0, NATIVE_ROWS - 1 do
+        natives[list["Item_" .. i]:GetAddress()] = i
+    end
+    local box = list.Item_0.Slot.Parent.Slot.Parent
+    local rows, bridged = {}, false
+    for i = 0, box:GetChildrenCount() - 1 do
+        local wrapper = box:GetChildAt(i)
+        local visibility = wrapper:GetVisibility()
+        local icon = iconOf(wrapper)
+        if icon and visibility ~= COLLAPSED and visibility ~= HIDDEN then
+            local native = natives[icon:GetAddress()]
+            rows[#rows + 1] = { icon = icon, native = native }
+            bridged = bridged or (not native and icon.MenuName:GetText():ToString() == "Mods")
+        end
+    end
+    return rows, bridged
+end
+
+local function railEnds(rows)
+    local first, last, firstAdded, lastAdded
+    for _, row in ipairs(rows) do
+        if row.native then
+            first = first or row
+            last = row
+        else
+            firstAdded = firstAdded or row
+            lastAdded = row
+        end
+    end
+    return first, last, firstAdded, lastAdded
+end
+
+local function focusRow(list, rows, target)
+    for _, row in ipairs(rows) do
+        if row ~= target then
+            row.icon:SetDefaultAnimation()
+        end
+    end
+    if target.native then
+        list.CurrentIndex = target.native
+    end
+    lastNative[list:GetAddress()] = target.native
+    target.icon["Set Current Animation"](target.icon)
+    target.icon:BP_SetInputWidgetFocus()
+    target.icon:SetUserFocus(FindFirstOf("RODInGamePlayerController"))
+end
+
+local function mainList()
+    local manager = ui()
+    local menu = manager and manager:GetCurrentMenuWidget()
+    if valid(menu) and menu:IsA(StaticFindObject("/Script/ROD.RODConsoleMainMenuWidgetBase")) then
+        return menu.MainMenu_List
+    end
+end
+
+-- Up or Down pressed on an added row: the game ignores those, so this moves along the rail, wrapping at the ends.
+local function stepRail(widget, step, kind)
+    local list = mainList()
+    if not list then
+        return false
+    end
+    local rows, bridged = railOf(list)
+    if bridged then
+        return false
+    end
+    for position, row in ipairs(rows) do
+        if row.icon:GetAddress() == widget:GetAddress() then
+            if row.native then
+                return false
+            end
+            kind:set(0)
+            focusRow(list, rows, rows[(position - 1 + step) % #rows + 1])
+            widget:PostEvent(FName(RAIL_MOVE_SOUND))
+            return true
+        end
+    end
+    return false
+end
+
 local function pump()
     install()
     local window = current and alive("RODMessageWindowWidget", current.address)
@@ -494,6 +588,48 @@ local function hook()
             end
         end
     end)
+    -- The game's list wrapping past its own ends is the one move nothing else hears about: Down on its last row lands
+    -- on its first, Up on its first lands on its last. Caught here and sent on to the added rows instead.
+    RegisterHook("/Script/ROD.RODListWidgetBase:FocusEvent", function(self, focused)
+        redirect = nil
+        local list, main = self:get(), rail and mainList()
+        -- FocusEvent fires for every list in the game; only the Start Menu's rail is ours to mind.
+        if not main or main:GetAddress() ~= list:GetAddress() then
+            return
+        end
+        local rows, bridged = railOf(list)
+        if bridged then
+            return
+        end
+        local now
+        for _, row in ipairs(rows) do
+            if row.native and row.icon:GetAddress() == focused:get():GetAddress() then
+                now = row.native
+            end
+        end
+        local first, last = railEnds(rows)
+        local before = lastNative[list:GetAddress()]
+        lastNative[list:GetAddress()] = now
+        if now and before and before ~= now and first and last then
+            if before == last.native and now == first.native then
+                redirect = "first"
+            elseif before == first.native and now == last.native then
+                redirect = "last"
+            end
+        end
+    end, function(self)
+        local where = redirect
+        redirect = nil
+        local list = self:get()
+        if where then
+            local rows = railOf(list)
+            local _, _, firstAdded, lastAdded = railEnds(rows)
+            local target = where == "first" and firstAdded or lastAdded
+            if target then
+                focusRow(list, rows, target)
+            end
+        end
+    end)
     -- The page's title is still being filled in at InitializeMenuWidget, so it's named once the menu is up.
     RegisterHook("/Script/ROD.RODMenuWidgetBase:OpenedMenu", function(self)
         local menu = self:get()
@@ -503,8 +639,14 @@ local function hook()
     end)
     RegisterHook("/Script/ROD.RODInputWidgetBase:OnInputButtonDown", function(self, _, kind)
         local widget, button = self:get(), kind:get()
-        if button == ACCEPT and widget:GetAddress() == rail then
-            goHome = true
+        if rail and VERTICAL[button] and widget:IsA(StaticFindObject("/Script/ROD.RODMainMenuItemWidgetBase"))
+            and stepRail(widget, VERTICAL[button], kind) then
+            return
+        end
+        -- The game only answers Confirm and Back on its own rows, so on ours both are up to us: Confirm opens the home
+        -- page, Back leaves the Start Menu like it does from any other row.
+        if (button == ACCEPT or button == BACK) and widget:GetAddress() == rail then
+            goHome = button == ACCEPT
             -- Closed just after this press is done with, never from inside it: the widget that sent it goes away.
             later(0, function()
                 StaticFindObject(LIBRARY):EndMenu(FindFirstOf("RODInGamePlayerController"))
