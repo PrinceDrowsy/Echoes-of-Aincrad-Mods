@@ -20,7 +20,7 @@ local ACCEPT, BACK = 1, 2
 local STEPS = { [13] = -1, [14] = 1, [15] = 1, [16] = -1, [17] = -1, [18] = 1, [19] = 1, [20] = -1 }
 -- EMenuWidgetState::Close and ESlateVisibility
 local CLOSING = 4
-local COLLAPSED, HIDDEN = 1, 2
+local COLLAPSED, HIDDEN, HIT_TEST_INVISIBLE = 1, 2, 3
 
 local function valid(object)
     return object ~= nil and object:IsValid()
@@ -201,13 +201,41 @@ local function open(prompt)
 end
 
 local notices = {}
+-- The side feed sizes a line from the game's text before a mod's goes in, so a second line would run into the next
+-- one. The game's own lines are always one short line anyway, so a notice is too: anything longer is cut short.
+-- Measured in Latin letters; kana and kanji are about twice as wide, so they count double.
+local NOTICE_LENGTH = 44
+
+-- Cuts the visible text (tags don't count) and closes a tag left open by the cut.
+local function oneLine(text)
+    local out, seen, inside, i = {}, 0, false, 1
+    while i <= #text do
+        local markup = text:match("^<[^>]*>", i)
+        if markup then
+            inside = markup ~= "</>"
+            out[#out + 1] = markup
+            i = i + #markup
+        else
+            local char = text:match("^[%z\1-\127\194-\244][\128-\191]*", i)
+            local width = #char >= 3 and 2 or 1
+            if seen + width > NOTICE_LENGTH then
+                out[#out + 1] = (inside and "</>" or "") .. "..."
+                return table.concat(out)
+            end
+            out[#out + 1] = char
+            seen = seen + width
+            i = i + #char
+        end
+    end
+    return table.concat(out)
+end
 
 local function write(text)
     local before = addresses("WBP_InformationDetail_C")
     ui():AddInformationMessage(NOTICE_HOST)
     for _, line in ipairs(FindAllOf("WBP_InformationDetail_C") or {}) do
         if not before[line:GetAddress()] then
-            line.InformationText:SetText(FText(text))
+            line.InformationText:SetText(FText(oneLine(text)))
         end
     end
 end
@@ -229,6 +257,8 @@ local PREFIX = "Mod_"
 -- The framework's own page in the Start Menu, a list like the chest's but holding only mods' rows ("home" entries).
 local HOME = PREFIX .. "Home"
 local HOME_TEMPLATE = "MenuChest"
+local HOME_NAME = "Mod pages"
+local MESSAGES_NAME = "Messages"
 
 -- By key, plus the keys in the order they were added: rows keep that order on screen.
 local entries, order, installed = {}, {}, true
@@ -331,8 +361,418 @@ local function resolve(key)
     return StaticFindObject("/Script/Engine.Default__KismetTextLibrary"):TextFromStringTable(FName(STRINGS), key):ToString()
 end
 
+-- Envelopes drawn from bars, since the game has no envelope picture and its font no envelope character. Two looks:
+-- a plain outline that stays readable small (the badge by the minimap), and one in the Start Menu icons' own style, a
+-- solid dark shape with light details inside a thin outline a little apart from it. 24 by 16 at scale 1. Each bar
+-- says what it is, so unread mail can flash just the outline.
+local GLYPH = { R = 0.23, G = 0.23, B = 0.23, A = 1 }
+-- The cream of the icons' round backing, for details cut into a solid glyph.
+local GLYPH_LIGHT = { R = 0.93, G = 0.91, B = 0.84, A = 1 }
+-- The gold the game's own highlighted names use: unread mail flashes the envelope's outline in it.
+local GLYPH_UNREAD = { R = 0.95, G = 0.78, B = 0.22, A = 1 }
+local ENVELOPES = {
+    plain = {
+        { 0, 0, 24, 2, "outline" }, { 0, 14, 24, 2, "outline" }, { 0, 0, 2, 16, "outline" }, { 22, 0, 2, 16, "outline" },
+        -- The flap: corner to middle on each side, turned about its own centre.
+        { -0.5, 4, 14, 2, "outline", 36 }, { 10.5, 4, 14, 2, "outline", -36 },
+    },
+    rail = {
+        { -3, -3, 30, 1.2, "outline" }, { -3, 17.8, 30, 1.2, "outline" },
+        { -3, -3, 1.2, 22, "outline" }, { 25.8, -3, 1.2, 22, "outline" },
+        { 0, 0, 24, 16, "body" },
+        { -0.5, 4, 14, 2, "flap", 36 }, { 10.5, 4, 14, 2, "flap", -36 },
+    },
+}
+local SHADES = { body = GLYPH, flap = GLYPH_LIGHT }
+
+local function envelope(outer, scale, look)
+    local bars = ENVELOPES[look]
+    local box = StaticConstructObject(StaticFindObject("/Script/UMG.SizeBox"), outer)
+    box:SetWidthOverride(24 * scale)
+    box:SetHeightOverride(16 * scale)
+    local canvas = StaticConstructObject(StaticFindObject("/Script/UMG.CanvasPanel"), outer)
+    box:AddChild(canvas)
+    for _, bar in ipairs(bars) do
+        local image = StaticConstructObject(StaticFindObject("/Script/UMG.Image"), outer)
+        image:SetColorAndOpacity(SHADES[bar[5]] or GLYPH)
+        local cell = canvas:AddChildToCanvas(image)
+        cell:SetPosition({ X = bar[1] * scale, Y = bar[2] * scale })
+        cell:SetSize({ X = bar[3] * scale, Y = bar[4] * scale })
+        if bar[6] then
+            image:SetRenderTransformAngle(bar[6])
+        end
+    end
+    box:SetVisibility(HIT_TEST_INVISIBLE)
+    return box
+end
+
+local placed = {} -- the address of each row this copy put in, by kind
+
+-- Messages, the books' way. A friend message reaches any floor, an instant one only the floor it was sent from, and
+-- nothing gets into a dungeon or labyrinth: it waits and lands once the player is back out. Every copy of this
+-- library writes the messages it delivers into the menu tree, so the inbox shows every mod's mail: the text and the
+-- sender in the content fields, the replies in the title, unread and delivered as two flags, and the reply picked as
+-- a number for the sending copy to find. Each copy keeps its own mail in a file beside the saves, one per slot.
+local MESSAGE = "ModMessage_"
+local INBOX = PREFIX .. "Inbox"
+local CLOSE = "MenuKeyGuide_19"
+-- ERODFloorIndex::Dungeon, from the weather, which always knows which floor it's raining on.
+local DUNGEON = 0
+-- A slot of its own in the cockpit, so every copy finds the one envelope there and nobody draws a second.
+local ENVELOPE_LAYER = 7377
+-- Where the envelope sits: just left of the minimap's frame and a little down from its top, clear of the side feed.
+local ENVELOPE_GAP = 8
+local ENVELOPE_DROP = 30
+local tag = tostring({}):match("0x(%x+)") or tostring(math.random(1, 1e9))
+local mail = {} -- this copy's messages, oldest first: { key?, from, text, kind, floor, replies, id, read, reply, sent, answer }
+local replyHandlers = {}
+local openingInbox = false
+local slotLoaded -- the save slot this copy's mail belongs to
+local stamp = 0
+
+local function mailFile(slot)
+    local source = debug.getinfo(1, "S").source:gsub("^@", "")
+    local mod = source:match("([^\\/]+)[\\/]Scripts[\\/][^\\/]+$") or source:match("([^\\/]+)[\\/][^\\/]+$")
+    return (os.getenv("LOCALAPPDATA") or ".") .. "\\EchoesofAincrad\\Saved\\SaveGames\\AincradMessages-" .. mod .. "-" .. slot .. ".lua"
+end
+
+local function saveMail()
+    if not slotLoaded then
+        return
+    end
+    local lines = { "return {" }
+    for _, m in ipairs(mail) do
+        local replies = {}
+        for _, reply in ipairs(m.replies or {}) do
+            replies[#replies + 1] = string.format("%q", reply)
+        end
+        lines[#lines + 1] = string.format("  { id = %q, from = %q, text = %q, kind = %q, floor = %s, sent = %d, read = %s, reply = %d, replies = { %s } },",
+            m.id or "", m.from, m.text, m.kind, tostring(m.floor or "nil"), m.sent, tostring(m.read == true), m.reply or 0,
+            table.concat(replies, ", "))
+    end
+    lines[#lines + 1] = "}"
+    local file = io.open(mailFile(slotLoaded), "w")
+    if file then
+        file:write(table.concat(lines, "\n"), "\n")
+        file:close()
+    end
+end
+
+local function loadMail(slot)
+    local file = io.open(mailFile(slot), "r")
+    if not file then
+        return {}
+    end
+    local text = file:read("a")
+    file:close()
+    -- Data, not code: it loads in an empty environment.
+    local chunk = load(text, "@messages", "t", {})
+    local ok, list = pcall(chunk or function() end)
+    return ok and type(list) == "table" and list or {}
+end
+
+local function messageEntries()
+    local found, map = {}, nil
+    eachMap(FindFirstOf("RODGameInstance").UiConfig, function(m, all, base)
+        if base then
+            map = m
+            for key, entry in pairs(all) do
+                if key:sub(1, #MESSAGE) == MESSAGE then
+                    found[key] = entry
+                end
+            end
+        end
+    end)
+    return found, map
+end
+
+-- Into the menu tree, where the inbox and every other copy can see it.
+local function post(m, found, map)
+    stamp = stamp + 1
+    m.key = m.key or string.format("%s%010d%04d_%s", MESSAGE, m.sent, stamp % 10000, tag)
+    if not found[m.key] then
+        local template
+        eachMap(FindFirstOf("RODGameInstance").UiConfig, function(_, all, base)
+            if base then
+                template = all[PLACES.chest]
+            end
+        end)
+        map:Add(FName(m.key), template)
+        found = messageEntries()
+    end
+    local content = found[m.key].MenuItemContent
+    found[m.key].MenuKind = 0
+    content.ContentText = FText(m.text)
+    content.ContentCaption = FText(m.from)
+    content.TitleText = FText(table.concat(m.replies or {}, "\n"))
+    content.bShowCol = not m.read
+    content.bShowYell = true
+    content.Timer = m.reply or 0
+end
+
+local function floorNow()
+    local weather = FindFirstOf("RODWeatherControl")
+    return valid(weather) and weather:GetFloorIndex() or nil
+end
+
+-- A new save means new mail: what this copy had out in the tree goes, and the new slot's file comes in.
+local function followSave()
+    local game = FindFirstOf("RODGameInstance")
+    local slot = valid(game) and game.CurrentCharacterSlotIndex
+    if not slot or slot == slotLoaded then
+        return
+    end
+    local found, map = messageEntries()
+    for _, m in ipairs(mail) do
+        if m.key and found[m.key] then
+            map:Remove(FName(m.key))
+        end
+    end
+    local kept = {}
+    for _, m in ipairs(mail) do
+        if not m.key and not m.loaded then
+            kept[#kept + 1] = m -- sent before any save was loaded: it belongs to this one
+        end
+    end
+    mail = loadMail(slot)
+    for _, m in ipairs(mail) do
+        m.loaded, m.delivered = true, true
+    end
+    for _, m in ipairs(kept) do
+        mail[#mail + 1] = m
+    end
+    slotLoaded = slot
+end
+
+-- Delivery, reading and replies, once a second or so: cheap, and messages are never in a hurry.
+local function tendMail()
+    followSave()
+    if not slotLoaded then
+        return
+    end
+    local found, map = messageEntries()
+    local floor = floorNow()
+    local changed = false
+    local keep = {}
+    for _, m in ipairs(mail) do
+        local lost = false
+        if not m.delivered and floor and floor ~= DUNGEON then
+            if m.kind == "instant" and m.floor and m.floor ~= floor then
+                lost = true -- an instant message never leaves its floor, and nobody is told (the books are firm on it)
+            else
+                m.delivered = true
+                changed = true
+                -- Sender and the start of the text, so it reads at a glance; the whole thing waits in the inbox.
+                notices[#notices + 1] = "<GMYellow>" .. m.from .. ":</> " .. m.text
+            end
+        end
+        if m.delivered and not lost then
+            if not (m.key and found[m.key]) then
+                post(m, found, map)
+                found = messageEntries()
+            end
+            local content = found[m.key].MenuItemContent
+            if content.bShowCol == false and not m.read then
+                m.read, changed = true, true
+            end
+            local reply = math.floor(content.Timer + 0.5)
+            if reply > 0 and (m.reply or 0) == 0 then
+                m.reply, changed = reply, true
+                if m.answer then
+                    m.answer(reply)
+                else
+                    for _, handler in ipairs(replyHandlers) do
+                        handler(m.id, reply)
+                    end
+                end
+            end
+        end
+        if not lost then
+            keep[#keep + 1] = m
+        end
+    end
+    mail = keep
+    if changed then
+        saveMail()
+    end
+end
+
+-- While any mail is unread, an envelope blinks on the right of the view, on the same round badge the side feed's
+-- lines wear. It lives in the HUD panel the minimap lives in, so it hides whenever the game hides its HUD (scenes,
+-- menus) without being told. Every copy sets the same thing at the same time, so whose pump gets there first
+-- doesn't matter, and the one badge is found again by its layer.
+local FEED_LINE = "/Game/ROD/Widget/Cockpit/Information/WBP_InformationDetail.WBP_InformationDetail_C"
+local BADGE_SIZE = 64
+
+-- The side feed's round badge, rebuilt from its own pictures: moved out of a line whole, its grid loses all sense of
+-- size, so a canvas holds copies of the pieces at the sizes they have in the feed, with the envelope over them.
+local BADGE_PIECES = { IconBG_Back = 64, IconBg = 64, IconLine_Back = 46, IconLine = 46 }
+local BADGE_ORDER = { "IconBG_Back", "IconBg", "IconLine_Back", "IconLine" }
+
+-- Recolours the envelope drawn somewhere under a panel (the badge, or the rail row's wrapper).
+local function paint(panel, color)
+    for i = 0, panel:GetChildrenCount() - 1 do
+        local child = panel:GetChildAt(i)
+        -- The game's own rows keep empty SizeBoxes of their own; the envelope is the one holding its bars, and how
+        -- many there are says which look it is.
+        local bars = child:IsA(StaticFindObject("/Script/UMG.SizeBox")) and child:GetContent()
+        local count = bars and bars:IsValid() and bars:IsA(StaticFindObject("/Script/UMG.CanvasPanel")) and bars:GetChildrenCount()
+        for _, look in pairs(ENVELOPES) do
+            if count == #look then
+                for j = 0, count - 1 do
+                    bars:GetChildAt(j):SetColorAndOpacity(look[j + 1][5] == "outline" and color or SHADES[look[j + 1][5]])
+                end
+            end
+        end
+    end
+end
+
+local function mailBadge()
+    local player = controller()
+    local class = StaticFindObject(FEED_LINE)
+    if not valid(class) then
+        class = LoadAsset(FEED_LINE)
+    end
+    local line = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary"):Create(player, class, player)
+    local canvas = StaticConstructObject(StaticFindObject("/Script/UMG.CanvasPanel"), line)
+    for _, name in ipairs(BADGE_ORDER) do
+        local piece = find(line.WidgetTree.RootWidget, name)
+        local image = StaticConstructObject(StaticFindObject("/Script/UMG.Image"), line)
+        image:SetBrush(piece.Brush)
+        image:SetColorAndOpacity(piece.ColorAndOpacity)
+        local cell = canvas:AddChildToCanvas(image)
+        local size = BADGE_PIECES[name]
+        cell:SetPosition({ X = (BADGE_SIZE - size) / 2, Y = (BADGE_SIZE - size) / 2 })
+        cell:SetSize({ X = size, Y = size })
+    end
+    local mark = canvas:AddChildToCanvas(envelope(line, 1.1, "plain"))
+    mark:SetAnchors({ Minimum = { X = 0.5, Y = 0.5 }, Maximum = { X = 0.5, Y = 0.5 } })
+    mark:SetAlignment({ X = 0.5, Y = 0.5 })
+    mark:SetAutoSize(true)
+    canvas:SetVisibility(HIT_TEST_INVISIBLE)
+    return canvas
+end
+
+local function tendEnvelope()
+    -- There's more than one minimap; the HUD's is the one that isn't collapsed.
+    local minimap
+    for _, candidate in ipairs(FindAllOf("WBP_Minimap_C") or {}) do
+        if candidate:GetVisibility() ~= COLLAPSED then
+            minimap = candidate
+        end
+    end
+    if not minimap then
+        return
+    end
+    local unread = false
+    for _, entry in pairs(messageEntries()) do
+        if entry.MenuItemContent.bShowYell and entry.MenuItemContent.bShowCol then
+            unread = true
+        end
+    end
+    local panel = minimap:GetParent()
+    local badge
+    for i = 0, panel:GetChildrenCount() - 1 do
+        local child = panel:GetChildAt(i)
+        if child.Slot:GetZOrder() == ENVELOPE_LAYER then
+            badge = child
+        end
+    end
+    if unread and not badge then
+        badge = mailBadge()
+        local slot = panel:AddChildToCanvas(badge)
+        local spot, size, anchors, alignment = minimap.Slot:GetPosition(), minimap.Slot:GetSize(),
+            minimap.Slot:GetAnchors(), minimap.Slot:GetAlignment()
+        slot:SetAnchors({ Minimum = { X = anchors.Minimum.X, Y = anchors.Minimum.Y }, Maximum = { X = anchors.Maximum.X, Y = anchors.Maximum.Y } })
+        -- The minimap's box is far wider than its frame, which only fills about the right half of it.
+        local middle = spot.X - size.X * alignment.X + size.X * 0.5
+        slot:SetPosition({ X = middle - BADGE_SIZE - ENVELOPE_GAP, Y = spot.Y - size.Y * alignment.Y + ENVELOPE_DROP })
+        slot:SetSize({ X = BADGE_SIZE, Y = BADGE_SIZE })
+        slot:SetZOrder(ENVELOPE_LAYER)
+    end
+    -- Only the outline flashes, never the whole icon: fading a rail icon lets the rail's stripes show through it.
+    local color = unread and os.time() % 2 == 0 and GLYPH_UNREAD or GLYPH
+    if badge then
+        badge:SetVisibility(unread and HIT_TEST_INVISIBLE or COLLAPSED)
+        paint(badge, color)
+    end
+    local row = placed.messages and alive("WBP_Console_MainMenu_MenuIcon_C", placed.messages)
+    if row then
+        paint(row:GetParent(), color)
+    end
+end
+
+-- The inbox: newest first, sender as the row and the start of the text under it, unread ones marked.
+local function openInbox()
+    local found, map = messageEntries()
+    local keys = {}
+    for key, entry in pairs(found) do
+        if entry.MenuItemContent.bShowYell then
+            keys[#keys + 1] = key
+        end
+    end
+    table.sort(keys, function(a, b) return a > b end)
+    if #keys == 0 then
+        queue[#queue + 1] = { text = "No messages.", options = { resolve(CLOSE) }, answer = function() end, cancel = function() end }
+        return
+    end
+    eachMap(FindFirstOf("RODGameInstance").UiConfig, function(m, all, base)
+        if base then
+            if not all[INBOX] then
+                m:Add(FName(INBOX), all[HOME_TEMPLATE])
+            end
+        end
+    end)
+    eachMap(FindFirstOf("RODGameInstance").UiConfig, function(_, all, base)
+        if base and all[INBOX] then
+            local children = all[INBOX].MenuContentNames
+            children:Empty()
+            for i, key in ipairs(keys) do
+                children[i] = FName(key)
+            end
+        end
+    end)
+    openingInbox = keys
+    controller().Pawn:OpenGenericMenu(FName(INBOX))
+end
+
+local function readMessage(key)
+    local found = messageEntries()
+    local entry = found[key]
+    if not entry then
+        return
+    end
+    local content = entry.MenuItemContent
+    local from, text = content.ContentCaption:ToString(), content.ContentText:ToString()
+    local replies = {}
+    for reply in content.TitleText:ToString():gmatch("[^\n]+") do
+        replies[#replies + 1] = reply
+    end
+    content.bShowCol = false
+    local answered = math.floor(content.Timer + 0.5)
+    local body = "<GMYellow>" .. from .. "</>\n" .. text
+    if answered > 0 or #replies == 0 then
+        if answered > 0 and replies[answered] then
+            body = body .. "\n\n" .. "Replied: " .. replies[answered]
+        end
+        queue[#queue + 1] = { text = body, options = { resolve(CLOSE) }, answer = function() end, cancel = function() end }
+        return
+    end
+    queue[#queue + 1] = {
+        text = body,
+        options = replies,
+        answer = function(index)
+            local live = messageEntries()[key]
+            if live then
+                live.MenuItemContent.Timer = index
+            end
+        end,
+        cancel = function() end,
+    }
+end
+
 local function fill(menu, items, keys, offset, home)
-    shown = { menu = menu:GetAddress(), rows = {}, home = home }
+    shown = { menu = menu:GetAddress(), rows = {}, title = home and HOME_NAME or nil }
     for i, key in ipairs(keys) do
         local index = offset + i
         local entry = entries[key]
@@ -352,6 +792,25 @@ local function label(menu)
     local items = menu.MenuItems
     local count = items:GetArrayNum()
     if count == 0 then
+        return
+    end
+    -- The inbox is only ever opened by a copy that knows it's opening it, so that copy labels it from the tree.
+    if openingInbox then
+        local keys = openingInbox
+        openingInbox = false
+        local found = messageEntries()
+        shown = { menu = menu:GetAddress(), rows = {}, title = MESSAGES_NAME }
+        for i, key in ipairs(keys) do
+            local entry = found[key]
+            if entry and items[i] then
+                local content = entry.MenuItemContent
+                local text = content.ContentText:ToString()
+                local unread = content.bShowCol and "● " or ""
+                items[i].ContentText = FText(unread .. content.ContentCaption:ToString())
+                items[i].ContentCaption = FText(#text > 60 and text:sub(1, 57) .. "..." or text)
+                shown.rows[i - 1] = { pick = function() readMessage(key) end }
+            end
+        end
         return
     end
     local firstText = items[1].ContentText:ToString()
@@ -501,13 +960,12 @@ local function topicPicked(list)
     end
 end
 
--- The Start Menu gets one more row on its rail, after the game's own, opening the home page. The rail's lists
--- can't grow from Lua, so the row is a fresh icon in a wrapper taken from a throwaway copy of the list, the only
+-- The Start Menu gets rows of the framework's own on its rail, after the game's: Messages, then Mod pages. The rail's
+-- lists can't grow from Lua, so the row is a fresh icon in a wrapper taken from a throwaway copy of the list, the only
 -- place that wrapper's layout comes right. The Mod Menu and FastTravelMod make their rows the same way, which is
 -- what lets all of them share one rail.
 local MENU_ICON = "/Game/ROD/Widget/Console/MainMenu/WBP_Console_MainMenu_MenuIcon.WBP_Console_MainMenu_MenuIcon_C"
 local MENU_LIST = "/Game/ROD/Widget/Console/MainMenu/WBP_Console_MainMenu_List.WBP_Console_MainMenu_List_C"
-local HOME_NAME = "Mod pages"
 -- The side feed's own System mark, so the row and the framework's notices wear the same face.
 local HOME_PICTURE = "/Game/ROD/Widget/Cockpit/Information/Texture/T_Information_SystemIcon.T_Information_SystemIcon"
 local MAIN_MENU = "WBP_Console_MainMenu_C"
@@ -518,8 +976,8 @@ local MAIN_MENU = "WBP_Console_MainMenu_C"
 local ROW_DELAY_MS = 680
 -- Coming back out of a submenu can rebuild the rail under the same menu, so it's looked at again a few times.
 local RECHECK_MS = { 250, 700, 1500 }
-local rail -- the address of the row this copy put in, if it did
-local goHome = false
+local goHome, goInbox = false, false
+local wantsMessages = false
 
 local function iconOf(wrapper)
     for i = 0, wrapper:GetChildrenCount() - 1 do
@@ -530,12 +988,13 @@ local function iconOf(wrapper)
     end
 end
 
-local function addRow(menu)
+local function addRow(menu, kind)
+    local name = kind == "messages" and MESSAGES_NAME or HOME_NAME
     local box = menu.MainMenu_List.Item_0.Slot.Parent.Slot.Parent
-    -- One row however many mods carry this library: whoever comes first puts it in, and the rest find it.
+    -- One row of each kind however many mods carry this library: whoever comes first puts it in, the rest find it.
     for i = 0, box:GetChildrenCount() - 1 do
         local icon = iconOf(box:GetChildAt(i))
-        if icon and icon.MenuName:GetText():ToString() == HOME_NAME then
+        if icon and icon.MenuName:GetText():ToString() == name then
             return
         end
     end
@@ -550,27 +1009,49 @@ local function addRow(menu)
     wrapper:RemoveFromParent()
     box:AddChildToVerticalBox(wrapper)
     local icon = umg:Create(player, StaticFindObject(MENU_ICON), player)
-    local placed = wrapper:AddChildToCanvas(icon)
-    placed:SetMinimum({ X = anchors.Minimum.X, Y = anchors.Minimum.Y })
-    placed:SetMaximum({ X = anchors.Maximum.X, Y = anchors.Maximum.Y })
-    placed:SetPosition({ X = position.X, Y = position.Y })
-    placed:SetSize({ X = size.X, Y = size.Y })
-    placed:SetAlignment({ X = alignment.X, Y = alignment.Y })
-    placed:SetAutoSize(true)
+    local cell = wrapper:AddChildToCanvas(icon)
+    cell:SetMinimum({ X = anchors.Minimum.X, Y = anchors.Minimum.Y })
+    cell:SetMaximum({ X = anchors.Maximum.X, Y = anchors.Maximum.Y })
+    cell:SetPosition({ X = position.X, Y = position.Y })
+    cell:SetSize({ X = size.X, Y = size.Y })
+    cell:SetAlignment({ X = alignment.X, Y = alignment.Y })
+    cell:SetAutoSize(true)
     icon:SetItemIndex(box:GetChildrenCount() - 1)
     icon:SetOwnerInputWidget(menu.MainMenu_List)
     icon:SetInactive(false)
     icon:SetBlank(false)
     icon:SetInputEnable(true)
     icon:BP_SetInputInteractionEnable(true)
-    icon:SetMenuName(FText(HOME_NAME))
-    icon.MenuName:SetText(FText(HOME_NAME))
-    local picture = StaticFindObject(HOME_PICTURE)
-    if not valid(picture) then
-        picture = LoadAsset(HOME_PICTURE)
+    icon:SetMenuName(FText(name))
+    icon.MenuName:SetText(FText(name))
+    if kind == "messages" then
+        -- The icon keeps its round backing and loses its picture; the envelope sits over it in the wrapper, centred
+        -- like the icon itself, and lets the pointer through to the icon underneath.
+        icon.IconImage:SetVisibility(HIDDEN)
+        local spot = wrapper:AddChildToCanvas(envelope(icon, 1.6, "rail"))
+        spot:SetAnchors({ Minimum = { X = 0.5, Y = 0.5 }, Maximum = { X = 0.5, Y = 0.5 } })
+        spot:SetAlignment({ X = 0.5, Y = 0.5 })
+        spot:SetAutoSize(true)
+        spot:SetZOrder(30)
+    else
+        local picture = StaticFindObject(HOME_PICTURE)
+        if not valid(picture) then
+            picture = LoadAsset(HOME_PICTURE)
+        end
+        icon.IconImage:SetBrushFromTexture(picture, false)
     end
-    icon.IconImage:SetBrushFromTexture(picture, false)
-    rail = icon:GetAddress()
+    placed[kind] = icon:GetAddress()
+end
+
+local function wantedRows()
+    local kinds = {}
+    if wantsMessages then
+        kinds[#kinds + 1] = "messages"
+    end
+    if #homeEntries() > 0 then
+        kinds[#kinds + 1] = "home"
+    end
+    return kinds
 end
 
 -- Only the real Start Menu, the one the game's world-space menu component owns. Display-only copies have no owner.
@@ -579,7 +1060,9 @@ local function placeRows(address)
         if not address or menu:GetAddress() == address then
             local ok, owner = pcall(function() return menu.ParentComponent:Get() end)
             if ok and valid(owner) then
-                addRow(menu)
+                for _, kind in ipairs(wantedRows()) do
+                    addRow(menu, kind)
+                end
             end
         end
     end
@@ -684,9 +1167,18 @@ local function stepRail(widget, step, kind)
     return false
 end
 
+local lastTend = 0
+
 local function pump()
     install()
     installTopics()
+    if wantsMessages and os.time() ~= lastTend then
+        lastTend = os.time()
+        tendMail()
+    end
+    if wantsMessages then
+        tendEnvelope()
+    end
     local window = current and alive(current.class, current.address)
     if current and not (window and window:IsInViewport()) then
         -- Torn down without a close, as a load does to every window.
@@ -702,7 +1194,12 @@ local function pump()
         end
         return
     end
-    if current or (#queue == 0 and #notices == 0 and #picks == 0 and not goHome) or not free() then
+    if current or (#queue == 0 and #notices == 0 and #picks == 0 and not goHome and not goInbox) or not free() then
+        return
+    end
+    if goInbox then
+        goInbox = false
+        openInbox()
         return
     end
     if goHome then
@@ -764,12 +1261,12 @@ local function hook()
     end)
     RegisterHook("/Script/ROD.RODMenuWidgetBase:InitializeMenuWidget", function(self)
         local menu = self:get()
-        if next(entries) and menu:IsA(StaticFindObject("/Script/ROD.RODGimmickMenuWidgetBase")) then
+        if (next(entries) or openingInbox) and menu:IsA(StaticFindObject("/Script/ROD.RODGimmickMenuWidgetBase")) then
             label(menu)
         end
     end)
     NotifyOnNewObject("/Script/ROD.RODConsoleMainMenuWidgetBase", function(menu)
-        if #homeEntries() > 0 and menu:GetFullName():find(MAIN_MENU, 1, true) then
+        if #wantedRows() > 0 and menu:GetFullName():find(MAIN_MENU, 1, true) then
             local address = menu:GetAddress()
             later(ROW_DELAY_MS, function()
                 placeRows(address)
@@ -777,7 +1274,7 @@ local function hook()
         end
     end)
     RegisterHook("/Script/ROD.RODConsoleMainMenuWidgetBase:EndSubMenu", function()
-        if #homeEntries() > 0 then
+        if #wantedRows() > 0 then
             for _, ms in ipairs(RECHECK_MS) do
                 later(ms, function()
                     placeRows()
@@ -789,7 +1286,7 @@ local function hook()
     -- on its first, Up on its first lands on its last. Caught here and sent on to the added rows instead.
     RegisterHook("/Script/ROD.RODListWidgetBase:FocusEvent", function(self, focused)
         redirect = nil
-        local list, main = self:get(), rail and mainList()
+        local list, main = self:get(), next(placed) and mainList()
         -- FocusEvent fires for every list in the game; only the Start Menu's rail is the framework's to mind.
         if not main or main:GetAddress() ~= list:GetAddress() then
             return
@@ -830,20 +1327,22 @@ local function hook()
     -- The page's title is still being filled in at InitializeMenuWidget, so it's named once the menu is up.
     RegisterHook("/Script/ROD.RODMenuWidgetBase:OpenedMenu", function(self)
         local menu = self:get()
-        if shown and shown.home and menu:GetAddress() == shown.menu then
-            menu.TitleHeaderWidget.MenuTitle:SetText(FText(HOME_NAME))
+        if shown and shown.title and menu:GetAddress() == shown.menu then
+            menu.TitleHeaderWidget.MenuTitle:SetText(FText(shown.title))
         end
     end)
     RegisterHook("/Script/ROD.RODInputWidgetBase:OnInputButtonDown", function(self, _, kind)
         local widget, button = self:get(), kind:get()
-        if rail and VERTICAL[button] and widget:IsA(StaticFindObject("/Script/ROD.RODMainMenuItemWidgetBase"))
+        if next(placed) and VERTICAL[button] and widget:IsA(StaticFindObject("/Script/ROD.RODMainMenuItemWidgetBase"))
             and stepRail(widget, VERTICAL[button], kind) then
             return
         end
-        -- The game only answers Confirm and Back on its own rows, so on the framework's row both are handled here:
-        -- Confirm opens the home page, Back leaves the Start Menu like it does from any other row.
-        if (button == ACCEPT or button == BACK) and widget:GetAddress() == rail then
-            goHome = button == ACCEPT
+        -- The game only answers Confirm and Back on its own rows, so on the framework's rows both are handled here:
+        -- Confirm opens the row's page, Back leaves the Start Menu like it does from any other row.
+        local row = widget:GetAddress()
+        if (button == ACCEPT or button == BACK) and (row == placed.home or row == placed.messages) then
+            goHome = button == ACCEPT and row == placed.home
+            goInbox = button == ACCEPT and row == placed.messages
             -- Closed just after this press is done with, never from inside it: the widget that sent it goes away.
             later(0, function()
                 StaticFindObject(LIBRARY):EndMenu(controller())
@@ -968,8 +1467,43 @@ function Menus.topic(topic)
     topicsInstalled = false
 end
 
+---@class AincradMessageOut
+---@field from string the sender's name, as it shows in the inbox
+---@field text string what they wrote; the books keep these short and chatty, with no greeting
+---@field kind? "friend"|"instant" friend (the default) reaches any floor; instant only the floor it's sent from
+---@field floor? integer for an instant message, the floor the sender is on; the player's floor if not given
+---@field replies? string[] up to three answers the player can send back from the inbox
+---@field answer? fun(index: integer) called when the player picks a reply, this session; `Menus.onReply` covers later
+---@field id? string the mod's own name for the message, handed to `Menus.onReply` handlers
+
+---Sends the player a message. It lands with a chime, the sender's name in the side feed and a purple envelope
+---blinking on the right until it's read, and waits in the Messages row on the Start Menu with every other mod's
+---mail. Nothing arrives inside a dungeon or labyrinth: it lands once the player is back out. Kept with the save.
+---@param message AincradMessageOut
+function Menus.message(message)
+    hook()
+    run()
+    wantsMessages = true
+    local m = {
+        id = message.id, from = message.from, text = message.text, kind = message.kind or "friend",
+        floor = message.floor or floorNow(), replies = message.replies, answer = message.answer, sent = os.time(),
+    }
+    mail[#mail + 1] = m
+end
+
+---Handles replies to messages sent in an earlier session, whose `answer` functions are long gone: `handler(id,
+---index)` gets the message's `id` and the picked reply. Register it when the mod starts.
+---@param handler fun(id: string, index: integer)
+function Menus.onReply(handler)
+    hook()
+    run()
+    wantsMessages = true
+    replyHandlers[#replyHandlers + 1] = handler
+end
+
 ---Writes a line in the side feed, where the game says things like "A party member has fallen unconscious", with
----its chime. Takes rich text tags. Only this player sees it. Like `ask`, it waits until the hero is free, so a line
+---its chime. One line, like the game's own: longer text is cut short with "...". Takes rich text tags. Only this
+---player sees it. Like `ask`, it waits until the hero is free, so a line
 ---sent during a load turns up once the wake-up scene is over, before any prompt that's waiting too.
 ---@param text string
 function Menus.notice(text)
