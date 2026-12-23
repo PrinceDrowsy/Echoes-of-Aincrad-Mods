@@ -251,7 +251,11 @@ function Calendar.event(name, event)
     events[name] = event
 end
 
-local function covers(event, date)
+---Whether a day falls in an event, declared or not: `Calendar.during({ month = 12, day = 30, days = 4 }, today)`.
+---@param event AincradEvent
+---@param date AincradDate
+---@return boolean
+function Calendar.during(event, date)
     if event.weekday then
         return date.weekday == event.weekday
     end
@@ -271,7 +275,7 @@ end
 ---@return boolean
 function Calendar.running(name, date)
     date = date or Calendar.today()
-    return date ~= nil and events[name] ~= nil and covers(events[name], date)
+    return date ~= nil and events[name] ~= nil and Calendar.during(events[name], date)
 end
 
 ---Every event on a day, today when none is given, in no particular order.
@@ -282,7 +286,7 @@ function Calendar.events(date)
     local on = {}
     if date then
         for name, event in pairs(events) do
-            if covers(event, date) then
+            if Calendar.during(event, date) then
                 on[#on + 1] = name
             end
         end

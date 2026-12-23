@@ -9,6 +9,8 @@ local Menus = require("AincradMenus")
 local mod = Foundation.new("CardinalsErrand")
 
 local FIRST_ID = 90000
+-- Patch's list of entries only on some days, from every installed mod, beside this mod's Scripts folder.
+local DATED = debug.getinfo(1, "S").source:gsub("^@", ""):gsub("[^/\\]+[/\\][^/\\]+$", "") .. "dated.lua"
 local CHECK_MS = 3000
 local STORIES = "/Game/ROD/DataAssets/Story/Sub/DA_SubStoryManage.DA_SubStoryManage"
 
@@ -22,6 +24,7 @@ local settled -- the game state every modded story was already running in, so th
 -- The calendar's clock: the game state it runs in, the time of day it last wrote, and when. held means a story scene
 -- set the time and real dates leave it be until the next load.
 local clock = {}
+local dated -- the entries Patch listed in dated.lua
 local asked -- the game state the calendar question was put in, so it's asked once a load
 
 -- The question and the date line, in the two languages the calendar speaks.
@@ -164,6 +167,77 @@ local function keepCalendar(state)
         Menus.notice(WORDS[language].today:format(Calendar.format(date, language)))
         mod.log("calendar: " .. Calendar.format(date) .. ", " .. date.year)
     end
+end
+
+-- The list an entry goes in: a row's field path like ShopList[1].Items, where [1] is a key of a map, as shops have.
+local function listOf(entry)
+    local data = StaticFindObject(entry.table)
+    if not data:IsValid() then
+        data = LoadAsset(entry.table) -- shops load when first opened; loading early gives the game this very table
+    end
+    local value = data:FindRow(entry.row)
+    for name, key in entry.list:gmatch("([%w_]+)%[?(%d*)%]?") do
+        value = value[name]
+        if key ~= "" then
+            local found
+            value:ForEach(function(k, v)
+                if k:get() == tonumber(key) then
+                    found = v:get()
+                end
+            end)
+            value = found
+        end
+    end
+    return value
+end
+
+local function holds(element, fields)
+    for field, value in pairs(fields) do
+        if element[field] ~= value then
+            return false
+        end
+    end
+    return true
+end
+
+-- Puts each dated entry in its list on its days and takes it out on the others. A list can't drop one element, so
+-- taking one out writes the list again without it, which only works because an entry names every field its
+-- elements have (a shop's goods are a category and a number, nothing else).
+local function keepDated(today)
+    for _, entry in ipairs(dated) do
+        local list = listOf(entry)
+        local at
+        for i = 1, #list do
+            if holds(list[i], entry.fields) then
+                at = i
+            end
+        end
+        local on = Calendar.during(entry.on, today)
+        if on and not at then
+            list[#list + 1] = entry.fields
+        elseif at and not on then
+            local kept = {}
+            for i = 1, #list do
+                if i ~= at then
+                    local copy = {}
+                    for field in pairs(entry.fields) do
+                        copy[field] = list[i][field]
+                    end
+                    kept[#kept + 1] = copy
+                end
+            end
+            list:Empty()
+            for i, copy in ipairs(kept) do
+                list[i] = copy
+            end
+        end
+    end
+end
+
+dated = (loadfile(DATED) or function() return {} end)()
+if #dated > 0 then
+    mod.log(#dated .. " entries only on some days")
+    Calendar.watch(keepDated)
 end
 
 LoopAsync(CHECK_MS, function()
