@@ -101,10 +101,20 @@ public static partial class BarkCatalogue
         line.IndexOf(": ", StringComparison.Ordinal) is > 0 and < 40 and var colon && !line[..colon].Contains('\n') ? line[..colon] : null;
 
     // {Rep_PartnerName_IOM} stands for a partner's name, which lives in the main table as PartnerName_IOM.
-    static string Named(string label, Dictionary<string, string> text) =>
-        PartnerName().Match(label) is { Success: true } m && text.TryGetValue("PartnerName_" + m.Groups[1].Value, out var name)
-            ? $"{name} ({m.Groups[1].Value})"
-            : label;
+    // Iori is one girl who played as a guy before the hand mirror, so the game files her twice, IOF and IOM, one per
+    // voice, and only that last letter tells them apart. Pairs like that say their voice out loud, so nobody hands a
+    // line the wrong one. (・_・;)
+    static string Named(string label, Dictionary<string, string> text)
+    {
+        if (PartnerName().Match(label) is not { Success: true } m || !text.TryGetValue("PartnerName_" + m.Groups[1].Value, out var name))
+            return label;
+        var id = m.Groups[1].Value;
+        var voice = id[^1] switch { 'F' => "female", 'M' => "male", _ => null };
+        var pair = voice is null ? null : id[..^1] + (voice == "female" ? 'M' : 'F');
+        return pair is not null && text.TryGetValue("PartnerName_" + pair, out var other) && other == name
+            ? $"{name}, {voice} voice ({id})"
+            : $"{name} ({id})";
+    }
 
     [GeneratedRegex(@"^\{Rep_PartnerName_(\w+)\}$")]
     private static partial Regex PartnerName();
