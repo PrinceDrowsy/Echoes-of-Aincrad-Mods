@@ -235,9 +235,8 @@ local events = {
     gameCleared = { month = 11, day = 7 },
 }
 
----Declares an event of your own mod's. To join a shared holiday, just ask for it by name: declaring one of those again
----only changes it for your own mod. Other mods may ask for your name too, so pick one that says what it is
----(`"starlightFestival"`), never `"event1"`.
+---Declares an event of your own mod's, seen by your mod alone: every mod runs in a Lua of its own. The shared holidays
+---are what every mod sees, so to join one just ask for it by name; declaring it again only changes it for your mod.
 ---@param name string
 ---@param event AincradEvent
 function Calendar.event(name, event)
