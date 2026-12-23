@@ -137,6 +137,58 @@ function Calendar.format(date, form)
     return name .. " " .. date.day
 end
 
+-- The game's own calls only ever raise a side story's step, so a lower value goes straight into both copies: the live
+-- list and the save's. Write only the live one and the save's copy wins on the next load. ( ˘•ω•˘ )
+local function store(state, name, value)
+    local id = FName(name)
+    if state:GetSubStoryProgress(id) <= value then
+        state:K2_UpdateSubStoryProgress(id, value)
+        return
+    end
+    state.SubStoryProgress:ForEach(function(_, entry)
+        local info = entry:get()
+        if info.ID:ToString() == name then
+            info.Progress = value
+        end
+    end)
+    local slot = FindFirstOf("RODGameInstance").CurrentCharacterSlotIndex
+    FindFirstOf("RODSaveLoadSubsystem").CurrentSaveGame.CharacterSaveData[slot + 1].SubStoryProgress:ForEach(function(key, entry)
+        if key:get():ToString() == name then
+            entry:get().Progress = value
+        end
+    end)
+end
+
+---Sets the save's calendar: `REAL`, or `AINCRAD` counting on from `day`. For Cardinal's Errand and test tools only,
+---on the host: every other mod reads the date and never sets it.
+---@param mode integer `Calendar.REAL` or `Calendar.AINCRAD`
+---@param day? integer where Aincrad days start; `startDay()` when left out
+function Calendar.choose(mode, day)
+    local state = FindFirstOf("RODGameState")
+    store(state, Calendar.SAVE_MODE, mode)
+    if mode == Calendar.AINCRAD then
+        day = day or Calendar.startDay()
+        store(state, Calendar.SAVE_DAY, day)
+        state.RODWorldTimeDay = day
+    end
+end
+
+---Where a save that has played a while starts counting Aincrad days: the day the books' front line reached its highest
+---teleport gate, or the beta's first day for a save that's only seen the beta.
+---@return integer
+function Calendar.startDay()
+    local slot = FindFirstOf("RODGameInstance").CurrentCharacterSlotIndex
+    local highest
+    FindFirstOf("RODSaveLoadSubsystem").CurrentSaveGame.CharacterSaveData[slot + 1].ActivatedTerminalData:ForEach(function(_, entry)
+        local terminal = entry:get()
+        local floor = tonumber(terminal.LevelName:ToString():match("^PL_WL(%d+)_WP$"))
+        if floor and not terminal.bBeta and floor > (highest or 0) then
+            highest = floor
+        end
+    end)
+    return highest and Calendar.floorDay(highest) or Calendar.BETA_START
+end
+
 ---Today in the running game, or nil while Cardinal's Errand hasn't set the day yet (the game's own counter starts
 ---near zero, nowhere close to 2022). Ask again after a load instead of keeping the answer: the day moves on.
 ---@return AincradDate?
