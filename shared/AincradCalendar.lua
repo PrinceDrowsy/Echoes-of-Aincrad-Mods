@@ -285,7 +285,7 @@ end
 local watchers
 
 ---Calls `changed(today, why)` after every load (`why` is "load") and whenever the day turns ("day"), so date-tied
----content swaps over. It waits while a menu or a conversation is open: a shop row vanishing mid-purchase is rude.
+---content swaps over. It waits while a menu is open: a shop row vanishing mid-purchase is rude.
 ---One light check every 3 seconds, however many things a mod watches.
 ---@param changed fun(today: AincradDate, why: "load"|"day")
 function Calendar.watch(changed)
