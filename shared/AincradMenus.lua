@@ -52,6 +52,16 @@ local function addresses(class)
     return seen
 end
 
+-- Game objects are kept by address only and found again among the living. Asking a freed widget anything, even
+-- IsValid, reads memory a load has already handed back, and that's an access violation waiting for its moment.
+local function alive(class, address)
+    for _, object in ipairs(FindAllOf(class) or {}) do
+        if object:GetAddress() == address then
+            return object
+        end
+    end
+end
+
 local function newest(class, before)
     for _, object in ipairs(FindAllOf(class) or {}) do
         if not before[object:GetAddress()] and object:GetMenuWidgetState() < CLOSING then
@@ -124,7 +134,7 @@ local function open(prompt)
     end
     prompt.focus = 1
     focus(prompt, math.min(prompt.start or 1, #prompt.options))
-    prompt.window = window
+    prompt.address = window:GetAddress()
     current = prompt
 end
 
@@ -154,6 +164,9 @@ local PLACES = {
     terminal = "MenuQuestSelect",
 }
 local PREFIX = "Mod_"
+-- The framework's own page in the Start Menu, a list like the chest's but holding only mods' rows ("home" entries).
+local HOME = PREFIX .. "Home"
+local HOME_TEMPLATE = "MenuChest"
 
 -- By key, plus the keys in the order they were added: rows keep that order on screen.
 local entries, order, installed = {}, {}, true
@@ -168,9 +181,19 @@ local function eachMap(config, use)
             map:ForEach(function(key, value)
                 found[key:get():ToString()] = value:get()
             end)
-            use(map, found)
+            use(map, found, name == MAPS[1])
         end
     end
+end
+
+local function homeEntries()
+    local keys = {}
+    for _, key in ipairs(order) do
+        if entries[key].at == "home" then
+            keys[#keys + 1] = key
+        end
+    end
+    return keys
 end
 
 -- Every mod's entries go to the end of the menus, all variants at once, so whatever is open ends on the same rows
@@ -184,15 +207,37 @@ local function install()
         return
     end
     installed = true
-    eachMap(game.UiConfig, function(map, found)
+    local home = homeEntries()
+    eachMap(game.UiConfig, function(map, found, base)
         for _, key in ipairs(order) do
-            local template = found[PLACES[entries[key].at]]
+            local template = found[PLACES[entries[key].at] or PLACES.chest]
             if template and not found[key] then
                 map:Add(FName(key), template)
             end
         end
+        if base and #home > 0 and not found[HOME] then
+            map:Add(FName(HOME), found[HOME_TEMPLATE])
+            -- A copy of the chest, rows and all, until the next pass clears them.
+            map:ForEach(function(key, value)
+                if key:get():ToString() == HOME then
+                    value:get().MenuContentNames:Empty()
+                end
+            end)
+        end
     end)
     eachMap(game.UiConfig, function(_, found)
+        local page = found[HOME]
+        if page then
+            local children, has = page.MenuContentNames, {}
+            for i = 1, children:GetArrayNum() do
+                has[children[i]:ToString()] = true
+            end
+            for _, key in ipairs(home) do
+                if not has[key] then
+                    children[children:GetArrayNum() + 1] = FName(key)
+                end
+            end
+        end
         for key in pairs(entries) do
             local mine = found[key]
             if mine then
@@ -224,6 +269,19 @@ local function resolve(key)
     return StaticFindObject("/Script/Engine.Default__KismetTextLibrary"):TextFromStringTable(FName(STRINGS), key):ToString()
 end
 
+local function fill(menu, items, keys, offset, home)
+    shown = { menu = menu:GetAddress(), rows = {}, home = home }
+    for i, key in ipairs(keys) do
+        local index = offset + i
+        local entry = entries[key]
+        if entry and index >= 1 then
+            items[index].ContentText = FText(entry.text)
+            items[index].ContentCaption = FText(entry.caption or "")
+            shown.rows[index - 1] = entry
+        end
+    end
+end
+
 -- Called as a menu is built, after its list of rows is made and before the rows are drawn from it, which is the
 -- one moment our texts go in without a blank frame. The texts of the game's own rows are resolved by then, so the
 -- first one says which place this is, in whatever language the game is in.
@@ -235,8 +293,11 @@ local function label(menu)
         return
     end
     local firstText = items[1].ContentText:ToString()
-    local game = FindFirstOf("RODGameInstance")
-    eachMap(game.UiConfig, function(_, found)
+    local page
+    eachMap(FindFirstOf("RODGameInstance").UiConfig, function(_, found, base)
+        if base then
+            page = found[HOME]
+        end
         if shown then
             return
         end
@@ -253,30 +314,125 @@ local function label(menu)
                     end
                     table.insert(tail, 1, name)
                 end
-                shown = { menu = menu:GetAddress(), rows = {} }
-                for i, key in ipairs(tail) do
-                    local index = count - #tail + i
-                    local entry = entries[key]
-                    if entry and index >= 1 then
-                        items[index].ContentText = FText(entry.text)
-                        items[index].ContentCaption = FText(entry.caption or "")
-                        shown.rows[index - 1] = entry
-                    end
-                end
+                fill(menu, items, tail, count - #tail, false)
                 return
             end
         end
+    end)
+    -- The home page has no row of the game's to go by, so it's whatever isn't one of the game's places and has as
+    -- many rows as it does. (Another mod's copy may already have written its texts, so emptiness proves nothing.)
+    if not shown and page and page.MenuContentNames:GetArrayNum() == count then
+        local keys = {}
+        for i = 1, count do
+            keys[i] = page.MenuContentNames[i]:ToString()
+        end
+        fill(menu, items, keys, 0, true)
+    end
+end
+
+-- The Start Menu gets one more row on its rail, after the game's own, opening the home page. The rail's lists
+-- can't grow from Lua, so the row is a fresh icon in a wrapper taken from a throwaway copy of the list, the only
+-- place that wrapper's layout comes right (the Mod Menu's trick, and its README's word that rows made this way
+-- live together).
+local MENU_ICON = "/Game/ROD/Widget/Console/MainMenu/WBP_Console_MainMenu_MenuIcon.WBP_Console_MainMenu_MenuIcon_C"
+local MENU_LIST = "/Game/ROD/Widget/Console/MainMenu/WBP_Console_MainMenu_List.WBP_Console_MainMenu_List_C"
+local HOME_NAME = "Mod pages"
+local HOME_PICTURE = "/Game/ROD/Widget/Console/MainMenu/T_Mainmenu_Icon_Data.T_Mainmenu_Icon_Data"
+local MAIN_MENU = "WBP_Console_MainMenu_C"
+-- The rail builds itself after the menu is made, and a row put in too soon gets in its way (the game hides Logout
+-- by position, so an early row can be the one it hides). The Mod Menu's notes put the safe floor at 600 ms and
+-- found crashes when two mods borrow a donor list in the same moment: FastTravelMod takes 600, the Mod Menu 750,
+-- and this sits between them, never on top of either.
+local ROW_DELAY_MS = 680
+-- Coming back out of a submenu can rebuild the rail under the same menu, so it's looked at again a few times.
+local RECHECK_MS = { 250, 700, 1500 }
+local rail -- the address of the row this copy put in, if it did
+local goHome = false
+
+local function iconOf(wrapper)
+    for i = 0, wrapper:GetChildrenCount() - 1 do
+        local child = wrapper:GetChildAt(i)
+        if child:IsA(StaticFindObject("/Script/ROD.RODMainMenuItemWidgetBase")) then
+            return child
+        end
+    end
+end
+
+local function addRow(menu)
+    local box = menu.MainMenu_List.Item_0.Slot.Parent.Slot.Parent
+    -- One row however many mods carry this library: whoever comes first puts it in, and the rest find it.
+    for i = 0, box:GetChildrenCount() - 1 do
+        local icon = iconOf(box:GetChildAt(i))
+        if icon and icon.MenuName:GetText():ToString() == HOME_NAME then
+            return
+        end
+    end
+    local controller = FindFirstOf("RODInGamePlayerController")
+    local umg = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
+    local donor = umg:Create(controller, StaticFindObject(MENU_LIST), controller)
+    local slot = donor.Item_6.Slot
+    local wrapper = slot.Parent
+    local position, size, anchors, alignment = slot:GetPosition(), slot:GetSize(), slot:GetAnchors(), slot:GetAlignment()
+    -- Collapsing the donor's own icon isn't enough: its list keeps painting it.
+    donor.Item_6:RemoveFromParent()
+    wrapper:RemoveFromParent()
+    box:AddChildToVerticalBox(wrapper)
+    local icon = umg:Create(controller, StaticFindObject(MENU_ICON), controller)
+    local placed = wrapper:AddChildToCanvas(icon)
+    placed:SetMinimum({ X = anchors.Minimum.X, Y = anchors.Minimum.Y })
+    placed:SetMaximum({ X = anchors.Maximum.X, Y = anchors.Maximum.Y })
+    placed:SetPosition({ X = position.X, Y = position.Y })
+    placed:SetSize({ X = size.X, Y = size.Y })
+    placed:SetAlignment({ X = alignment.X, Y = alignment.Y })
+    placed:SetAutoSize(true)
+    icon:SetItemIndex(box:GetChildrenCount() - 1)
+    icon:SetOwnerInputWidget(menu.MainMenu_List)
+    icon:SetInactive(false)
+    icon:SetBlank(false)
+    icon:SetInputEnable(true)
+    icon:BP_SetInputInteractionEnable(true)
+    icon:SetMenuName(FText(HOME_NAME))
+    icon.MenuName:SetText(FText(HOME_NAME))
+    local picture = StaticFindObject(HOME_PICTURE)
+    if not valid(picture) then
+        picture = LoadAsset(HOME_PICTURE)
+    end
+    icon.IconImage:SetBrushFromTexture(picture, false)
+    rail = icon:GetAddress()
+end
+
+-- Only the real Start Menu, the one the game's world-space menu component owns. Display-only copies have no owner.
+local function placeRows(address)
+    for _, menu in ipairs(FindAllOf(MAIN_MENU) or {}) do
+        if not address or menu:GetAddress() == address then
+            local ok, owner = pcall(function() return menu.ParentComponent:Get() end)
+            if ok and valid(owner) then
+                addRow(menu)
+            end
+        end
+    end
+end
+
+local function later(ms, action)
+    ExecuteWithDelay(ms, function()
+        ExecuteInGameThread(action)
     end)
 end
 
 local function pump()
     install()
-    if current and not (valid(current.window) and current.window:IsInViewport()) then
+    local window = current and alive("RODMessageWindowWidget", current.address)
+    if current and not (window and window:IsInViewport()) then
         -- Torn down without a close, as a load does to every window.
         table.insert(queue, 1, current)
         current = nil
     end
-    if current or (#queue == 0 and #notices == 0 and #picks == 0) or not free() then
+    if current or (#queue == 0 and #notices == 0 and #picks == 0 and not goHome) or not free() then
+        return
+    end
+    if goHome then
+        goHome = false
+        FindFirstOf("RODInGamePlayerController").Pawn:OpenGenericMenu(FName(HOME))
         return
     end
     local picked = picks
@@ -321,8 +477,40 @@ local function hook()
             label(menu)
         end
     end)
+    NotifyOnNewObject("/Script/ROD.RODConsoleMainMenuWidgetBase", function(menu)
+        if #homeEntries() > 0 and menu:GetFullName():find(MAIN_MENU, 1, true) then
+            local address = menu:GetAddress()
+            later(ROW_DELAY_MS, function()
+                placeRows(address)
+            end)
+        end
+    end)
+    RegisterHook("/Script/ROD.RODConsoleMainMenuWidgetBase:EndSubMenu", function()
+        if #homeEntries() > 0 then
+            for _, ms in ipairs(RECHECK_MS) do
+                later(ms, function()
+                    placeRows()
+                end)
+            end
+        end
+    end)
+    -- The page's title is still being filled in at InitializeMenuWidget, so it's named once the menu is up.
+    RegisterHook("/Script/ROD.RODMenuWidgetBase:OpenedMenu", function(self)
+        local menu = self:get()
+        if shown and shown.home and menu:GetAddress() == shown.menu then
+            menu.TitleHeaderWidget.MenuTitle:SetText(FText(HOME_NAME))
+        end
+    end)
     RegisterHook("/Script/ROD.RODInputWidgetBase:OnInputButtonDown", function(self, _, kind)
         local widget, button = self:get(), kind:get()
+        if button == ACCEPT and widget:GetAddress() == rail then
+            goHome = true
+            -- Closed just after this press is done with, never from inside it: the widget that sent it goes away.
+            later(0, function()
+                StaticFindObject(LIBRARY):EndMenu(FindFirstOf("RODInGamePlayerController"))
+            end)
+            return
+        end
         if shown and button == ACCEPT and widget:IsA(StaticFindObject("/Script/ROD.RODMenuItemWidgetBase")) then
             local manager = ui()
             local menu = manager and manager:GetCurrentMenuWidget()
@@ -333,7 +521,7 @@ local function hook()
             return
         end
         local prompt = current
-        if not prompt or widget:GetAddress() ~= prompt.window:GetAddress() then
+        if not prompt or widget:GetAddress() ~= prompt.address then
             return
         end
         if button == ACCEPT or button == BACK then
@@ -344,13 +532,13 @@ local function hook()
         local index = step and math.max(1, math.min(#prompt.rows, prompt.focus + step))
         if index and index ~= prompt.focus then
             focus(prompt, index)
-            prompt.window:PostEvent(FName(MOVE_SOUND))
+            widget:PostEvent(FName(MOVE_SOUND))
         end
     end)
     -- The window closes itself on Confirm and Back; this is where it says so.
     RegisterHook("/Script/ROD.RODMenuWidgetBase:PreCloseMenu", function(self)
         local prompt = current
-        if not prompt or self:get():GetAddress() ~= prompt.window:GetAddress() then
+        if not prompt or self:get():GetAddress() ~= prompt.address then
             return
         end
         current = nil
@@ -382,21 +570,23 @@ function Menus.ask(prompt)
     queue[#queue + 1] = prompt
 end
 
----@alias AincradPlace "chest"|"merchant"|"smithy"|"terminal"
+---@alias AincradPlace "chest"|"merchant"|"smithy"|"terminal"|"home"
 
 ---@class AincradEntry
 ---@field id string names the entry for every mod at once, so make it yours: `"aincradLife.cook"`, never `"cook"`
----@field at AincradPlace which of the game's menus gets the row, in every town and every variant of it
+---@field at AincradPlace which menu gets the row: the game's own (in every town and every variant of it), or "home", the framework's page behind its own row in the Start Menu
 ---@field text string the row's name
 ---@field caption? string the small line under it
 ---@field pick fun() called once the menu has closed, with the hero free again; ask something or open a page here
 
----Adds a row to one of the game's own menus: a chest, a merchant, a smithy or a quest terminal. It sits after the
----game's rows and after any other mod's that came first, drawn like the rest, and picking it closes the menu and
----calls `pick`. Rows go back to how the game had them on restart, so there's nothing to clean up.
+---Adds a row to one of the game's own menus (a chest, a merchant, a smithy or a quest terminal), or to the home page
+---behind the "Mod pages" row this adds to the Start Menu, for things that belong to no place in the world. It sits
+---after the game's rows and after any other mod's that came first, drawn like the rest, and picking it closes the
+---menu and calls `pick`. Rows go back to how the game had them on restart, so there's nothing to clean up.
 ---@param entry AincradEntry
 function Menus.entry(entry)
-    assert(PLACES[entry.at], "a menu entry goes on a chest, merchant, smithy or terminal, not " .. tostring(entry.at))
+    assert(PLACES[entry.at] or entry.at == "home",
+        "a menu entry goes on a chest, merchant, smithy, terminal or home, not " .. tostring(entry.at))
     hook()
     local key = PREFIX .. entry.id
     if not entries[key] then
