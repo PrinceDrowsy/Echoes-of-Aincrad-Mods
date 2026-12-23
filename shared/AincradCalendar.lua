@@ -62,11 +62,13 @@ function Calendar.floorDay(floor)
 end
 
 -- Where a save keeps its calendar: two entries in its side story map, under names no story uses. The mode is REAL
--- (the date on your PC) or AINCRAD (the game's own days, counted from the saved day); no entry means not chosen yet.
+-- (the date and hour on your PC) or AINCRAD (a day of its own that runs at the game's own clock speed, 40 times real
+-- time, so 36 minutes a day, counted on from the saved day); no entry means not chosen yet.
 Calendar.SAVE_MODE = "AincradCalendarMode"
 Calendar.SAVE_DAY = "AincradCalendarDay"
 Calendar.REAL = 1
 Calendar.AINCRAD = 2
+Calendar.DAY_SECONDS = 86400
 
 -- Japanese is katakana, the way players and townsfolk write it; elves use the kanji. English is the fallback.
 local MONTHS = {

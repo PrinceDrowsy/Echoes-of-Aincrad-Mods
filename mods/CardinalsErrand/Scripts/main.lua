@@ -17,7 +17,9 @@ local SAVED_DAY = FName(Calendar.SAVE_DAY)
 
 local firstSteps -- story id -> its first step's progress, read once a session
 local settled -- the game state every modded story was already running in, so they rest until a save loads
-local sunSet -- the game state whose sun real dates last moved, so a scene's own jump to night stands until the next load
+-- The calendar's clock: the game state it runs in, the time of day it last wrote, and when. held means a story scene
+-- set the time and real dates leave it be until the next load.
+local clock = {}
 
 local function readStories()
     local manage = StaticFindObject(STORIES)
@@ -61,31 +63,51 @@ local function keepCalendar(state)
         return
     end
     local mode = state:GetSubStoryProgress(MODE)
-    local day
-    if mode == Calendar.REAL then
-        local now = os.date("*t")
-        day = Calendar.dayOf(now.year, now.month, now.day)
-        if state ~= sunSet then
-            -- The time of day lives in two fields, and only both together move the sun.
-            local seconds = now.hour * 3600 + now.min * 60 + now.sec
-            state.RODWorldTimeSec = seconds
-            state.RODWorldTimeCtrl = seconds
-            sunSet = state
-        end
-    elseif mode == Calendar.AINCRAD then
-        -- The game's counter only moves forward from the saved day, one midnight at a time, so the larger one
-        -- is today. Anything smaller is the game's own count from a fresh load.
-        local saved = state:GetSubStoryProgress(SAVED_DAY)
-        if saved < Calendar.BETA_START then
-            return -- no starting day picked yet
-        end
-        day = math.max(saved, state.RODWorldTimeDay)
-        if day ~= saved then
-            state:K2_UpdateSubStoryProgress(SAVED_DAY, day)
-        end
-    else
+    if mode ~= Calendar.REAL and mode ~= Calendar.AINCRAD then
         return
     end
+    local day = state:GetSubStoryProgress(SAVED_DAY)
+    if mode == Calendar.AINCRAD and day < Calendar.BETA_START then
+        return -- no starting day picked yet
+    end
+    -- os.clock is wall time on Windows, which is what a clock wants; the 3 s loop only ever sees whole steps of it.
+    local now = os.clock()
+    local live = state.RODWorldTimeSec
+    -- A scene that sets a time of its own jumps far further than one step of ours ever could.
+    local scene = clock.state == state and math.abs(live - clock.sec) > state.RODWorldTimeSpeed * CHECK_MS / 500
+    local sec
+    if mode == Calendar.REAL then
+        local pc = os.date("*t")
+        day = Calendar.dayOf(pc.year, pc.month, pc.day)
+        if clock.state ~= state then
+            clock.held = false
+        elseif scene then
+            clock.held = true -- the scene's night stands until the next load
+        end
+        sec = not clock.held and pc.hour * 3600 + pc.min * 60 + pc.sec or nil
+    elseif clock.state ~= state then
+        sec = live -- a load: the day carries on from whatever hour the game woke us up at
+    elseif scene then
+        sec = live
+        if live < clock.sec then
+            day = day + 1 -- the scene skipped us past midnight (｡•̀ᴗ-)
+        end
+    else
+        sec = clock.sec + (now - clock.at) * state.RODWorldTimeSpeed
+        if sec >= Calendar.DAY_SECONDS then
+            sec = sec - Calendar.DAY_SECONDS
+            day = day + 1
+        end
+    end
+    if mode == Calendar.AINCRAD and day ~= state:GetSubStoryProgress(SAVED_DAY) then
+        state:K2_UpdateSubStoryProgress(SAVED_DAY, day)
+    end
+    if sec then
+        -- The time of day lives in two fields, and only both together move the sun.
+        state.RODWorldTimeSec = sec
+        state.RODWorldTimeCtrl = sec
+    end
+    clock.state, clock.sec, clock.at = state, sec or live, now
     if state.RODWorldTimeDay ~= day then
         state.RODWorldTimeDay = day
         local date = Calendar.date(day)
