@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Cardinal.Hooks;
 using Cardinal.Maps;
 using Cardinal.Mods;
@@ -100,8 +101,7 @@ public partial class MainWindow : Window
         choosingLanguage = false;
         HookKindBox.ItemsSource = Enum.GetValues<HookKind>().Select(k => k.ToString().ToLowerInvariant()).Prepend("all").ToList();
         HookKindBox.SelectedIndex = 0;
-        WikiPages.ItemsSource = Wiki.Pages;
-        WikiPages.SelectedIndex = 0;
+        WikiSortBox.SelectedIndex = 0;
         Map.Hover += text => Status.Text = text;
         Closing += ConfirmClose;
         Closed += (_, _) => game?.Dispose();
@@ -711,10 +711,40 @@ public partial class MainWindow : Window
         Status.Text = "Removed the line. The scene runs on as it did before it.";
     }
 
+    void WikiSearchChanged(object sender, TextChangedEventArgs e) => ShowWikiPages();
+
+    void WikiViewChanged(object sender, RoutedEventArgs e) => ShowWikiPages();
+
+    // Wiki order is the only one in sections; A–Z and story time are one flat list, as sections would split them back up.
+    void ShowWikiPages()
+    {
+        var hits = Wiki.Find(WikiSearchBox.Text, WikiSpoilersBox.IsChecked == true);
+        var sorted = WikiSortBox.SelectedIndex switch
+        {
+            1 => hits.OrderBy(h => h.Page.Title, StringComparer.CurrentCultureIgnoreCase),
+            2 => hits.OrderBy(h => h.Page.When.Length == 0).ThenBy(h => h.Page.When, StringComparer.Ordinal),
+            _ => hits,
+        };
+        var view = new ListCollectionView(sorted.ToList());
+        if (WikiSortBox.SelectedIndex == 0)
+            view.GroupDescriptions.Add(new PropertyGroupDescription("Page.Section"));
+        var open = (WikiPages.SelectedItem as Wiki.Hit)?.Page;
+        WikiPages.ItemsSource = view;
+        var hit = view.Cast<Wiki.Hit>().FirstOrDefault(h => h.Page == open) ?? view.Cast<Wiki.Hit>().FirstOrDefault();
+        WikiPages.SelectedItem = hit;
+        if (hit is null)
+            WikiView.Document = null;
+    }
+
     void WikiPageChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (WikiPages.SelectedItem is Wiki.Page page)
-            WikiView.Document = Wiki.Render(page, OpenWikiLink);
+        if (WikiPages.SelectedItem is not Wiki.Hit hit)
+            return;
+        var (document, mark) = Wiki.Render(hit.Page, OpenWikiLink, hit.Marks, WikiSpoilersBox.IsChecked == true);
+        WikiView.Document = document;
+        // The page has to be laid out before there's anywhere to scroll to.
+        if (mark is not null)
+            Dispatcher.InvokeAsync(mark.BringIntoView, DispatcherPriority.Loaded);
     }
 
     void ShowGitHubGuide(object sender, RoutedEventArgs e)
@@ -726,7 +756,12 @@ public partial class MainWindow : Window
     void OpenWikiLink(string target)
     {
         if (Wiki.Pages.FirstOrDefault(p => p.Name == target) is { } page)
-            WikiPages.SelectedItem = page;
+        {
+            // A link to a page Find has filtered out clears the search, or there'd be nothing to select.
+            if (!WikiPages.Items.Cast<Wiki.Hit>().Any(h => h.Page == page))
+                WikiSearchBox.Text = "";
+            WikiPages.SelectedItem = WikiPages.Items.Cast<Wiki.Hit>().First(h => h.Page == page);
+        }
         else
             Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }

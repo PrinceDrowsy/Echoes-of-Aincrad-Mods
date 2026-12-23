@@ -104,8 +104,47 @@
 
             <TabItem Header="Wiki" x:Name="WikiTab">
                 <DockPanel>
-                    <ListBox x:Name="WikiPages" DockPanel.Dock="Left" Width="220" Margin="12,12,0,12" DisplayMemberPath="Title"
-                             SelectionChanged="WikiPageChanged" />
+                    <DockPanel DockPanel.Dock="Left" Width="260" Margin="12,12,0,12">
+                        <DockPanel DockPanel.Dock="Top">
+                            <TextBlock DockPanel.Dock="Left" Text="Find" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="WikiSearchBox" TextChanged="WikiSearchChanged"
+                                     ToolTip="Shows the pages where every word appears, in the title or the text, such as cherry month or ハシバミ. Katakana and hiragana count as the same." />
+                        </DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,6,0,6">
+                            <CheckBox x:Name="WikiSpoilersBox" DockPanel.Dock="Right" Content="Show spoilers" VerticalAlignment="Center" Margin="8,0,0,0"
+                                      Checked="WikiViewChanged" Unchecked="WikiViewChanged"
+                                      ToolTip="Opens the folded spoilers on lore pages, about later in Sword Art Online's story, and lets Find look inside them." />
+                            <ComboBox x:Name="WikiSortBox" SelectionChanged="WikiViewChanged" ToolTip="The order pages are listed in.">
+                                <ComboBoxItem Content="Wiki order" />
+                                <ComboBoxItem Content="Title A–Z" />
+                                <ComboBoxItem Content="In-story time" ToolTip="When it happens in Aincrad. Pages with no date come last." />
+                            </ComboBox>
+                        </DockPanel>
+                        <ListBox x:Name="WikiPages" SelectionChanged="WikiPageChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" Margin="0,8,0,2" />
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListBox.GroupStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Page.Title}" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="Snippet" Text="{Binding Snippet}" TextWrapping="Wrap" FontSize="11" Foreground="Gray" />
+                                    </StackPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Snippet}" Value="">
+                                            <Setter TargetName="Snippet" Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
                     <FlowDocumentScrollViewer x:Name="WikiView" IsToolBarVisible="False" />
                 </DockPanel>
             </TabItem>
