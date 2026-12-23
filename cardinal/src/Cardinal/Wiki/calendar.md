@@ -33,6 +33,10 @@ It's checked with the game's own story steps, so there's no script to write. Pla
 
 In the Shops window, tick **Only on** before **Sell it here**, and the shop sells that item on those days only: festival treats on Holly 24, a market stall on Saturdays. It takes the same days as lines. Patch hands the list to Errand, which puts the goods on the shelf when their day comes and takes them off again afterwards. So players need to run Patch after installing, the same as for mod items. Give the item a price, or it shows as -1 Col. (◕ᴗ◕✿)
 
+## NPCs on a date
+
+An NPC can show up on some days only, like a carol singer on Christmas Eve or a trader who comes to town on Saturdays. In the NPC's schedule, tick **Only on** for a stop and give its days. The game checks them itself when the town loads, the same way it checks story progress, so there's nothing to run. One catch: a stop's days can't run past New Year. Give it two stops instead, one until Holly 31 and one from Pine 1. Without the calendar, a stop with days just never comes.
+
 ## In Lua
 
 Put `local Calendar = require("AincradCalendar")` at the top of your script. The editor autocompletes the rest. (ﾉ´ヮ`)ﾉ*: ･ﾟ
