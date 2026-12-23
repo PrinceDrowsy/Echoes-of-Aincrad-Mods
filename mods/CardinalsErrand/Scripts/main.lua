@@ -85,7 +85,7 @@ local function startStories(state)
             return
         end
     end
-    -- Anything under the first step is unstarted, the 0 a start made by the game's own call left in older saves included.
+    -- Anything under the first step counts as unstarted: a save can hold a 0 for a story the game's own call started.
     for id, progress in pairs(firstSteps) do
         if state:GetSubStoryProgress(FName(id)) < progress then
             Save.story(state, id, progress)

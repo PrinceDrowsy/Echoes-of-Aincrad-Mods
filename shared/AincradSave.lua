@@ -1,7 +1,7 @@
 -- A save's side story entries, the one place a mod can keep notes in a save. The game holds them twice: a live list
 -- while playing, and the save's own copy, which is what gets written to disk. Its own call only ever raises the
--- live one, and for a story it knows (a mod's NPC story is one) it never reaches the save at all, so a start made from
--- Lua was gone on the next load. Writing both copies here is the whole fix. ( ˘•ω•˘ )
+-- live one, and for a story it knows (a mod's NPC story is one) it never reaches the save at all, so a start made
+-- with it alone is forgotten at the next load. Hence both copies, every time. ( ˘•ω•˘ )
 local Save = {}
 
 ---Sets a side story entry, up or down, in the live list and in the save, adding it to the save if it isn't there yet.
