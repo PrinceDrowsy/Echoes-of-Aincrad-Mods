@@ -18,6 +18,13 @@ Calendar.BETA_START = Calendar.dayOf(2022, 8, 1)
 Calendar.BETA_END = Calendar.dayOf(2022, 8, 31)
 Calendar.LINK_START = Calendar.dayOf(2022, 11, 6)
 
+-- Where a save keeps its calendar: two entries in its side story map, under names no story uses. The mode is REAL
+-- (the date on your PC) or AINCRAD (the game's own days, counted from the saved day); no entry means not chosen yet.
+Calendar.SAVE_MODE = "AincradCalendarMode"
+Calendar.SAVE_DAY = "AincradCalendarDay"
+Calendar.REAL = 1
+Calendar.AINCRAD = 2
+
 -- Japanese is katakana, the way players and townsfolk write it; elves use the kanji. English is the fallback.
 local MONTHS = {
     { en = "Pine", ja = "マツ", kanji = "松" },

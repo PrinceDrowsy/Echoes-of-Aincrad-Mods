@@ -11,11 +11,9 @@ local FIRST_ID = 90000
 local CHECK_MS = 3000
 local STORIES = "/Game/ROD/DataAssets/Story/Sub/DA_SubStoryManage.DA_SubStoryManage"
 
--- The calendar rides in the save's side story map too, under names no story uses. The game keeps entries it has
--- no story for, the same way it keeps a removed mod's stories.
-local MODE = FName("AincradCalendarMode")
-local SAVED_DAY = FName("AincradCalendarDay")
-local REAL, AINCRAD = 1, 2
+-- The game keeps side story entries it has no story for, the same way it keeps a removed mod's stories.
+local MODE = FName(Calendar.SAVE_MODE)
+local SAVED_DAY = FName(Calendar.SAVE_DAY)
 
 local firstSteps -- story id -> its first step's progress, read once a session
 local settled -- the game state every modded story was already running in, so they rest until a save loads
@@ -63,10 +61,10 @@ local function keepCalendar(state)
     end
     local mode = state:GetSubStoryProgress(MODE)
     local day
-    if mode == REAL then
+    if mode == Calendar.REAL then
         local now = os.date("*t")
         day = Calendar.dayOf(now.year, now.month, now.day)
-    elseif mode == AINCRAD then
+    elseif mode == Calendar.AINCRAD then
         -- The game's counter only moves forward from the saved day, one midnight at a time, so the larger one
         -- is today. Anything smaller is the game's own count from a fresh load.
         local saved = state:GetSubStoryProgress(SAVED_DAY)
