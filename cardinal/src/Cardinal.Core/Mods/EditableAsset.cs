@@ -315,7 +315,7 @@ public sealed class EditableAsset
             else if (copy is not StructPropertyData fields)
                 throw new EditException($"{entry.List} holds plain values, which have no fields to set. Set the value itself with an empty path.");
             else
-                SetField(Fields(fields), field, text, true);
+                SetValue(Grow(Fields(fields), field, Lineage(Schema(fields.StructType.ToString())).SelectMany(s => s.Properties.Values).ToDictionary(p => p.Name)), text, true);
         }
         if (commit)
             list.Value = [.. list.Value, copy];
@@ -416,9 +416,9 @@ public sealed class EditableAsset
         var fields = MainKind();
         // Fields an asset leaves at their default grow from the mappings, the way an NPC copy gets a hat its original never
         // wore, or a potion's effect gets a number the game never bothered to write down. A grown field is empty until the
-        // value lands, which happens in the same build. Paths into lists still need the entry to be there.
+        // value lands, which happens in the same build. A list grows by one entry at its end, never with gaps.
         foreach (var (field, value) in values)
-            SetValue(field.Contains('[') ? Find(main, field) : Grow(main, field, fields), value, commit);
+            SetValue(Grow(main, field, fields), value, commit);
     }
 
     /// <summary>
@@ -920,12 +920,27 @@ public sealed class EditableAsset
         var parts = path.Split('.');
         for (var i = 0; ; i++)
         {
-            var property = data.FirstOrDefault(p => p.Name.ToString() == parts[i]);
+            var (name, key) = Part(parts[i]);
+            var property = data.FirstOrDefault(p => p.Name.ToString() == name);
             if (property is null)
             {
-                property = NewProperty(fields.GetValueOrDefault(parts[i]) ?? throw new EditException($"{path} can't be set: there's no {parts[i]} here."));
+                property = NewProperty(fields.GetValueOrDefault(name) ?? throw new EditException($"{path} can't be set: there's no {name} here."));
                 data.Add(property);
             }
+            if (key is not null)
+                property = property switch
+                {
+                    MapPropertyData map => map.Value.FirstOrDefault(e => KeyText(e.Key) == key).Value
+                                           ?? throw new EditException($"{path} can't be set: {name} has no entry {key}."),
+                    // Right at the end, a list takes one more entry, fresh from the mappings, as an NPC's empty OtherSub does.
+                    ArrayPropertyData list when int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var at) =>
+                        at < list.Value.Length ? list.Value[at]
+                        : at == list.Value.Length && fields.GetValueOrDefault(name)?.PropertyData is UsmapArrayData kind
+                            ? (list.Value = [.. list.Value, NewProperty(name, kind.InnerType)])[^1]
+                            : throw new EditException($"{path} can't be set: {name} has {list.Value.Length} entries, so there's no [{at}] to add."),
+                    ArrayPropertyData => throw new EditException($"{parts[i]} needs a whole number between the brackets, as in ItemLotParams[0]."),
+                    _ => throw new EditException($"{path} can't be set: {name} isn't a list or a map."),
+                };
             if (i == parts.Length - 1)
                 return property;
             if (property is not StructPropertyData nested)
