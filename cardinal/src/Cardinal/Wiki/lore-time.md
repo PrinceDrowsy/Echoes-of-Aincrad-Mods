@@ -32,8 +32,9 @@ Each month has a tree's name. Kawahara says so himself:
 > "Trees have always been a big deal in Aincrad: the twelve months have tree names (September is the Month of the Hazel, October the Month of the Ash, that sort of thing), there's the elves' legend of the sacred great tree..."
 > — Material 1, afterword
 
-These are all the months the books name:
+These are all the months the books name, plus one Kawahara named himself:
 
+- **February: Maple,** カエデの月. Not in any book: Kawahara answered a reader on X (@kunori, February 27, 2025) who asked what February is called in Aincrad. His reason: it's when you can harvest maple syrup, "I think". So it's the author's word, not a volume's.
 - **March: Acacia,** 金合歓の月, read アカシア. Progressive 9, in a story where it comes right after January and February, as the snow melts. The number is never said, but it can't be anything else.
 - **April: Cherry,** サクラの月. Volume 8.
 - **August: Cinnamon,** ニッケイの月, written 肉桂 by the elves. Progressive 9.
@@ -42,10 +43,10 @@ These are all the months the books name:
 - **November: Cypress,** イトスギの月. Volume 1.
 - **December: Holly,** ヒイラギの月. Volume 2, Progressive 5.
 
-**January, February, May, June and July have no name in any book.** The [Aincrad Calendar](calendar) framework fills those five with names of its own, clearly marked as not canon, so every mod uses the same ones.
+**January, May, June and July have no name anywhere.** The [Aincrad Calendar](calendar) framework fills those four with names of its own, clearly marked as not canon, so every mod uses the same ones.
 
 ::: note My take: watch out for fake months
-Fan wikis list a "Maple month" for February. No book has it, and I looked hard (maples are an autumn tree anyway!). Some fan sites borrow the "Celtic tree calendar" instead, but that was invented in the 20th century, and Aincrad's months don't follow it. If you see a month name that isn't on the list above, it came from a fan.
+Maple fits the books' pattern beautifully: maple sap starts to run in late winter, and in many places the tapping begins in February. Other months on fan sites are another story. Some borrow the "Celtic tree calendar", but that was invented in the 20th century, and Aincrad's months don't follow it. If you see a month name that isn't on the list above, it came from a fan.
 :::
 
 ## Who calls them what
