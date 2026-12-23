@@ -1024,7 +1024,10 @@ static class Cli
         Console.WriteLine(result.Pak is null
             ? "No installed mod adds assets, so no registry patch is needed. Any old one was removed."
             : $"Registry patch with {result.Added.Count} new assets: {result.Pak}");
-        return result.Problems.Count == 0 ? Ok : Found;
+        var clashes = ModConflicts.Scan(settings).Clashes();
+        foreach (var (mods, files) in clashes)
+            Console.WriteLine($"clash    {mods} replace the same {files} game {(files == 1 ? "file" : "files")}, so only one copy shows in game. Merge them to keep both.");
+        return result.Problems.Count == 0 && clashes.Count == 0 ? Ok : Found;
     }
 
     static ModProject LoadProject(string path) =>

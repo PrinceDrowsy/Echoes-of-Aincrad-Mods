@@ -100,6 +100,20 @@ public sealed class ModConflicts
         return new ModConflicts(mods, owners, Snapshot.GameVersion(settings));
     }
 
+    /// <summary>
+    /// Installed mods that replace the same game files as each other, with how many, so only one copy of each shows
+    /// in game. Cardinal's own patches are left out: they sit on top of the mods on purpose.
+    /// </summary>
+    public IReadOnlyList<(string Mods, int Files)> Clashes() =>
+        [.. Conflicts.Select(o => o.Holders.Where(h => h.Installed && !Own(h)).Select(h => Path.GetFileName(h.Name)).ToList())
+            .Where(names => names.Count > 1)
+            .GroupBy(names => string.Join(" and ", names.Order(StringComparer.OrdinalIgnoreCase)))
+            .Select(g => (g.Key, g.Count()))];
+
+    static bool Own(Container c) =>
+        Path.GetFileName(c.Name) is var name && (name.StartsWith(RegistryPatch.Name + "_", StringComparison.OrdinalIgnoreCase)
+                                                 || name.StartsWith(HangerPatch.Name + "_", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Whether a Cardinal mod was built from another version of the game, and should be rebuilt.</summary>
     public bool Stale(Container mod) => Stale(mod.Stamp, GameVersion);
 

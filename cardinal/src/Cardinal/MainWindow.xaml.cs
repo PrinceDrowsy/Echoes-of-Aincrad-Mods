@@ -1997,9 +1997,9 @@ public partial class MainWindow : Window
     async Task Patch(string? before)
     {
         // Mod items first: their patch brings assets of its own for the registry to list.
-        if (await Run("Patching...", () => Tuple.Create(HangerPatch.Build(settings), RegistryPatch.Build(settings))) is not { } patched)
+        if (await Run("Patching...", () => Tuple.Create(HangerPatch.Build(settings), RegistryPatch.Build(settings), ModConflicts.Scan(settings).Clashes())) is not { } patched)
             return;
-        var (items, result) = patched;
+        var (items, result, clashes) = patched;
         var done = (items.Numbers.Count > 0 ? $"Placed {items.Numbers.Count} mod items. " : "") + (result.Pak is null
             ? "No installed mod adds new assets, so no registry patch is needed."
             : $"Registry patch updated with {result.Added.Count} new assets.");
@@ -2007,6 +2007,11 @@ public partial class MainWindow : Window
         if (result.Problems.Count > 0)
             MessageBox.Show(this, "These new assets couldn't be added, so the game won't find them:" + Environment.NewLine +
                 string.Join(Environment.NewLine, result.Problems), "Cardinal", MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (clashes.Count > 0)
+            MessageBox.Show(this, "These installed mods replace the same game files, so only one copy of each shows in game, and lines or NPCs "
+                + "from the other can go missing. Merge them on the Merge tab to keep both:" + Environment.NewLine +
+                string.Join(Environment.NewLine, clashes.Select(c => $"{c.Mods} ({c.Files} {(c.Files == 1 ? "file" : "files")})")),
+                "Cardinal", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     bool ReplaceOk(ModProject building) =>

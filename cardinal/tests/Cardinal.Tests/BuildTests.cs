@@ -327,6 +327,21 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.False(ModConflicts.Stale(null, "Steam build 2"));
     }
 
+    // Two mods replacing the same table hide one another's changes; Patch names them so they get merged.
+    [Fact]
+    public void ClashesNameModsThatReplaceTheSameFiles()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        ModBuilder.Install(game, fixture.Settings, CoolTime("Faster", "1"), false);
+        Assert.Empty(ModConflicts.Scan(fixture.Settings).Clashes());
+        ModBuilder.Install(game, fixture.Settings, CoolTime("Slower", "9"), false);
+        var (mods, files) = Assert.Single(ModConflicts.Scan(fixture.Settings).Clashes());
+        Assert.Contains("Faster", mods);
+        Assert.Contains("Slower", mods);
+        Assert.Equal(1, files);
+    }
+
     // A mod item has a name until Patch gives it a number on the player's PC, built over every other installed mod.
     [Fact]
     public void PatchNumbersModItemsOnTopOfOtherMods()
