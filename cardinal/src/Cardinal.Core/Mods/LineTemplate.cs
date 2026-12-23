@@ -259,9 +259,12 @@ public static partial class LineTemplate
         var (source, graph) = Resolve(game, project, name);
         var script = Script.Load(game, source);
 
-        // At is the game's Talk step, or one the project added, which copies one of the game's.
-        var added = project.FindAddedNode(graph, at);
-        var copied = added?.From ?? Step(script, at).Id;
+        // At is the game's Talk step, or one the project added, which copies one of the game's: by its number, its ID,
+        // or the text key of its line as the project leaves it, so a new NPC's reworded lines work by their new keys.
+        var added = project.FindAddedNode(graph, at)
+                    ?? project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && n.Kind == Talk
+                                                              && at.Equals(n.Fields.GetValueOrDefault("TextID"), StringComparison.OrdinalIgnoreCase));
+        var copied = added?.From ?? Step(script, project, graph, name, at).Id;
         var anchor = added?.Node ?? copied;
         var talk = script.Steps.First(s => s.Id == copied);
         if (talk.Kind != Talk)
@@ -489,11 +492,13 @@ public static partial class LineTemplate
     }
 
     // By story-order number, as find steps prints it, or by id.
-    static ScriptStep Step(Script script, string step) =>
+    static ScriptStep Step(Script script, ModProject project, string graph, string name, string step) =>
         (int.TryParse(step, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
             ? script.Steps.FirstOrDefault(s => s.Number == number)
-            : script.Steps.FirstOrDefault(s => s.Id.Equals(step, StringComparison.OrdinalIgnoreCase)))
-        ?? throw new EditException($"{script.Source.Name} has no step {step}.");
+            : script.Steps.FirstOrDefault(s => s.Id.Equals(step, StringComparison.OrdinalIgnoreCase))
+              ?? script.Steps.FirstOrDefault(s => step.Equals(project.FindNode(graph, s.Id)?.Fields?.GetValueOrDefault("TextID")
+                                                              ?? (string?)s.Fields["TextID"], StringComparison.OrdinalIgnoreCase)))
+        ?? throw new EditException($"{name} has no step {step}. Give its number, as the Scripts tab shows it, or its line's text key.");
 
     // A voiced line's pieces are all named after its key: VO_<key> plays it, DA_LipSync_<key> moves the lips in an
     // _EN and a _JP folder. Some lines have no English lip sync; theirs stays empty.

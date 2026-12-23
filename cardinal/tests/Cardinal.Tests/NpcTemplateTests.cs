@@ -459,6 +459,13 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var copy = Script.Copies(Script.List(game), project).Single(s => s.Package.Equals(graph, StringComparison.OrdinalIgnoreCase));
         LineTemplate.Remove(Script.Load(game, copy), project, line.Node);
         Assert.DoesNotContain(project.AddedNodes, n => n.Node == check.Node);
+
+        // A line the project added can be the anchor by its own key, like any step by its number.
+        var first = LineTemplate.Add(game, project, new NewLine(script, "18", "One more thing.", Silent: true));
+        var after = LineTemplate.Add(game, project, new NewLine(script, first, "Take care!", Silent: true));
+        var line1 = project.AddedNodes.Single(n => n.Kind == "FlowNode_Talk_C" && n.Fields["TextID"] == first);
+        Assert.Equal(project.AddedNodes.Single(n => n.Kind == "FlowNode_Talk_C" && n.Fields["TextID"] == after).Node, line1.Links["Completed"]);
+        Assert.Throws<EditException>(() => LineTemplate.Add(game, project, new NewLine(script, "Nope_123", "Lost.", Silent: true)));
     }
 
     // A schedule is the game's own: story windows, each with a place of its own, read and written as stops.
