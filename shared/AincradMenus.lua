@@ -26,6 +26,15 @@ local function valid(object)
     return object ~= nil and object:IsValid()
 end
 
+-- This player's own controller. On a co-op host every player has one, and FindFirstOf may hand back a guest's.
+local function controller()
+    for _, candidate in ipairs(FindAllOf("RODInGamePlayerController") or {}) do
+        if candidate:IsLocalController() then
+            return candidate
+        end
+    end
+end
+
 local function ui()
     local manager = FindFirstOf("RODInGameUIManager")
     return valid(manager) and manager or nil
@@ -103,9 +112,9 @@ local function focus(prompt, index)
     prompt.focus = index
 end
 
-local function open(prompt)
+local function openWindow(prompt)
     local before = addresses("RODMessageWindowWidget")
-    StaticFindObject(LIBRARY):SetMessageWindowMenu(FindFirstOf("RODInGamePlayerController"), HOST, {})
+    StaticFindObject(LIBRARY):SetMessageWindowMenu(controller(), HOST, {})
     local window = newest("RODMessageWindowWidget", before)
     window.MessageText:SetText(FText(prompt.text))
     if not prompt.cancel then
@@ -124,9 +133,9 @@ local function open(prompt)
     row.Slot:SetPadding({ Left = 0, Top = 0, Right = 0, Bottom = 48 })
     row.Slot:SetHorizontalAlignment(2)
     prompt.rows = {}
-    local controller = FindFirstOf("RODInGamePlayerController")
+    local player = controller()
     for i, label in ipairs(prompt.options) do
-        local item = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary"):Create(controller, option, controller)
+        local item = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary"):Create(player, option, player)
         item.OptionName:SetText(FText(label))
         item:SetItemIndex(i - 1)
         item:OnLeaveHover()
@@ -135,8 +144,50 @@ local function open(prompt)
     end
     prompt.focus = 1
     focus(prompt, math.min(prompt.start or 1, #prompt.options))
-    prompt.address = window:GetAddress()
+    prompt.class, prompt.address, prompt.input = "RODMessageWindowWidget", window:GetAddress(), window:GetAddress()
     current = prompt
+end
+
+-- The list the game's own conversations pick answers from, bottom left. It has three rows, and the text it's given
+-- never reaches them from Lua, so the rows are filled one by one like the prompt's. Back means nothing to it, so
+-- leaving is handled here.
+local TALK = "/Game/ROD/Widget/Console/EventOption/WBP_Console_EventOption.WBP_Console_EventOption_C"
+local TALK_ROWS = 3
+
+local function openTalk(prompt)
+    local player = controller()
+    local class = StaticFindObject(TALK)
+    if not valid(class) then
+        class = LoadAsset(TALK)
+    end
+    local window = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary"):Create(player, class, player)
+    local library = StaticFindObject(LIBRARY)
+    library:OpenMenu(player, library:DebugOpenMenu(player, window))
+    local list = window.EventOptionList
+    prompt.rows = {}
+    for i = 1, TALK_ROWS do
+        local row = list.ListAllItems[i]
+        if prompt.options[i] then
+            row.MessageText:SetText(FText(prompt.options[i]))
+            row:SetVisibility(SELF_HIT_TEST_INVISIBLE)
+            row:OnLeaveHover()
+            prompt.rows[i] = row
+        else
+            row:SetVisibility(COLLAPSED)
+        end
+    end
+    prompt.focus = 1
+    focus(prompt, 1)
+    prompt.class, prompt.address, prompt.input = "WBP_Console_EventOption_C", window:GetAddress(), list:GetAddress()
+    current = prompt
+end
+
+local function open(prompt)
+    if prompt.talk then
+        openTalk(prompt)
+    else
+        openWindow(prompt)
+    end
 end
 
 local notices = {}
@@ -331,6 +382,39 @@ local function label(menu)
     end
 end
 
+-- Topics: things to bring up with an NPC once they've had their say. The talk list offers them two at a time, the
+-- last row being the game's own "Next" or "Exit", so every language the game ships already has those words.
+local EXIT, NEXT = "MenuItemName_210119", "MenuKeyGuide_52"
+-- How long a list waits for the talk it follows to start before it stops waiting, in seconds.
+local TALK_START_WAIT = 5
+local topics = {} -- by NPC ID, in the order they were added
+
+local function offer(npc, page, afterTalk)
+    local list = topics[npc]
+    local first = (page - 1) * (TALK_ROWS - 1) + 1
+    local last = math.min(first + TALK_ROWS - 2, #list)
+    local options, shown = {}, {}
+    for i = first, last do
+        options[#options + 1] = list[i].text
+        shown[#shown + 1] = list[i]
+    end
+    local more = last < #list
+    options[#options + 1] = resolve(more and NEXT or EXIT)
+    queue[#queue + 1] = {
+        talk = true,
+        options = options,
+        talkStarts = afterTalk and os.clock() + TALK_START_WAIT or nil,
+        answer = function(index)
+            if shown[index] then
+                shown[index].pick(npc)
+            elseif more then
+                offer(npc, page + 1)
+            end
+        end,
+        cancel = function() end,
+    }
+end
+
 -- The Start Menu gets one more row on its rail, after the game's own, opening the home page. The rail's lists
 -- can't grow from Lua, so the row is a fresh icon in a wrapper taken from a throwaway copy of the list, the only
 -- place that wrapper's layout comes right. The Mod Menu and FastTravelMod make their rows the same way, which is
@@ -369,9 +453,9 @@ local function addRow(menu)
             return
         end
     end
-    local controller = FindFirstOf("RODInGamePlayerController")
+    local player = controller()
     local umg = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
-    local donor = umg:Create(controller, StaticFindObject(MENU_LIST), controller)
+    local donor = umg:Create(player, StaticFindObject(MENU_LIST), player)
     local slot = donor.Item_6.Slot
     local wrapper = slot.Parent
     local position, size, anchors, alignment = slot:GetPosition(), slot:GetSize(), slot:GetAnchors(), slot:GetAlignment()
@@ -379,7 +463,7 @@ local function addRow(menu)
     donor.Item_6:RemoveFromParent()
     wrapper:RemoveFromParent()
     box:AddChildToVerticalBox(wrapper)
-    local icon = umg:Create(controller, StaticFindObject(MENU_ICON), controller)
+    local icon = umg:Create(player, StaticFindObject(MENU_ICON), player)
     local placed = wrapper:AddChildToCanvas(icon)
     placed:SetMinimum({ X = anchors.Minimum.X, Y = anchors.Minimum.Y })
     placed:SetMaximum({ X = anchors.Maximum.X, Y = anchors.Maximum.Y })
@@ -479,7 +563,7 @@ local function focusRow(list, rows, target)
     lastNative[list:GetAddress()] = target.native
     target.icon["Set Current Animation"](target.icon)
     target.icon:BP_SetInputWidgetFocus()
-    target.icon:SetUserFocus(FindFirstOf("RODInGamePlayerController"))
+    target.icon:SetUserFocus(controller())
 end
 
 local function mainList()
@@ -516,18 +600,27 @@ end
 
 local function pump()
     install()
-    local window = current and alive("RODMessageWindowWidget", current.address)
+    local window = current and alive(current.class, current.address)
     if current and not (window and window:IsInViewport()) then
         -- Torn down without a close, as a load does to every window.
         table.insert(queue, 1, current)
         current = nil
+    end
+    -- A list for after a talk is asked as the talk starts, so it waits to see the talk run before it waits it out.
+    local head = queue[1]
+    if head and head.talkStarts then
+        local cockpit = FindFirstOf("RODCockpitWidgetBase")
+        if (valid(cockpit) and cockpit:IsPlayingGeneralEvent()) or os.clock() > head.talkStarts then
+            head.talkStarts = nil
+        end
+        return
     end
     if current or (#queue == 0 and #notices == 0 and #picks == 0 and not goHome) or not free() then
         return
     end
     if goHome then
         goHome = false
-        FindFirstOf("RODInGamePlayerController").Pawn:OpenGenericMenu(FName(HOME))
+        controller().Pawn:OpenGenericMenu(FName(HOME))
         return
     end
     local picked = picks
@@ -566,6 +659,15 @@ local function hook()
     end
     hooked = true
     run()
+    -- A server call, so it passes through here whether the game or a script starts the talk. On a co-op host it also
+    -- runs for a guest's talks, which aren't this player's to follow up.
+    RegisterHook("/Script/ROD.RODAvatarCharacter:ServerPlayGeneralEvent", function(self, target)
+        local player = next(topics) and controller()
+        local npc = player and target:get()
+        if npc and valid(npc) and self:get():GetAddress() == player.Pawn:GetAddress() and topics[npc:GetNPCID()] then
+            offer(npc:GetNPCID(), 1, true)
+        end
+    end)
     RegisterHook("/Script/ROD.RODMenuWidgetBase:InitializeMenuWidget", function(self)
         local menu = self:get()
         if next(entries) and menu:IsA(StaticFindObject("/Script/ROD.RODGimmickMenuWidgetBase")) then
@@ -650,7 +752,7 @@ local function hook()
             goHome = button == ACCEPT
             -- Closed just after this press is done with, never from inside it: the widget that sent it goes away.
             later(0, function()
-                StaticFindObject(LIBRARY):EndMenu(FindFirstOf("RODInGamePlayerController"))
+                StaticFindObject(LIBRARY):EndMenu(controller())
             end)
             return
         end
@@ -664,11 +766,19 @@ local function hook()
             return
         end
         local prompt = current
-        if not prompt or widget:GetAddress() ~= prompt.address then
+        if not prompt or widget:GetAddress() ~= prompt.input then
             return
         end
         if button == ACCEPT or button == BACK then
             prompt.pressed = button
+            if prompt.talk and button == BACK then
+                later(0, function()
+                    local window = alive(prompt.class, prompt.address)
+                    if window then
+                        window:CloseUI(true)
+                    end
+                end)
+            end
             return
         end
         local step = STEPS[button]
@@ -737,6 +847,31 @@ function Menus.entry(entry)
     end
     entries[key] = entry
     installed = false
+end
+
+---@class AincradTopic
+---@field id string names the topic for every mod at once, so make it yours: `"aincradLife.festival"`
+---@field npc integer|integer[] the NPC (or NPCs) it's for, by the ID the game's NPC tables give them
+---@field text string what the player brings up, as a short line
+---@field pick fun(npc: integer) called once the list has closed, with which NPC it was; ask or say something here
+
+---Gives an NPC something to talk about. Once their own talk is over, the game's talk list offers this mod's topics
+---for them, two at a time, in the order they were added, ending on "Next" or "Exit"; Back leaves too. Another mod's
+---topics for the same NPC come up in a list of their own after this one closes.
+---@param topic AincradTopic
+function Menus.topic(topic)
+    hook()
+    for _, npc in ipairs(type(topic.npc) == "table" and topic.npc or { topic.npc }) do
+        local list = topics[npc] or {}
+        topics[npc] = list
+        local index = #list + 1
+        for i, other in ipairs(list) do
+            if other.id == topic.id then
+                index = i
+            end
+        end
+        list[index] = topic
+    end
 end
 
 ---Writes a line in the side feed, where the game says things like "A party member has fallen unconscious", with
