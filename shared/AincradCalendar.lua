@@ -18,6 +18,32 @@ Calendar.BETA_START = Calendar.dayOf(2022, 8, 1)
 Calendar.BETA_END = Calendar.dayOf(2022, 8, 31)
 Calendar.LINK_START = Calendar.dayOf(2022, 11, 6)
 
+-- The day the front line reached each floor in the books (Progressive 1-9), then the clear of floor 75. Floors with
+-- no date in between get an even share of the gap. 4 December is the first boss's fall, the day floor 2 opened.
+local FLOOR_DAYS = {
+    [1] = Calendar.LINK_START,
+    [2] = Calendar.dayOf(2022, 12, 4),
+    [3] = Calendar.dayOf(2022, 12, 14),
+    [4] = Calendar.dayOf(2022, 12, 21),
+    [5] = Calendar.dayOf(2022, 12, 28),
+    [6] = Calendar.dayOf(2023, 1, 1),
+    [7] = Calendar.dayOf(2023, 1, 5),
+    [8] = Calendar.dayOf(2023, 1, 9),
+    [76] = Calendar.dayOf(2024, 11, 7),
+}
+
+-- Where a save that's already on this floor starts counting Aincrad days.
+function Calendar.floorDay(floor)
+    floor = math.min(floor, 76) -- the game was over by then (ﾟ∀ﾟ)
+    if FLOOR_DAYS[floor] then
+        return FLOOR_DAYS[floor]
+    end
+    local low, high = floor, floor
+    repeat low = low - 1 until FLOOR_DAYS[low]
+    repeat high = high + 1 until FLOOR_DAYS[high]
+    return FLOOR_DAYS[low] + (FLOOR_DAYS[high] - FLOOR_DAYS[low]) * (floor - low) // (high - low)
+end
+
 -- Where a save keeps its calendar: two entries in its side story map, under names no story uses. The mode is REAL
 -- (the date on your PC) or AINCRAD (the game's own days, counted from the saved day); no entry means not chosen yet.
 Calendar.SAVE_MODE = "AincradCalendarMode"
