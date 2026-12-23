@@ -17,6 +17,12 @@
             <ListBox x:Name="ShopList" SelectionChanged="ShopPicked" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
             <DockPanel Grid.Column="1" Margin="12,0,0,0">
                 <TextBlock DockPanel.Dock="Top" FontWeight="Bold" Text="Sells" />
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0"
+                            ToolTip="A holiday (christmasEve, newYear, linkStart, gameCleared), a date as month-day (12-24), a few days from one (12-30+4) or a weekday (saturday). Players without the Aincrad Calendar never see it.">
+                    <CheckBox x:Name="OnBox" VerticalAlignment="Center" Content="Only _on" />
+                    <ComboBox x:Name="OnDays" Width="160" Margin="6,0,0,0" IsEditable="True" TextBoxBase.TextChanged="DaysTyped" />
+                    <TextBlock VerticalAlignment="Center" Margin="6,0,0,0" Foreground="Gray" Text="of the Aincrad Calendar" />
+                </StackPanel>
                 <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                     <Button DockPanel.Dock="Right" Content="_Sell it here" Padding="8,2" Margin="8,0,0,0" Click="SellClicked" />
                     <ComboBox x:Name="ItemBox" IsEditable="True" IsTextSearchEnabled="True" />

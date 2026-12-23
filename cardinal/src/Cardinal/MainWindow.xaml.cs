@@ -2039,6 +2039,8 @@ public partial class MainWindow : Window
             ? "No installed mod adds new assets, so no registry patch is needed."
             : $"Registry patch updated with {result.Added.Count} new assets.");
         Status.Text = before is null ? done : $"{before} {done}";
+        if (items.NoErrand)
+            MessageBox.Show(this, "Some installed mods sell goods only on some days, which needs Cardinal's Errand in ue4ss\\Mods. It isn't installed, so those goods won't show.", "Cardinal", MessageBoxButton.OK, MessageBoxImage.Warning);
         if (result.Problems.Count > 0)
             MessageBox.Show(this, "These new assets couldn't be added, so the game won't find them:" + Environment.NewLine +
                 string.Join(Environment.NewLine, result.Problems), "Cardinal", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -2454,9 +2456,9 @@ public partial class MainWindow : Window
             return;
         if (await Run("Changing the shops...", () =>
             {
-                foreach (var (shop, item, sell) in changes)
+                foreach (var (shop, item, sell, on) in changes)
                     if (sell)
-                        Shops.Sell(current, settings, editing, shop, item);
+                        Shops.Sell(current, settings, editing, shop, item, on);
                     else
                         Shops.Unsell(editing, shop, item);
                 return true;

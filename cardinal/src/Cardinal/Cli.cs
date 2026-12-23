@@ -1047,6 +1047,8 @@ static class Cli
         var items = HangerPatch.Build(settings);
         foreach (var (name, number) in items.Numbers.OrderBy(n => n.Key, StringComparer.Ordinal))
             Console.WriteLine($"numbered {name} as {number}");
+        if (items.NoErrand)
+            Console.WriteLine("problem  Some installed mods sell goods only on some days, which needs Cardinal's Errand in ue4ss\\Mods. It isn't installed, so those goods won't show.");
         var result = RegistryPatch.Build(settings);
         foreach (var copy in result.Added)
             Console.WriteLine($"listed {copy.Package} (copy of {copy.From})");
@@ -1058,7 +1060,7 @@ static class Cli
         var clashes = ModConflicts.Scan(settings).Clashes();
         foreach (var (mods, files) in clashes)
             Console.WriteLine($"clash    {mods} replace the same {files} game {(files == 1 ? "file" : "files")}, so only one copy shows in game. Merge them to keep both.");
-        return result.Problems.Count == 0 && clashes.Count == 0 ? Ok : Found;
+        return result.Problems.Count == 0 && clashes.Count == 0 && !items.NoErrand ? Ok : Found;
     }
 
     static ModProject LoadProject(string path) =>
