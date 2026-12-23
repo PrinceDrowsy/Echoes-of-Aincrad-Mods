@@ -285,26 +285,38 @@ function Calendar.watch(changed)
         return
     end
     watchers = { changed }
-    local seenState, seenDay
+    local seenState, seenDay, lastError
+    local function look()
+        local today = Calendar.today()
+        if not today then
+            return
+        end
+        local ui = FindFirstOf("RODInGameUIManager")
+        local menu = ui and ui:IsValid() and ui:GetCurrentMenuWidget()
+        if menu and menu:IsValid() then
+            return
+        end
+        -- By address: UE4SS hands out a new wrapper on every lookup, and two never compare equal.
+        local state = FindFirstOf("RODGameState"):GetAddress()
+        local why = state ~= seenState and "load" or today.number ~= seenDay and "day" or nil
+        seenState, seenDay = state, today.number
+        if why then
+            for _, watcher in ipairs(watchers) do
+                -- One watcher's slip mustn't cost the others their day.
+                local ok, problem = pcall(watcher, today, why)
+                if not ok then
+                    print("[AincradCalendar] a day watcher failed: " .. tostring(problem) .. "\n")
+                end
+            end
+        end
+    end
+    -- An error in a game-thread callback makes UE4SS drop the hook every mod's game-thread work runs on, so it stays here.
     LoopAsync(3000, function()
         ExecuteInGameThread(function()
-            local today = Calendar.today()
-            if not today then
-                return
-            end
-            local ui = FindFirstOf("RODInGameUIManager")
-            local menu = ui and ui:IsValid() and ui:GetCurrentMenuWidget()
-            if menu and menu:IsValid() then
-                return
-            end
-            -- By address: UE4SS hands out a new wrapper on every lookup, and two never compare equal.
-            local state = FindFirstOf("RODGameState"):GetAddress()
-            local why = state ~= seenState and "load" or today.number ~= seenDay and "day" or nil
-            seenState, seenDay = state, today.number
-            if why then
-                for _, watcher in ipairs(watchers) do
-                    watcher(today, why)
-                end
+            local ok, problem = pcall(look)
+            if not ok and problem ~= lastError then
+                lastError = problem
+                print("[AincradCalendar] skipped a look: " .. tostring(problem) .. "\n")
             end
         end)
         return false
