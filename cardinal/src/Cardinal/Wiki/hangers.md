@@ -56,7 +56,7 @@ Each item gets the number its name points at, or the next free one when another 
 That's what Cardinal's Errand is for. The moment a save loads, before you even pick a slot:
 
 - **Items whose number moved** are moved to their new one, in every bag, chest and the item belt, and the game saves right away.
-- **Items whose mod is gone** wait safely in the save as "Unknown mod item", even one you're holding in your hand. The side feed tells you which mods they belong to. If another item takes their number, they step aside to a free one.
+- **Items whose mod is gone** wait safely in the save as "Unknown mod item", even one you're holding in your hand. The side feed says how many are waiting, and Errand's lines in `UE4SS.log` name them. If another item takes their number, they step aside to a free one.
 - **When the mod comes back**, after the next Patch, they turn back into themselves.
 
 Errand writes down which named items each slot held, in `CardinalHangers.sav` next to the game's own save, so Steam Cloud carries it along too. Leave that file be.
@@ -65,7 +65,7 @@ The honest limits:
 
 - **Errand has to be installed.** It comes with Cardinal. Without it, nothing keeps a save in step, so adding or removing item mods mid-playthrough can lose items.
 - A waiting item has no model, since its art left with its mod. Please don't sell it: sold, it can't come back.
-- With **no** mod with named items installed at all, Patch builds nothing, so the words "Unknown mod item" aren't there either. A waiting item then borrows the name of a plain item of its kind. It's still safe, and the side feed still says what it really is.
+- With **no** mod with named items installed at all, Patch builds nothing, so the words "Unknown mod item" aren't there either. A waiting item then borrows the name of a plain item of its kind. It's still safe, and the log still names what it really is.
 - The record next to the save only knows about items from the first load with Errand on. Anything older that already moved can't be traced back. (・_・;)
 
 ## Writing it right

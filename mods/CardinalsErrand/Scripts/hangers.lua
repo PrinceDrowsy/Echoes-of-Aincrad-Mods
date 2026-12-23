@@ -22,11 +22,10 @@ local CHECK_MS = 250
 local LISTS = { "UserItems", "CostChest", "MaterialChest", "KeyItemChest", "WeaponChest", "ShieldChest", "BodyChest",
     "GloveChest", "GreavesChest", "AcquisitionEquipmentItems", "AcquisitionMaterialItems" }
 
+-- One short line, like the game's own: a longer one overlaps the line below it. The names go to the log.
 local WORDS = {
-    en = { one = "An item from a mod that isn't installed waits safely in this save: %s. It comes back with its mod.",
-        many = "<GMYellow>%d</> items from mods that aren't installed wait safely in this save: %s. They come back with their mods." },
-    ja = { one = "インストールされていないMODのアイテムが、このセーブで待っています：%s。MODが戻れば元に戻ります。",
-        many = "インストールされていないMODのアイテムが<GMYellow>%d</>個、このセーブで待っています：%s。MODが戻れば元に戻ります。" },
+    en = { one = "An item waits safely for its missing mod.", many = "%d items wait safely for missing mods." },
+    ja = { one = "未導入MODのアイテムを保管中です。", many = "未導入MODのアイテム%d個を保管中です。" },
 }
 
 -- Data files load in an empty environment, so neither can run anything.
@@ -236,8 +235,8 @@ local function live(class)
     return object ~= nil and type(object) == "userdata" and object:IsValid() and object or nil
 end
 
--- Says once per load which items are waiting, in the slot being played, after the wake-up scene.
-local function tell()
+-- Says once per load how many items are waiting in the slot being played, after the wake-up scene, and logs which.
+local function tell(log)
     local instance = live("RODGameInstance")
     local kept = instance and waitingBySlot[instance.CurrentCharacterSlotIndex] or {}
     if #kept == 0 then
@@ -251,7 +250,8 @@ local function tell()
         end
     end
     local words = WORDS[Calendar.language()]
-    Menus.notice(#names == 1 and words.one:format(names[1]) or words.many:format(#names, table.concat(names, ", ")))
+    Menus.notice(#names == 1 and words.one or words.many:format(#names))
+    log("waiting for their mods: " .. table.concat(names, ", "))
 end
 
 ---Starts watching for the save. Call once, at start-up.
@@ -277,7 +277,7 @@ function Hangers.start(log)
         local world = controller and controller:GetAddress()
         if world and world ~= told then
             told = world
-            tell()
+            tell(log)
         end
     end
 
