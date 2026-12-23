@@ -102,7 +102,7 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="Wiki">
+            <TabItem Header="Wiki" x:Name="WikiTab">
                 <DockPanel>
                     <ListBox x:Name="WikiPages" DockPanel.Dock="Left" Width="220" Margin="12,12,0,12" DisplayMemberPath="Title"
                              SelectionChanged="WikiPageChanged" />
@@ -441,7 +441,9 @@
                         <Button Content="Check against the game" Padding="8,2" Margin="0,0,16,4" Click="CheckProject"
                                 ToolTip="After a game update, shows changes that can't be made any more and values the update changed." />
                         <Button Content="Build mod into a folder..." Padding="8,2" Margin="0,0,4,4" Click="BuildToFolder" />
-                        <Button Content="Build and install into ~mods" Padding="8,2" Margin="0,0,4,4" Click="BuildAndInstall" />
+                        <Button Content="Build and install into ~mods" Padding="8,2" Margin="0,0,16,4" Click="BuildAndInstall" />
+                        <Button Content="Share the source on GitHub..." Padding="8,2" Margin="0,0,4,4" Click="ShowGitHubGuide"
+                                ToolTip="How to put your project on GitHub, so other modders can learn from it and help. Free, and all in the browser." />
                     </WrapPanel>
                     <TextBlock x:Name="ModInfo" DockPanel.Dock="Top" Foreground="Gray" Margin="0,0,0,4" />
                     <TextBox x:Name="CheckResults" DockPanel.Dock="Bottom" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="140"

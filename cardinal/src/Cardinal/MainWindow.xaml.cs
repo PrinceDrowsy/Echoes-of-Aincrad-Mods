@@ -717,6 +717,12 @@ public partial class MainWindow : Window
             WikiView.Document = Wiki.Render(page, OpenWikiLink);
     }
 
+    void ShowGitHubGuide(object sender, RoutedEventArgs e)
+    {
+        OpenWikiLink("github");
+        Tabs.SelectedItem = WikiTab;
+    }
+
     void OpenWikiLink(string target)
     {
         if (Wiki.Pages.FirstOrDefault(p => p.Name == target) is { } page)
