@@ -64,7 +64,7 @@ Errand writes down which named items each slot held, in `CardinalHangers.sav` ne
 The honest limits:
 
 - **Errand has to be installed.** It comes with Cardinal. Without it, nothing keeps a save in step, so adding or removing item mods mid-playthrough can lose items.
-- A waiting item can't be sold, and it has no model, since its art left with its mod.
+- A waiting item has no model, since its art left with its mod. Please don't sell it: sold, it can't come back.
 - With **no** mod with named items installed at all, Patch builds nothing, so the words "Unknown mod item" aren't there either. A waiting item then borrows the name of a plain item of its kind. It's still safe, and the side feed still says what it really is.
 - The record next to the save only knows about items from the first load with Errand on. Anything older that already moved can't be traced back. (・_・;)
 
