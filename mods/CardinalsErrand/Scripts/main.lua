@@ -6,6 +6,7 @@
 local Foundation = require("AincradFoundation")
 local Calendar = require("AincradCalendar")
 local Menus = require("AincradMenus")
+local Save = require("AincradSave")
 local mod = Foundation.new("CardinalsErrand")
 
 local FIRST_ID = 90000
@@ -82,9 +83,10 @@ local function startStories(state)
             return
         end
     end
+    -- Anything under the first step is unstarted, the 0 a start made by the game's own call left in older saves included.
     for id, progress in pairs(firstSteps) do
-        if state:GetSubStoryProgress(FName(id)) < 0 then
-            state:K2_UpdateSubStoryProgress(FName(id), progress)
+        if state:GetSubStoryProgress(FName(id)) < progress then
+            Save.story(state, id, progress)
             mod.log("started side story " .. id .. " at step " .. progress)
         end
     end
