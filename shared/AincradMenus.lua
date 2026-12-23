@@ -5,11 +5,11 @@ local Menus = {}
 
 local LIBRARY = "/Script/ROD.Default__RODWidgetBPFunctionLibrary"
 local OPTION = "/Game/ROD/Widget/Cockpit/Information/WBP_DialogWindow_OptionItem.WBP_DialogWindow_OptionItem_C"
--- A stock Confirm/Back window with no text of its own, so nothing of the game's flashes up before ours goes in.
+-- A stock Confirm/Back window with no text of its own, so nothing of the game's flashes up before the mod's text goes in.
 -- The game's own dialog window would be the obvious pick, but it runs a native countdown that answers for you
 -- after 20 seconds. Bossy. (￣ヘ￣)
 local HOST = "MenuItemName_040202"
--- A stock side feed line with the database chime; its text is swapped for ours on the frame it's made.
+-- A stock side feed line with the database chime; its text is swapped for the mod's on the frame it's made.
 local NOTICE_HOST = "InformationMessage_1017"
 local MOVE_SOUND = "Play_UI_InventoryMenu_Move"
 local CHECK_MS = 250
@@ -170,7 +170,7 @@ local HOME_TEMPLATE = "MenuChest"
 
 -- By key, plus the keys in the order they were added: rows keep that order on screen.
 local entries, order, installed = {}, {}, true
-local shown -- the open menu's address and its rows of ours by row index
+local shown -- the open menu's address and this copy's rows on it, by row index
 local picks = {}
 
 local function eachMap(config, use)
@@ -283,8 +283,8 @@ local function fill(menu, items, keys, offset, home)
 end
 
 -- Called as a menu is built, after its list of rows is made and before the rows are drawn from it, which is the
--- one moment our texts go in without a blank frame. The texts of the game's own rows are resolved by then, so the
--- first one says which place this is, in whatever language the game is in.
+-- one moment the mods' texts go in without a blank frame. The texts of the game's own rows are resolved by then,
+-- so the first one says which place this is, in whatever language the game is in.
 local function label(menu)
     shown = nil
     local items = menu.MenuItems
@@ -593,7 +593,7 @@ local function hook()
     RegisterHook("/Script/ROD.RODListWidgetBase:FocusEvent", function(self, focused)
         redirect = nil
         local list, main = self:get(), rail and mainList()
-        -- FocusEvent fires for every list in the game; only the Start Menu's rail is ours to mind.
+        -- FocusEvent fires for every list in the game; only the Start Menu's rail is the framework's to mind.
         if not main or main:GetAddress() ~= list:GetAddress() then
             return
         end
@@ -643,8 +643,8 @@ local function hook()
             and stepRail(widget, VERTICAL[button], kind) then
             return
         end
-        -- The game only answers Confirm and Back on its own rows, so on ours both are up to us: Confirm opens the home
-        -- page, Back leaves the Start Menu like it does from any other row.
+        -- The game only answers Confirm and Back on its own rows, so on the framework's row both are handled here:
+        -- Confirm opens the home page, Back leaves the Start Menu like it does from any other row.
         if (button == ACCEPT or button == BACK) and widget:GetAddress() == rail then
             goHome = button == ACCEPT
             -- Closed just after this press is done with, never from inside it: the widget that sent it goes away.
