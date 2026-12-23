@@ -49,11 +49,24 @@ Mod items live far above the game's own numbers, so neither updates nor DLC walk
 - **Outfits:** sets 500 to 999. A top, trousers and gloves share their set's number, like the game's own pieces.
 - **Usables, materials and key items:** 10000 to 59999 each.
 
-## The honest limits
+## Adding and removing mods mid-playthrough
 
-- **Numbers follow the installed mods.** Each item gets the number its name points at, or the next free one when another item got there first. So adding or removing a mod with named items can, now and then, move another mod's item to a different number at the next Patch, and so can a mod that picked its own number inside a range. It's rare, since the ranges are huge next to the handful of items one playthrough holds.
-- **Saves keep numbers, not names.** An item already in a save stays on its old number, so if that number moves, or its mod is gone, the item doesn't come along. Nothing watches over that yet.
-- So, for players: **don't add or remove mods with items in the middle of a playthrough.** Install them first, press Patch, then play. (・_・;)
+Each item gets the number its name points at, or the next free one when another item got there first. So adding or removing a mod with named items can, now and then, move another mod's item to a different number at the next Patch. A save only holds numbers, so on its own it would never notice.
+
+That's what Cardinal's Errand is for. The moment a save loads, before you even pick a slot:
+
+- **Items whose number moved** are moved to their new one, in every bag, chest and the item belt, and the game saves right away.
+- **Items whose mod is gone** wait safely in the save as "Unknown mod item", even one you're holding in your hand. The side feed tells you which mods they belong to. If another item takes their number, they step aside to a free one.
+- **When the mod comes back**, after the next Patch, they turn back into themselves.
+
+Errand writes down which named items each slot held, in `CardinalHangers.sav` next to the game's own save, so Steam Cloud carries it along too. Leave that file be.
+
+The honest limits:
+
+- **Errand has to be installed.** It comes with Cardinal. Without it, nothing keeps a save in step, so adding or removing item mods mid-playthrough can lose items.
+- A waiting item can't be sold, and it has no model, since its art left with its mod.
+- With **no** mod with named items installed at all, Patch builds nothing, so the words "Unknown mod item" aren't there either. A waiting item then borrows the name of a plain item of its kind. It's still safe, and the side feed still says what it really is.
+- The record next to the save only knows about items from the first load with Errand on. Anything older that already moved can't be traced back. (・_・;)
 
 ## Writing it right
 
