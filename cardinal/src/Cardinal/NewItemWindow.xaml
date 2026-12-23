@@ -1,6 +1,7 @@
 <Window x:Class="Cardinal.NewItemWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Cardinal"
         Title="New item" Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
     <StackPanel Margin="16">
         <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,0,0,12" />
@@ -9,6 +10,7 @@
         <RadioButton x:Name="NamedChoice" GroupName="Number" Margin="0,4,0,0" IsChecked="True" Content="_A name, as in author.mod:item (recommended)" />
         <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="20,2,0,0"
                    Text="Patch gives it a number on each player's PC that no other mod or game update can take, the same on every PC with the same mods, so co-op works too." />
+        <TextBlock Margin="20,2,0,0"><Hyperlink local:WikiLink.Page="hangers">How names work</Hyperlink></TextBlock>
         <TextBox x:Name="HangerBox" Margin="20,4,0,8" TextChanged="HangerTyped" />
         <RadioButton x:Name="NumberedChoice" GroupName="Number" Content="An _ID of your own" />
         <TextBox x:Name="IdBox" Margin="20,4,0,12" Width="120" HorizontalAlignment="Left" />

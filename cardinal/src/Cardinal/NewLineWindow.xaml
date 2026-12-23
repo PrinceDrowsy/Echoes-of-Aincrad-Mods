@@ -1,9 +1,11 @@
 <Window x:Class="Cardinal.NewLineWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Cardinal"
         Title="New line" Width="620" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
     <StackPanel Margin="16">
-        <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,0,0,12" />
+        <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,0,0,4" />
+        <TextBlock Margin="0,0,0,12"><Hyperlink local:WikiLink.Page="npcs">How lines and barks work</Hyperlink></TextBlock>
 
         <TextBlock FontWeight="Bold" Text="Line (English)" />
         <TextBlock TextWrapping="Wrap" Foreground="Gray"
@@ -46,7 +48,7 @@
                     ToolTip="A holiday (christmasEve, newYear, linkStart, gameCleared), a date as month-day (12-24), a few days from one (12-30+4) or a weekday (saturday). Players without the Aincrad Calendar never hear it.">
             <CheckBox x:Name="OnBox" VerticalAlignment="Center" Content="Only _on" />
             <ComboBox x:Name="OnDays" Width="160" Margin="6,0,0,0" IsEditable="True" TextBoxBase.TextChanged="DaysTyped" />
-            <TextBlock VerticalAlignment="Center" Margin="6,0,0,0" Foreground="Gray" Text="of the Aincrad Calendar" />
+            <TextBlock VerticalAlignment="Center" Margin="6,0,0,0" Foreground="Gray">of the <Hyperlink local:WikiLink.Page="calendar">Aincrad Calendar</Hyperlink></TextBlock>
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

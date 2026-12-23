@@ -1,9 +1,11 @@
 <Window x:Class="Cardinal.NewNpcWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Cardinal"
         Title="New NPC" Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
     <StackPanel Margin="16">
-        <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,0,0,12" />
+        <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,0,0,4" />
+        <TextBlock Margin="0,0,0,12"><Hyperlink local:WikiLink.Page="npcs">Your first NPC, step by step</Hyperlink></TextBlock>
 
         <TextBlock FontWeight="Bold" Text="NPC ID" />
         <TextBlock TextWrapping="Wrap" Foreground="Gray" Text="New NPCs count from 90000, clear of the game's. The next free one is filled in." />
