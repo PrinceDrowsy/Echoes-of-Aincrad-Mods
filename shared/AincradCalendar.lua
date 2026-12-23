@@ -70,6 +70,12 @@ Calendar.REAL = 1
 Calendar.AINCRAD = 2
 Calendar.DAY_SECONDS = 86400
 
+-- Today again, in two more entries that the game's own story checks can read, so a line in a script can wait for
+-- Christmas Eve with nothing but the game's own steps: the month and day as one number (1224) and the weekday (1 is
+-- Sunday). Both mean "today" in either mode; a save that hasn't chosen has neither, so date-tied lines stay quiet.
+Calendar.SAVE_DATE = "AincradCalendarDate"
+Calendar.SAVE_WEEKDAY = "AincradCalendarWeekday"
+
 -- Japanese is katakana, the way players and townsfolk write it; elves use the kanji. English is the fallback.
 local MONTHS = {
     { en = "Pine", ja = "マツ", kanji = "松" },
@@ -159,6 +165,14 @@ local function store(state, name, value)
             entry:get().Progress = value
         end
     end)
+end
+
+---Writes today into the entries story checks read (`SAVE_DATE` and `SAVE_WEEKDAY`). For Cardinal's Errand only.
+---@param state userdata the game state
+---@param date AincradDate
+function Calendar.mark(state, date)
+    store(state, Calendar.SAVE_DATE, date.month * 100 + date.day)
+    store(state, Calendar.SAVE_WEEKDAY, date.weekday)
 end
 
 ---Sets the save's calendar: `REAL`, or `AINCRAD` counting on from `day`. For Cardinal's Errand and test tools only,

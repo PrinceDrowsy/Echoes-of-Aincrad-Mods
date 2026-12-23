@@ -111,6 +111,7 @@ local function keepCalendar(state)
     if state.RODWorldTimeDay ~= day then
         state.RODWorldTimeDay = day
         local date = Calendar.date(day)
+        Calendar.mark(state, date)
         mod.log("calendar: " .. Calendar.format(date) .. ", " .. date.year)
     end
 end
