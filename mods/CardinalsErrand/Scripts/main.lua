@@ -17,6 +17,7 @@ local MODE = FName(Calendar.SAVE_MODE)
 local SAVED_DAY = FName(Calendar.SAVE_DAY)
 
 local firstSteps -- story id -> its first step's progress, read once a session
+-- Game states are kept by address: UE4SS hands out a new wrapper on every lookup, and two never compare equal.
 local settled -- the game state every modded story was already running in, so they rest until a save loads
 -- The calendar's clock: the game state it runs in, the time of day it last wrote, and when. held means a story scene
 -- set the time and real dates leave it be until the next load.
@@ -71,7 +72,7 @@ local function startStories(state)
             mod.log("started side story " .. id .. " at step " .. progress)
         end
     end
-    settled = state
+    settled = state:GetAddress()
 end
 
 -- Runs the save's clock one step and returns today, or nil for Aincrad days with no starting day yet.
@@ -84,18 +85,19 @@ local function runClock(state, mode)
     local now = os.clock()
     local live = state.RODWorldTimeSec
     -- A scene that sets a time of its own jumps far further than one step of ours ever could.
-    local scene = clock.state == state and math.abs(live - clock.sec) > state.RODWorldTimeSpeed * CHECK_MS / 500
+    local loaded = clock.state ~= state:GetAddress()
+    local scene = not loaded and math.abs(live - clock.sec) > state.RODWorldTimeSpeed * CHECK_MS / 500
     local sec
     if mode == Calendar.REAL then
         local pc = os.date("*t")
         day = Calendar.dayOf(pc.year, pc.month, pc.day)
-        if clock.state ~= state then
+        if loaded then
             clock.held = false
         elseif scene then
             clock.held = true -- the scene's night stands until the next load
         end
         sec = not clock.held and pc.hour * 3600 + pc.min * 60 + pc.sec or nil
-    elseif clock.state ~= state then
+    elseif loaded then
         sec = live -- a load: the day carries on from whatever hour the game woke us up at
     elseif scene then
         sec = live
@@ -117,7 +119,7 @@ local function runClock(state, mode)
         state.RODWorldTimeSec = sec
         state.RODWorldTimeCtrl = sec
     end
-    clock.state, clock.sec, clock.at = state, sec or live, now
+    clock.state, clock.sec, clock.at = state:GetAddress(), sec or live, now
     return day
 end
 
@@ -140,8 +142,8 @@ local function keepCalendar(state)
     end
     local mode = state:GetSubStoryProgress(MODE)
     local chosen = mode == Calendar.REAL or mode == Calendar.AINCRAD
-    if not chosen and asked ~= state then
-        asked = state
+    if not chosen and asked ~= state:GetAddress() then
+        asked = state:GetAddress()
         local words = WORDS[Calendar.language()]
         Menus.ask({
             text = words.question,
@@ -176,7 +178,7 @@ LoopAsync(CHECK_MS, function()
         if not (controller and controller:IsValid() and controller.Pawn:IsValid() and state and state:IsValid()) then
             return
         end
-        if state ~= settled then
+        if state:GetAddress() ~= settled then
             startStories(state)
         end
         keepCalendar(state)
