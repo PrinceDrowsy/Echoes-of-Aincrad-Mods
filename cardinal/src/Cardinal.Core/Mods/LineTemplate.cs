@@ -172,7 +172,15 @@ public static partial class LineTemplate
                 branch = Lead(branch, Step("FlowNode_PlayAnimation", new() { ["Target.ID"] = "Speaker", ["SwitchAnimationData"] = mood.Moves }));
             }
             if (remembered is not null)
-                branch = Lead(branch, Step("FlowNode_SetSubStory", new() { ["ID"] = remembered, ["NewProgress"] = (i + 1).ToString(CultureInfo.InvariantCulture) }));
+            {
+                // The first answer is the one kept. A side story's step never goes back down, so without this a
+                // later pick would stick only when it's a higher option, which nobody could guess. (￣▽￣;)
+                var set = Lead(branch, Step("FlowNode_SetSubStory", new() { ["ID"] = remembered, ["NewProgress"] = (i + 1).ToString(CultureInfo.InvariantCulture) }));
+                var unpicked = NewId(at.Script, project, at.Graph);
+                project.SetAddedNode(new AddedNode(at.Graph, unpicked, Check, new() { ["ID"] = remembered, ["CheckProgress"] = "0" },
+                    new() { ["[<] Less than"] = set, [Equal] = set, ["[>] Greater than"] = branch }));
+                branch = unpicked;
+            }
             links[i.ToString(CultureInfo.InvariantCulture)] = branch;
         }
 

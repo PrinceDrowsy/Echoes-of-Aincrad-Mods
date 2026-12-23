@@ -429,8 +429,14 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         var sets = project.AddedNodes.Where(n => n.Kind == "FlowNode_SetSubStory").ToList();
         Assert.Equal(["1", "2"], sets.Select(s => s.Fields["NewProgress"]).Order());
         Assert.All(sets, s => Assert.Equal(flag, s.Fields["ID"]));
-        var check = Assert.Single(project.AddedNodes, n => n.Kind == "FlowNode_CheckSubStory");
-        Assert.Equal((flag, "1"), (check.Fields["ID"], check.Fields["CheckProgress"]));
+        var checks = project.AddedNodes.Where(n => n.Kind == "FlowNode_CheckSubStory").ToList();
+        var check = Assert.Single(checks, n => n.Fields["CheckProgress"] == "1");
+        Assert.Equal(flag, check.Fields["ID"]);
+        // Each option only sets the pick when none was made yet, so the first answer stays.
+        var guards = checks.Where(n => n.Fields["CheckProgress"] == "0").ToList();
+        Assert.Equal(2, guards.Count);
+        Assert.All(guards, g => Assert.Contains(sets, s => s.Node == g.Links["[<] Less than"] && s.Node == g.Links["[=] Equal"]));
+        Assert.All(guards, g => Assert.Equal(sets.Single(s => s.Node == g.Links["[<] Less than"]).Links["Out"], g.Links["[>] Greater than"]));
         var line = project.AddedNodes.Single(n => n.Kind == "FlowNode_Talk_C" && n.Fields["TextID"] == thanks);
         Assert.Equal(line.Links["Completed"], check.Links["[<] Less than"]);
         Assert.Equal(line.Links["Completed"], check.Links["[>] Greater than"]);
@@ -446,12 +452,13 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
             var steps = StepText.For(modded, Text.GameText.English).Describe(built, true).Values.Select(d => d.Text).ToList();
             Assert.Contains("Remembers the pick helped: option 2.", steps);
             Assert.Contains("Depending on whether the pick helped was option 1:", steps);
+            Assert.Contains("Depending on whether the pick helped was made before:", steps);
         }
 
         // Taking the line back out takes its check too.
         var copy = Script.Copies(Script.List(game), project).Single(s => s.Package.Equals(graph, StringComparison.OrdinalIgnoreCase));
         LineTemplate.Remove(Script.Load(game, copy), project, line.Node);
-        Assert.DoesNotContain(project.AddedNodes, n => n.Kind == "FlowNode_CheckSubStory");
+        Assert.DoesNotContain(project.AddedNodes, n => n.Node == check.Node);
     }
 
     // A schedule is the game's own: story windows, each with a place of its own, read and written as stops.
