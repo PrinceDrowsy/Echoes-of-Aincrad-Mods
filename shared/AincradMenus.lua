@@ -1,6 +1,6 @@
 -- Native windows for mods: prompts and notices drawn with the game's own widgets, sounds and controls, so a mod's
 -- question looks like the System asking and not like a stranger's popup. Every mod runs its own copy, so the shared
--- state lives in the game itself: a prompt waits until no window at all is open, whoever's it is.
+-- state lives in the game itself: a prompt waits until no window at all is open, whoever it belongs to.
 local Menus = {}
 
 local LIBRARY = "/Script/ROD.Default__RODWidgetBPFunctionLibrary"
@@ -332,8 +332,8 @@ end
 
 -- The Start Menu gets one more row on its rail, after the game's own, opening the home page. The rail's lists
 -- can't grow from Lua, so the row is a fresh icon in a wrapper taken from a throwaway copy of the list, the only
--- place that wrapper's layout comes right (the Mod Menu's trick, and its README's word that rows made this way
--- live together).
+-- place that wrapper's layout comes right. The Mod Menu and FastTravelMod make their rows the same way, which is
+-- what lets all of them share one rail.
 local MENU_ICON = "/Game/ROD/Widget/Console/MainMenu/WBP_Console_MainMenu_MenuIcon.WBP_Console_MainMenu_MenuIcon_C"
 local MENU_LIST = "/Game/ROD/Widget/Console/MainMenu/WBP_Console_MainMenu_List.WBP_Console_MainMenu_List_C"
 local HOME_NAME = "Mod pages"
@@ -341,9 +341,9 @@ local HOME_NAME = "Mod pages"
 local HOME_PICTURE = "/Game/ROD/Widget/Cockpit/Information/Texture/T_Information_SystemIcon.T_Information_SystemIcon"
 local MAIN_MENU = "WBP_Console_MainMenu_C"
 -- The rail builds itself after the menu is made, and a row put in too soon gets in its way (the game hides Logout
--- by position, so an early row can be the one it hides). The Mod Menu's notes put the safe floor at 600 ms and
--- found crashes when two mods borrow a donor list in the same moment: FastTravelMod takes 600, the Mod Menu 750,
--- and this sits between them, never on top of either.
+-- by position, so an early row can be the one it hides). Anything before about 600 ms is too soon, and two mods
+-- borrowing a donor list in the same moment can crash: FastTravelMod goes at 600, the Mod Menu at 750, and this
+-- sits between them, never on top of either. (◎_◎;)
 local ROW_DELAY_MS = 680
 -- Coming back out of a submenu can rebuild the rail under the same menu, so it's looked at again a few times.
 local RECHECK_MS = { 250, 700, 1500 }
