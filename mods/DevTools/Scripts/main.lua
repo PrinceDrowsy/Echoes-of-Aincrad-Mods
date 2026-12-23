@@ -1,5 +1,6 @@
 -- Hotkeys over the game's leftover debug functions. Throwaway characters only, please: these can advance
 -- quests and write progress into the loaded save. Output goes to UE4SS.log.
+local Calendar = require("AincradCalendar")
 local TAG = "[DevTools] "
 local START_QUEST = 10005
 
@@ -29,6 +30,8 @@ bind(Key.F5, "state", function(pc)
         .. " deathGame=" .. tostring(game and game:IsValid() and game:IsDeathGameMode())
         .. " dead=" .. tostring(avatar and avatar:IsValid() and avatar:IsDead()))
     log("map=" .. pc:GetWorld():GetFullName())
+    local today = Calendar.today()
+    log("calendar=" .. (today and Calendar.format(today) .. ", " .. today.year or "not set"))
     local received = {}
     game.QuestReceiveList:ForEach(function(_, id)
         table.insert(received, id:get())
@@ -127,6 +130,8 @@ local GIVE_QUEST = 20001
 -- A side story from DA_SubStoryManage and the step to set it to. Its giver's conversation sets 2022 to 2000 when it
 -- hands out quest 20050.
 local SET_SIDE_STORY = { ID = "2022", Progress = 2000 }
+-- The day to pretend it is, so a holiday can be tested in June. Moves the save to Aincrad days from there.
+local PRETEND_DAY = Calendar.dayOf(2022, 12, 24)
 -- A MainStory_ step. Town warping opens at 29000, but a step's opening event can lock the gate until it ends
 -- (TargetDenyGimmicks). 33000 is the first step after that with no lock and no main quest running.
 local SET_STORY = 33000
@@ -322,6 +327,14 @@ end)
 -- What a giver's conversation does besides handing out the quest. Throwaway saves only, like the story jump.
 cheat(Key.EIGHT, "set side story " .. SET_SIDE_STORY.ID .. " to " .. SET_SIDE_STORY.Progress, function()
     FindFirstOf("RODInGamePlayerController"):ServerDebugSetSubStoryProgress(FName(SET_SIDE_STORY.ID), SET_SIDE_STORY.Progress)
+end)
+
+-- Both the saved day and the live one, or Errand would keep whichever is later.
+cheat(Key.C, "pretend it's " .. Calendar.format(Calendar.date(PRETEND_DAY)), function()
+    local game = FindFirstOf("RODGameState")
+    game:K2_UpdateSubStoryProgress(FName(Calendar.SAVE_MODE), Calendar.AINCRAD)
+    game:K2_UpdateSubStoryProgress(FName(Calendar.SAVE_DAY), PRETEND_DAY)
+    game.RODWorldTimeDay = PRETEND_DAY
 end)
 
 -- Dyeing unlocks through a side story step (RODGameConfig.ReleaseEquipmentColorChange). This sets the same release
