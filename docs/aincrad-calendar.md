@@ -19,7 +19,7 @@ Echoes of Aincrad itself has no months at all: only a time of day, plus seasons 
 | Month | Name | Japanese | From |
 |---|---|---|---|
 | January | Pine | マツ (松) | mine |
-| February | Plum | ウメ (梅) | mine |
+| February | Maple | カエデ (楓) | Kawahara on X, February 27, 2025 |
 | March | Acacia | アカシア (金合歓) | *Progressive 9* |
 | April | Cherry | サクラ | Volume 8 |
 | May | Oak | カシワ (柏) | mine |
@@ -31,14 +31,13 @@ Echoes of Aincrad itself has no months at all: only a time of day, plus seasons 
 | November | Cypress | イトスギ | Volume 1 |
 | December | Holly | ヒイラギ | Volume 2, *Progressive 5* |
 
-The books never name January, February, May, June or July, so I picked those five. I did not copy them from fan wikis: those lists disagree with each other and with the books. One even puts a Maple month in February, which no book has (and maples are an autumn tree anyway!).
+February isn't in any book, but Kawahara named it himself: a reader on X asked him in 2025, and he said Maple, since that's when maple syrup gets harvested. Nobody names January, May, June or July, so I picked those four. I didn't take them from fan wikis, whose lists disagree with each other and with the books (though the ones that had Maple for February were right!).
 
-## Why these five
+## Why these four
 
-Here's the neat part: most of the books' trees mark what that month is doing. Acacia is the yellow mimosa of late winter, Cherry is, well, cherry blossom season, Hazel is when hazelnuts ripen, Holly is Christmas, and Cypress, the Mediterranean tree of mourning, gets the month of All Saints'. So I gave the new five the same job:
+Here's the neat part: most of the books' trees mark what that month is doing. Acacia is the yellow mimosa of late winter, Cherry is, well, cherry blossom season, Hazel is when hazelnuts ripen, Holly is Christmas, and Cypress, the Mediterranean tree of mourning, gets the month of All Saints'. Kawahara's Maple does it too: maple sap runs in late winter, so February is exactly when it's tapped. So I gave my four the same job:
 
 - **Pine, January.** Pine is the New Year tree in Japan: kadomatsu by every door, and the first days of the year are literally called "within the pines" (松の内). Evergreen, so it means a long life.
-- **Plum, February.** Plum is the first tree to blossom in the year. Plum, Acacia, Cherry: three blossom months in a row, exactly the order spring blooms in Japan. ✿
 - **Oak, May.** On Children's Day, May 5, families eat kashiwa-mochi wrapped in oak leaves. The old leaves don't fall until the new buds have grown, so the tree stands for parents staying until the next generation is ready.
 - **Myrtle, June.** The wedding tree: Aphrodite's plant, carried in royal bridal bouquets for over a century and a half. June brides, and the town's flower arch for weddings.
 - **Willow, July.** Summer is ghost story season in Japan, and ghosts appear under willows: 柳の下の幽霊. Spooky Willow month. (((;ꏿ_ꏿ;)))
