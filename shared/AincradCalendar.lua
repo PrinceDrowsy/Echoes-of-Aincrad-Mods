@@ -2,7 +2,22 @@
 -- Cardinal's Errand keeps it in the game's own day counter, so every mod (and every co-op guest) reads the same day.
 local Calendar = {}
 
+---@class AincradDate
+---@field number integer the day number itself, days since 1 January 1970
+---@field year integer
+---@field month integer 1 to 12; `Calendar.monthName` turns it into its tree
+---@field day integer
+---@field weekday integer 1 is Sunday
+---@field season "winter"|"spring"|"summer"|"autumn"
+---@field moon number 0 is a new moon, 0.5 a full one
+---@field beta boolean true during the beta test, August 2022
+
 -- Howard Hinnant's days_from_civil, so no os.time() and no time zone gets a say in what a date is.
+---The day number of a date, for comparing and for adding days: `Calendar.dayOf(2022, 12, 24) + 7`.
+---@param year integer
+---@param month integer
+---@param day integer
+---@return integer
 function Calendar.dayOf(year, month, day)
     if month <= 2 then
         year = year - 1
@@ -32,7 +47,9 @@ local FLOOR_DAYS = {
     [76] = Calendar.dayOf(2024, 11, 7),
 }
 
--- Where a save that's already on this floor starts counting Aincrad days.
+---Where a save that's already on this floor starts counting Aincrad days.
+---@param floor integer
+---@return integer
 function Calendar.floorDay(floor)
     floor = math.min(floor, 76) -- the game was over by then (ﾟ∀ﾟ)
     if FLOOR_DAYS[floor] then
@@ -75,12 +92,18 @@ local SEASONS = { "winter", "winter", "spring", "spring", "spring", "summer",
 local NEW_MOON = 10962.76
 local LUNATION = 29.530588853
 
--- "en", "ja" or "kanji"; anything else gets English.
+---A month's tree: "Holly", or "ヒイラギ" with "ja", or "柊" with "kanji" for elves. Anything else gets English.
+---@param month integer 1 to 12
+---@param form? "en"|"ja"|"kanji"
+---@return string
 function Calendar.monthName(month, form)
     local names = MONTHS[month]
     return names[form] or names.en
 end
 
+---Everything about one day.
+---@param number integer a day number, as `dayOf` and the game's day counter give it
+---@return AincradDate
 function Calendar.date(number)
     local z = number + 719468
     local era = z // 146097
@@ -102,7 +125,10 @@ function Calendar.date(number)
     }
 end
 
--- "Cherry 22", or "サクラの月22日" in Japanese.
+---"Cherry 22", or "サクラの月22日" in Japanese.
+---@param date AincradDate
+---@param form? "en"|"ja"|"kanji"
+---@return string
 function Calendar.format(date, form)
     local name = Calendar.monthName(date.month, form)
     if form == "ja" or form == "kanji" then
@@ -111,8 +137,9 @@ function Calendar.format(date, form)
     return name .. " " .. date.day
 end
 
--- Today in the running game, or nil while Cardinal's Errand hasn't set the day yet (the game's own counter starts
--- near zero, nowhere close to 2022).
+---Today in the running game, or nil while Cardinal's Errand hasn't set the day yet (the game's own counter starts
+---near zero, nowhere close to 2022). Ask again after a load instead of keeping the answer: the day moves on.
+---@return AincradDate?
 function Calendar.today()
     local state = FindFirstOf("RODGameState")
     if not (state and state:IsValid()) then
