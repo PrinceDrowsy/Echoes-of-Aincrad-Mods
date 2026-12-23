@@ -230,10 +230,16 @@ local function settle(save, log)
     return next(waiting) ~= nil
 end
 
+-- FindFirstOf hands back nil, or something that isn't an object at all, while a level loads.
+local function live(class)
+    local object = FindFirstOf(class)
+    return object ~= nil and type(object) == "userdata" and object:IsValid() and object or nil
+end
+
 -- Says once per load which items are waiting, in the slot being played, after the wake-up scene.
 local function tell()
-    local slot = FindFirstOf("RODGameInstance").CurrentCharacterSlotIndex
-    local kept = waitingBySlot[slot] or {}
+    local instance = live("RODGameInstance")
+    local kept = instance and waitingBySlot[instance.CurrentCharacterSlotIndex] or {}
     if #kept == 0 then
         return
     end
@@ -251,34 +257,44 @@ end
 ---Starts watching for the save. Call once, at start-up.
 ---@param log fun(text: string)
 function Hangers.start(log)
-    local subsystem, settled, told, any
+    local settled, told, any, failed
+    local tick = 0
+
+    -- Nothing is kept from one look to the next but addresses: a UObject held across a load can be freed memory.
+    local function watch()
+        local subsystem = live("RODSaveLoadSubsystem")
+        local save = subsystem and subsystem.CurrentSaveGame
+        local address = save and save:IsValid() and save:GetAddress() or nil
+        if address and address ~= settled then
+            settled, told, any = address, nil, false
+            any = settle(save, log)
+        end
+        -- Looking for the world costs a search of every object, so only while there's something to say.
+        if not any then
+            return
+        end
+        local controller = live("RODInGamePlayerController")
+        local world = controller and controller:GetAddress()
+        if world and world ~= told then
+            told = world
+            tell()
+        end
+    end
+
     LoopAsync(CHECK_MS, function()
+        tick = tick + 1
+        -- Quick until the first save is in, then once a second: a save read again later still lands long before
+        -- anyone gets to pick a slot.
+        if settled and tick % 4 ~= 0 then
+            return false
+        end
         ExecuteInGameThread(function()
-            if not (subsystem and subsystem:IsValid()) then
-                subsystem = FindFirstOf("RODSaveLoadSubsystem")
-                if not subsystem:IsValid() then
-                    return
-                end
-            end
-            local save = subsystem.CurrentSaveGame
-            local address = save:IsValid() and save:GetAddress() or nil
-            if address and address ~= settled then
-                settled, told = address, nil
-                local ok, result = pcall(settle, save, log)
-                any = ok and result
-                if not ok then
-                    log("couldn't keep named items in step: " .. tostring(result))
-                end
-            end
-            -- Looking for the world costs a search of every object, so only while there's something to say.
-            if not any then
-                return
-            end
-            local controller = FindFirstOf("RODInGamePlayerController")
-            local world = controller:IsValid() and controller:GetAddress() or nil
-            if world and world ~= told then
-                told = world
-                tell()
+            -- Nothing may escape this function. A throw makes UE4SS drop the game-thread hook, and every mod's work
+            -- stops with it, not just this one's. (((;ꏿ_ꏿ;)))
+            local ok, err = pcall(watch)
+            if not ok and tostring(err) ~= failed then
+                failed = tostring(err)
+                log("couldn't keep named items in step: " .. failed)
             end
         end)
         return false
