@@ -179,7 +179,7 @@ public class SeedTests(GameFixture fixture)
         Assert.Equal(mine.Length - 4, BitConverter.ToInt32(mine, 0));
         var (name, records) = FirstMorph(mine);
         Assert.Equal("BS_BOD_Chest", name);
-        // Same vertices, same deltas give or take a hundredth of a millimetre: the cooked morphs we read from are packed
+        // Same vertices, same deltas give or take a hundredth of a millimetre: the cooked morphs I read from are packed
         // a touch coarser than the originals MorphTools kept.
         var expected = FirstMorph(theirs).Records;
         Assert.Equal(expected.Length, records.Length);
