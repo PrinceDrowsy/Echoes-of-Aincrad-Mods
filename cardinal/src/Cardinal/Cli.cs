@@ -44,6 +44,12 @@ static class Cli
                 Functions whose parameters match a delegate's or dispatcher's, type for type, so they are very
                 likely what runs when it fires, its own Blueprint or module first. DELEGATE is a name, or the path
                 find hooks prints when the name means several. A hint, not proof: nothing says who listens to what.
+          wiki [PAGE | WORDS...] [--spoilers]
+                Cardinal's wiki, as the Wiki tab has it: guides, the frameworks, and canon lore from the Sword Art
+                Online novels, quoted in Japanese with English. With no words it lists the pages: name, section,
+                title. With a page's name, as in wiki lore-time, it prints that page whole as Markdown, spoilers
+                marked ::: spoiler. Any other words list the pages where every word appears, with the line that
+                matched; --spoilers searches inside spoilers too. Needs no game files.
           barks [WORDS...] [--player]
                 The game's barks: each character's short voiced lines, four words at most, to voice a new line with
                 (new line --voice KEY). One per line: voice (the NPC number whose actor recorded it), speaker, mood,
@@ -279,6 +285,7 @@ static class Cli
                     : Guarded(() => ImportMod(options.Apply(Settings.Load()), w[2], w[3], options.Value("base"))),
                 5 when Word(0) == "import" && Word(1) == "table" => WithUnmoddedGame(options, (game, settings) => ImportTable(game, settings, w[2], w[3], w[4])),
                 >= 4 when Word(0) == "voice" && Word(1) == "splice" => WithGame(options, (game, settings) => SpliceVoice(game, settings, w[2], w.Skip(3).ToList())),
+                >= 1 when Word(0) == "wiki" => ShowWiki(w.Skip(1).ToList(), options.Has("spoilers")),
                 >= 1 when Word(0) == "barks" => WithGame(options, (game, settings) => ListBarks(game, settings, w.Skip(1).ToList(), options.Has("player"))),
                 3 when Word(0) == "voice" && Word(1) == "get" => WithGame(options, (game, settings) => GetVoice(game, settings, w[2], options.Required("out"))),
                 2 when Word(0) == "used-by" => WithGame(options, (game, _) => FindUses(game, null, w[1])),
@@ -465,6 +472,26 @@ static class Cli
         return handlers.Count == 0
             ? Print($"No function takes the same parameters as {name}.")
             : Lines(handlers.Select(h => $"{h.KindName}\t{h.Path}\t{h.Signature}"));
+    }
+
+    // The same pages and the same Find as the Wiki tab, so whoever reads them here, a modder or their assistant, gets
+    // the canon with its sources instead of whatever a fan wiki guessed.
+    static int ShowWiki(List<string> words, bool spoilers)
+    {
+        if (words.Count == 0)
+            return Lines(Wiki.Pages.Select(p => $"{p.Name}\t{p.Section}\t{p.Title}"));
+        if (words.Count == 1 && Wiki.Pages.FirstOrDefault(p => p.Name.Equals(words[0], StringComparison.OrdinalIgnoreCase)) is { } page)
+            return Print(page.Text.TrimEnd());
+        var hits = Wiki.Find(string.Join(' ', words), spoilers).ToList();
+        foreach (var hit in hits)
+            Console.WriteLine($"{hit.Page.Name}\t{hit.Page.Title}\t{hit.Snippet}");
+        Console.WriteLine(hits.Count switch
+        {
+            0 => "No page has all of those words.",
+            1 => "1 page. wiki NAME prints it.",
+            var n => $"{n} pages. wiki NAME prints one.",
+        });
+        return hits.Count > 0 ? Ok : Found;
     }
 
     static int ListBarks(Game game, Settings settings, List<string> words, bool player)
@@ -1131,7 +1158,7 @@ static class Cli
 
     sealed class Options
     {
-        static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player", "personal"];
+        static readonly HashSet<string> Flags = ["download-oodle", "with-mods", "install", "force", "remove-single-builds", "real-names", "own-mesh", "silent", "camera", "player", "personal", "spoilers"];
         static readonly HashSet<string> Valued = ["paks", "key", "usmap", "oodle", "unreal", "blender", "like", "as", "out", "only", "project", "from", "id", "name", "description", "category", "kind", "where", "set", "headers", "script", "after", "before", "text", "at", "turn", "voice", "base", "gives", "options", "responses", "voices", "said", "gestures", "named", "remember", "if", "on"];
 
         // Kept exactly as typed: row keys, values and paths care about case. Command words don't, so shout them if you like.
