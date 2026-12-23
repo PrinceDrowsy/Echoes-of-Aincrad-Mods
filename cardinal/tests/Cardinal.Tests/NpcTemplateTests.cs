@@ -478,6 +478,14 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.Equal(7, CalendarDays.Parse("Saturday").Weekday);
         Assert.Throws<EditException>(() => CalendarDays.Parse("13-40"));
         Assert.Throws<EditException>(() => CalendarDays.Parse("funday"));
+        // The holidays are listed twice, here and in the calendar library mods load in game; they have to agree.
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "shared", "AincradCalendar.lua")))
+            root = root.Parent!;
+        var lua = File.ReadAllText(Path.Combine(root.FullName, "shared", "AincradCalendar.lua"));
+        var listed = System.Text.RegularExpressions.Regex.Matches(lua, @"^    (\w+) = \{ month = (\d+), day = (\d+) \},", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .ToDictionary(m => m.Groups[1].Value, m => (int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), 1));
+        Assert.Equal(CalendarDays.Holidays.OrderBy(h => h.Key), listed.OrderBy(h => h.Key));
 
         var game = fixture.Require();
         fixture.ClearMods();
