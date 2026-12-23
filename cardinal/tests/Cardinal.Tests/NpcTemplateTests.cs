@@ -571,6 +571,36 @@ public sealed class NpcTemplateTests(GameFixture fixture) : IDisposable
         Assert.EndsWith($"NPCAction_{id}_2", ((string?)sequence[1]!["Actions"]!["AssetPathName"])!.Split('.')[0]);
     }
 
+
+    // A stop can wait for some days of the calendar: the game's own side story range, on the date Errand keeps.
+    [Fact]
+    public void AStopCanWaitForItsDays()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        var project = new ModProject { Name = "Market" };
+        var id = NpcTemplate.NextId(game, project);
+        NpcTemplate.Add(game, fixture.Settings, project, TableCatalog.Discover(game), new NewNpc("2004", id, "-71766 150562 24100", 50, Name: "Ayla"));
+        Stop[] stops = [new(0, -1, -1, -1, "-71766 150562 24100", 50, "christmasEve"), new(0, -1, -1, -1, "-71000 151000 24100", 90, "saturday"),
+            new(0, -1, -1, -1, "-71500 150800 24100", 0, "4-1+7"), new(0, -1, -1, -1, "-71766 150562 24100", 50)];
+        NpcSchedules.Set(game, fixture.Settings, project, id, stops);
+        Assert.Equal(stops, NpcSchedules.Read(project, id));
+        Assert.Throws<EditException>(() => NpcSchedules.Set(game, fixture.Settings, project, id, [stops[0] with { On = "12-30+4" }]));
+        Assert.Throws<EditException>(() => NpcSchedules.Set(game, fixture.Settings, project, id, [stops[0] with { On = "someday" }]));
+        // The first stop losing its days leaves none of them behind.
+        NpcSchedules.Set(game, fixture.Settings, project, id, [stops[3], stops[1]]);
+        Assert.Equal([stops[3], stops[1]], NpcSchedules.Read(project, id));
+        NpcSchedules.Set(game, fixture.Settings, project, id, stops);
+
+        Assert.DoesNotContain(ModBuilder.Check(game, fixture.Settings, project), p => p.Blocks);
+        ModBuilder.Install(game, fixture.Settings, project, false);
+        RegistryPatch.Build(fixture.Settings);
+        using var modded = Game.Open(fixture.Settings, true);
+        var data = project.AddedAssets.Single(a => a.Name == $"NPCData_{id}").Package;
+        var sequence = JObject.FromObject(modded.Load<UObject>(AssetCopier.File(data)).Properties.ToDictionary(p => p.Name.Text, p => p.Tag?.GenericValue))["SequenceData"]!;
+        var asked = sequence.Select(s => s["OtherSub"]!.Select(o => $"{o["ID"]} {o["Min"]}-{o["Max"]}").SingleOrDefault()).ToList();
+        Assert.Equal(["AincradCalendarDate 1224-1224", "AincradCalendarWeekday 7-7", "AincradCalendarDate 401-407", null], asked);
+    }
     [Fact]
     public void ASpotSavedInGameNamesItsTown()
     {

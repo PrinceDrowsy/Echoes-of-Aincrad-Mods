@@ -8,9 +8,10 @@ namespace Cardinal.Mods;
 /// <summary>
 /// One stop in an NPC's schedule: from which main story step until which it's there (Until -1 for the end of the
 /// story), only while its own side story is between SideFrom and SideUntil (-1 for any), and where it stands, X Y Z,
-/// facing Turn degrees (null keeps the facing it copied).
+/// facing Turn degrees (null keeps the facing it copied). On keeps it to some days of the Aincrad Calendar, as
+/// CalendarDays.Parse reads them, checked by the game itself against the date Errand keeps.
 /// </summary>
-public sealed record Stop(int From, int Until, int SideFrom, int SideUntil, string At, double? Turn);
+public sealed record Stop(int From, int Until, int SideFrom, int SideUntil, string At, double? Turn, string? On = null);
 
 /// <summary>
 /// When and where one of the project's own NPCs shows up, the way the game's do it: a list of story windows, each
@@ -31,7 +32,8 @@ public static class NpcSchedules
             var place = project.FindAsset(w["Actions"]) ?? throw new EditException($"NPC {id} stands at {w["Actions"]}, which isn't in the project.");
             return new Stop(Number(w, "Min"), Number(w, "Max"), Number(w, "SubMin"), Number(w, "SubMax"),
                 place.Fields.GetValueOrDefault("RootData[0].Location", ""),
-                place.Fields.TryGetValue("RootData[0].Rotator", out var turn) ? double.Parse(turn.Split(' ')[1], CultureInfo.InvariantCulture) : null);
+                place.Fields.TryGetValue("RootData[0].Rotator", out var turn) ? double.Parse(turn.Split(' ')[1], CultureInfo.InvariantCulture) : null,
+                Days(w));
         }).ToList();
     }
 
@@ -42,6 +44,9 @@ public static class NpcSchedules
             throw new EditException("An NPC needs at least one stop, or it never shows up at all.");
         if (stops.FirstOrDefault(s => s.Until >= 0 && s.Until < s.From || s.SideUntil >= 0 && s.SideUntil < s.SideFrom) is { } odd)
             throw new EditException($"A stop can't end before it starts ({odd.From} to {odd.Until}).");
+        // The game asks every condition of a stop at once, so it can't say "Holly 30 or Pine 1": two stops can.
+        if (stops.FirstOrDefault(s => s.On is { } on && CalendarDays.Parse(on) is { Weekday: null } days && days.Last < days.First) is { } wraps)
+            throw new EditException($"A stop's days can't run past New Year ({wraps.On}). Give it one stop until Holly 31 and another from Pine 1.");
         var old = Data(project, id);
         var first = project.FindAsset(old.Fields[Sequence + "[0].Actions"])!;
         var stem = first.Package[..(first.Package.LastIndexOf('_') + 1)];
@@ -50,7 +55,8 @@ public static class NpcSchedules
         {
             Fields = Place(i == 0 ? first.Fields : [], stop),
         }).ToList();
-        var data = old with { Fields = new(old.Fields) };
+        // A first stop that had days and now doesn't would keep them otherwise.
+        var data = old with { Fields = old.Fields.Where(f => !f.Key.StartsWith(Sequence + "[0].OtherSub[", StringComparison.Ordinal)).ToDictionary() };
         foreach (var (field, value) in Window(stops[0], places[0].Package))
             data.Fields[$"{Sequence}[0].{field}"] = value;
         var entries = stops.Skip(1).Select((stop, i) => new ListEntry(data.Package, "", Sequence, 0, Window(stop, places[i + 1].Package))).ToList();
@@ -99,13 +105,35 @@ public static class NpcSchedules
     static int Number(IReadOnlyDictionary<string, string> window, string field) =>
         int.TryParse(window.GetValueOrDefault(field), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : -1;
 
-    static Dictionary<string, string> Window(Stop stop, string place) => new()
+    static Dictionary<string, string> Window(Stop stop, string place)
     {
-        ["Min"] = stop.From.ToString(CultureInfo.InvariantCulture),
-        ["Max"] = stop.Until.ToString(CultureInfo.InvariantCulture),
-        ["SubMin"] = stop.SideFrom.ToString(CultureInfo.InvariantCulture),
-        ["SubMax"] = stop.SideUntil.ToString(CultureInfo.InvariantCulture),
-        ["Actions"] = place,
+        var window = new Dictionary<string, string>
+        {
+            ["Min"] = stop.From.ToString(CultureInfo.InvariantCulture),
+            ["Max"] = stop.Until.ToString(CultureInfo.InvariantCulture),
+            ["SubMin"] = stop.SideFrom.ToString(CultureInfo.InvariantCulture),
+            ["SubMax"] = stop.SideUntil.ToString(CultureInfo.InvariantCulture),
+            ["Actions"] = place,
+            // More stops are copies of the first, so one without days has to say so, or it takes the first's.
+            ["OtherSub"] = "[]",
+        };
+        if (stop.On is { } on)
+        {
+            // A side story range like any other, on the entry Errand keeps today in, in the list just emptied.
+            var days = CalendarDays.Parse(on);
+            window["OtherSub[0].ID"] = days.Weekday is null ? CalendarDays.DateEntry : CalendarDays.WeekdayEntry;
+            window["OtherSub[0].Min"] = (days.Weekday ?? days.First).ToString(CultureInfo.InvariantCulture);
+            window["OtherSub[0].Max"] = (days.Weekday ?? days.Last).ToString(CultureInfo.InvariantCulture);
+        }
+        return window;
+    }
+
+    // A stop's days back from its window, when it has them.
+    static string? Days(IReadOnlyDictionary<string, string> window) => window.GetValueOrDefault("OtherSub[0].ID") switch
+    {
+        CalendarDays.DateEntry => new CalendarDays(Number(window, "OtherSub[0].Min"), Number(window, "OtherSub[0].Max"), null).Text(),
+        CalendarDays.WeekdayEntry => new CalendarDays(0, 0, Number(window, "OtherSub[0].Min")).Text(),
+        _ => null,
     };
 
     static Dictionary<string, string> Place(IReadOnlyDictionary<string, string> kept, Stop stop)

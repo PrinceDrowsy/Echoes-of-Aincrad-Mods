@@ -66,10 +66,22 @@ public sealed record CalendarDays(int First, int Last, int? Weekday)
     {
         if (Weekday is { } weekday)
             return $"{{ weekday = {weekday} }}";
-        var first = new DateTime(2024, First / 100, First % 100, 0, 0, 0, DateTimeKind.Unspecified);
-        var last = new DateTime(Last < First ? 2025 : 2024, Last / 100, Last % 100, 0, 0, 0, DateTimeKind.Unspecified);
-        return $"{{ month = {first.Month}, day = {first.Day}, days = {(last - first).Days + 1} }}";
+        return $"{{ month = {First / 100}, day = {First % 100}, days = {Days} }}";
     }
+
+    /// <summary>The days written the way Parse reads them, by a holiday's name where one matches: "christmasEve", "4-1+7".</summary>
+    public string Text()
+    {
+        if (Weekday is { } weekday)
+            return Weekdays[weekday - 1];
+        if (Holidays.FirstOrDefault(h => Span(h.Value.Month, h.Value.Day, h.Value.Days) == this) is { Key: { } holiday })
+            return holiday;
+        return $"{First / 100}-{First % 100}" + (Days == 1 ? "" : $"+{Days}");
+    }
+
+    // How many days a span lasts, counted in a leap year as Span counts them.
+    int Days => (new DateTime(Last < First ? 2025 : 2024, Last / 100, Last % 100, 0, 0, 0, DateTimeKind.Unspecified)
+                 - new DateTime(2024, First / 100, First % 100, 0, 0, 0, DateTimeKind.Unspecified)).Days + 1;
 
     /// <summary>Whether a change, as the project file writes it, is only on some days.</summary>
     public static bool Dated(string change) => change.Contains("\"on\":", StringComparison.Ordinal);
