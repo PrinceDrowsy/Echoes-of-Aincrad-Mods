@@ -110,6 +110,10 @@ local function focus(prompt, index)
     prompt.rows[prompt.focus]:OnLeaveHover()
     prompt.rows[index]:OnEnterHover()
     prompt.focus = index
+    if prompt.list then
+        -- The game's own cursor, kept in step so other copies can read which row is up.
+        prompt.list.CurrentIndex = index - 1
+    end
 end
 
 local function openWindow(prompt)
@@ -153,6 +157,9 @@ end
 -- leaving is handled here.
 local TALK = "/Game/ROD/Widget/Console/EventOption/WBP_Console_EventOption.WBP_Console_EventOption_C"
 local TALK_ROWS = 3
+-- Topic rows are numbered from here, far past anything the game's own choices use on this same list, so a choice
+-- in a real conversation is never taken for a topic.
+local TOPIC_ROWS = 1000
 
 local function openTalk(prompt)
     local player = controller()
@@ -171,11 +178,14 @@ local function openTalk(prompt)
             row.MessageText:SetText(FText(prompt.options[i]))
             row:SetVisibility(SELF_HIT_TEST_INVISIBLE)
             row:OnLeaveHover()
+            -- Each topic row says which topic it is, for the other copies listening in; the last row is no topic.
+            row:SetItemIndex(prompt.places and prompt.places[i] and TOPIC_ROWS + prompt.places[i] or 0)
             prompt.rows[i] = row
         else
             row:SetVisibility(COLLAPSED)
         end
     end
+    prompt.list = list
     prompt.focus = 1
     focus(prompt, 1)
     prompt.class, prompt.address, prompt.input = "WBP_Console_EventOption_C", window:GetAddress(), list:GetAddress()
@@ -384,35 +394,111 @@ end
 
 -- Topics: things to bring up with an NPC once they've had their say. The talk list offers them two at a time, the
 -- last row being the game's own "Next" or "Exit", so every language the game ships already has those words.
+-- Several mods can give one NPC topics and they share one list: every copy of this library writes its topics into
+-- the menu tree as entries holding their text, everyone reads the same entries in the same order, the copy owning
+-- the first topic opens the list, and each row carries its topic's place in that order so every copy can tell when
+-- one of its own was picked.
 local EXIT, NEXT = "MenuItemName_210119", "MenuKeyGuide_52"
+local TOPIC = "ModTopic_"
 -- How long a list waits for the talk it follows to start before it stops waiting, in seconds.
 local TALK_START_WAIT = 5
-local topics = {} -- by NPC ID, in the order they were added
+local topics = {} -- this copy's, by NPC ID and then by id
+local topicOrder = {} -- this copy's ids for each NPC, in the order they were added
+local topicsInstalled = true
+local talkingWith -- the NPC this player's latest talk was with
+
+local function topicKey(npc, id)
+    return TOPIC .. npc .. "_" .. id
+end
+
+local function installTopics()
+    if topicsInstalled then
+        return
+    end
+    local game = FindFirstOf("RODGameInstance")
+    if not valid(game) or not valid(game.UiConfig) then
+        return
+    end
+    topicsInstalled = true
+    eachMap(game.UiConfig, function(map, found, base)
+        if not base then
+            return
+        end
+        for npc in pairs(topics) do
+            for _, id in ipairs(topicOrder[npc]) do
+                if not found[topicKey(npc, id)] then
+                    map:Add(FName(topicKey(npc, id)), found[PLACES.chest])
+                end
+            end
+        end
+        map:ForEach(function(key, value)
+            local name = key:get():ToString()
+            for npc, own in pairs(topics) do
+                local id = name:sub(#topicKey(npc, "") + 1)
+                if name:sub(1, #topicKey(npc, "")) == topicKey(npc, "") and own[id] then
+                    value:get().MenuKind = 0
+                    value:get().MenuItemContent.ContentText = FText(own[id].text)
+                end
+            end
+        end)
+    end)
+end
+
+-- Every mod's topics for one NPC, in the menu tree's order, which reads the same from every copy.
+local function sharedTopics(npc)
+    local list = {}
+    local prefix = topicKey(npc, "")
+    eachMap(FindFirstOf("RODGameInstance").UiConfig, function(map, _, base)
+        if base then
+            map:ForEach(function(key, value)
+                local name = key:get():ToString()
+                if name:sub(1, #prefix) == prefix then
+                    list[#list + 1] = { id = name:sub(#prefix + 1), text = value:get().MenuItemContent.ContentText:ToString() }
+                end
+            end)
+        end
+    end)
+    return list
+end
 
 local function offer(npc, page, afterTalk)
-    local list = topics[npc]
+    local list = sharedTopics(npc)
     local first = (page - 1) * (TALK_ROWS - 1) + 1
     local last = math.min(first + TALK_ROWS - 2, #list)
-    local options, shown = {}, {}
+    local options, places = {}, {}
     for i = first, last do
         options[#options + 1] = list[i].text
-        shown[#shown + 1] = list[i]
+        places[#places + 1] = i
     end
     local more = last < #list
     options[#options + 1] = resolve(more and NEXT or EXIT)
     queue[#queue + 1] = {
         talk = true,
         options = options,
+        places = places,
         talkStarts = afterTalk and os.clock() + TALK_START_WAIT or nil,
         answer = function(index)
-            if shown[index] then
-                shown[index].pick(npc)
-            elseif more then
+            if not places[index] and more then
                 offer(npc, page + 1)
             end
         end,
         cancel = function() end,
     }
+end
+
+-- Confirm on a talk list, heard by every copy: whichever owns the topic on the focused row takes it.
+local function topicPicked(list)
+    local npc = talkingWith
+    if not npc or not topics[npc] then
+        return
+    end
+    local row = list.ListAllItems[list.CurrentIndex + 1]
+    local place = row and row:GetItemIndex() - TOPIC_ROWS
+    local topic = place and place >= 1 and sharedTopics(npc)[place]
+    local own = topic and topics[npc][topic.id]
+    if own then
+        picks[#picks + 1] = { pick = function() own.pick(npc) end }
+    end
 end
 
 -- The Start Menu gets one more row on its rail, after the game's own, opening the home page. The rail's lists
@@ -600,6 +686,7 @@ end
 
 local function pump()
     install()
+    installTopics()
     local window = current and alive(current.class, current.address)
     if current and not (window and window:IsInViewport()) then
         -- Torn down without a close, as a load does to every window.
@@ -664,8 +751,15 @@ local function hook()
     RegisterHook("/Script/ROD.RODAvatarCharacter:ServerPlayGeneralEvent", function(self, target)
         local player = next(topics) and controller()
         local npc = player and target:get()
-        if npc and valid(npc) and self:get():GetAddress() == player.Pawn:GetAddress() and topics[npc:GetNPCID()] then
-            offer(npc:GetNPCID(), 1, true)
+        if not (npc and valid(npc) and self:get():GetAddress() == player.Pawn:GetAddress()) then
+            return
+        end
+        talkingWith = npc:GetNPCID()
+        installTopics()
+        -- One list for everyone: only the copy that owns the NPC's first topic opens it.
+        local first = sharedTopics(talkingWith)[1]
+        if first and topics[talkingWith] and topics[talkingWith][first.id] then
+            offer(talkingWith, 1, true)
         end
     end)
     RegisterHook("/Script/ROD.RODMenuWidgetBase:InitializeMenuWidget", function(self)
@@ -765,6 +859,9 @@ local function hook()
             end
             return
         end
+        if button == ACCEPT and widget:GetFName():ToString() == "EventOptionList" then
+            topicPicked(widget)
+        end
         local prompt = current
         if not prompt or widget:GetAddress() ~= prompt.input then
             return
@@ -855,23 +952,20 @@ end
 ---@field text string what the player brings up, as a short line
 ---@field pick fun(npc: integer) called once the list has closed, with which NPC it was; ask or say something here
 
----Gives an NPC something to talk about. Once their own talk is over, the game's talk list offers this mod's topics
----for them, two at a time, in the order they were added, ending on "Next" or "Exit"; Back leaves too. Another mod's
----topics for the same NPC come up in a list of their own after this one closes.
+---Gives an NPC something to talk about. Once their own talk is over, the game's talk list offers every topic any mod
+---gave them, two at a time, in the order they were added, ending on "Next" or "Exit"; Back leaves too.
 ---@param topic AincradTopic
 function Menus.topic(topic)
     hook()
     for _, npc in ipairs(type(topic.npc) == "table" and topic.npc or { topic.npc }) do
-        local list = topics[npc] or {}
-        topics[npc] = list
-        local index = #list + 1
-        for i, other in ipairs(list) do
-            if other.id == topic.id then
-                index = i
-            end
+        topics[npc] = topics[npc] or {}
+        topicOrder[npc] = topicOrder[npc] or {}
+        if not topics[npc][topic.id] then
+            table.insert(topicOrder[npc], topic.id)
         end
-        list[index] = topic
+        topics[npc][topic.id] = topic
     end
+    topicsInstalled = false
 end
 
 ---Writes a line in the side feed, where the game says things like "A party member has fallen unconscious", with
