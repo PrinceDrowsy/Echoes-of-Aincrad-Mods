@@ -5,6 +5,7 @@
 -- It also keeps Aincrad's calendar: see AincradCalendar.lua.
 local Foundation = require("AincradFoundation")
 local Calendar = require("AincradCalendar")
+local Menus = require("AincradMenus")
 local mod = Foundation.new("CardinalsErrand")
 
 local FIRST_ID = 90000
@@ -20,6 +21,23 @@ local settled -- the game state every modded story was already running in, so th
 -- The calendar's clock: the game state it runs in, the time of day it last wrote, and when. held means a story scene
 -- set the time and real dates leave it be until the next load.
 local clock = {}
+local asked -- the game state the calendar question was put in, so it's asked once a load
+
+-- The question and the date line, in the two languages the calendar speaks.
+local WORDS = {
+    en = {
+        question = "Which calendar should this save follow?\n<GMYellow>Real dates</> follow your PC's date and clock. "
+            .. "On <GMYellow>Aincrad days</>, a day goes by in 36 minutes.",
+        options = { "Real dates", "Aincrad days" },
+        today = "Today is <GMYellow>%s</> in Aincrad.",
+    },
+    ja = {
+        question = "このセーブデータの暦を選んでください。\n<GMYellow>現実の日付</>はPCの日付と時計どおりに、"
+            .. "<GMYellow>アインクラッドの日々</>は1日36分で進みます。",
+        options = { "現実の日付", "アインクラッドの日々" },
+        today = "今日のアインクラッドは<GMYellow>%s</>。",
+    },
+}
 
 local function readStories()
     local manage = StaticFindObject(STORIES)
@@ -121,13 +139,27 @@ local function keepCalendar(state)
         return
     end
     local mode = state:GetSubStoryProgress(MODE)
-    local day = (mode == Calendar.REAL or mode == Calendar.AINCRAD) and runClock(state, mode) or nil
+    local chosen = mode == Calendar.REAL or mode == Calendar.AINCRAD
+    if not chosen and asked ~= state then
+        asked = state
+        local words = WORDS[Calendar.language()]
+        Menus.ask({
+            text = words.question,
+            options = words.options,
+            answer = function(pick)
+                Calendar.choose(pick == 1 and Calendar.REAL or Calendar.AINCRAD)
+            end,
+        })
+    end
+    local day = chosen and runClock(state, mode) or nil
     -- Pretending only changes what mods see today: the save's own calendar runs on underneath, untouched.
     day = pretendDay() or day
     if day and state.RODWorldTimeDay ~= day then
         state.RODWorldTimeDay = day
         local date = Calendar.date(day)
         Calendar.mark(state, date)
+        local language = Calendar.language()
+        Menus.notice(WORDS[language].today:format(Calendar.format(date, language)))
         mod.log("calendar: " .. Calendar.format(date) .. ", " .. date.year)
     end
 end
