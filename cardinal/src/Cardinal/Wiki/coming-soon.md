@@ -1,13 +1,13 @@
 # More pages coming soon
 
-The wiki is brand new, so for now it has the GitHub guide and the first canon lore pages. These are on their way:
+The wiki is brand new, so for now it has the GitHub guide, your first NPC, the frameworks and the first canon lore pages. These are on their way:
 
 - **Getting started:** setup, your first project, and building a mod
 - **Tables and values:** what the game's tables do, and changing many values at once
 - **Text and translating**
 - **New items, towns and creator parts**
-- **NPCs, conversations and barks:** with the bark catalogue, so you can listen to every voice line right here
-- **Quests and choices**
+- **The bark catalogue,** so you can listen to every voice line right here
+- **Quests in depth:** the quest page, rewards and enemy groups
 - **The Seed:** textures, hair and outfits
 - **More frameworks:** menus in the game's own windows. They join the [Aincrad Calendar](calendar) and [hangers](hangers), so your mod plays nicely with everyone else's
 - **Co-op:** keeping your mod safe to play together
