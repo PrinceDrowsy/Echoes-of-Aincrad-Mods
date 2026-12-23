@@ -22,7 +22,7 @@ public sealed record CalendarDays(int First, int Last, int? Weekday)
 
     /// <summary>The tree months in English, Pine for January to Holly for December.</summary>
     public static readonly IReadOnlyList<string> Months =
-        ["Pine", "Plum", "Acacia", "Cherry", "Oak", "Myrtle", "Willow", "Cinnamon", "Hazel", "Ash", "Cypress", "Holly"];
+        ["Pine", "Maple", "Acacia", "Cherry", "Oak", "Myrtle", "Willow", "Cinnamon", "Hazel", "Ash", "Cypress", "Holly"];
 
     static readonly string[] Weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
@@ -88,7 +88,7 @@ public sealed record CalendarDays(int First, int Last, int? Weekday)
 
     static CalendarDays Span(int month, int day, int days)
     {
-        // Counted in a leap year: a span over Plum 29 is a day shorter in the other years, which beats losing the 29th.
+        // Counted in a leap year: a span over Maple 29 is a day shorter in the other years, which beats losing the 29th.
         var last = new DateTime(2024, month, day, 0, 0, 0, DateTimeKind.Unspecified).AddDays(days - 1);
         return new CalendarDays(month * 100 + day, last.Month * 100 + last.Day, null);
     }

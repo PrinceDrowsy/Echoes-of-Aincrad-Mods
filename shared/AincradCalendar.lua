@@ -80,7 +80,7 @@ Calendar.SAVE_WEEKDAY = "AincradCalendarWeekday"
 -- Japanese is katakana, the way players and townsfolk write it; elves use the kanji. English is the fallback.
 local MONTHS = {
     { en = "Pine", ja = "マツ", kanji = "松" },
-    { en = "Plum", ja = "ウメ", kanji = "梅" },
+    { en = "Maple", ja = "カエデ", kanji = "楓" },
     { en = "Acacia", ja = "アカシア", kanji = "金合歓" },
     { en = "Cherry", ja = "サクラ", kanji = "桜" },
     { en = "Oak", ja = "カシワ", kanji = "柏" },
