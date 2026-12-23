@@ -16,7 +16,7 @@ Each save picks one, the first time it loads with the calendar:
 - **Real dates:** today's date and your PC's clock, sun included. Evening in your room is evening in Aincrad.
 - **Aincrad days:** a day goes by in 36 minutes, the game's own clock speed, with day and night in towns too. A save that already has some progress starts on the day the books' front line reached its highest floor, so a player who just opened floor 2 lands in early December 2022. After that it's their own Aincrad, and it drifts from the books as they clear floors early or late.
 
-Story scenes that need a time of day still get it. In co-op everyone follows the host's date, and a guest's own save never changes.
+A save can switch later with the **Calendar** row on the chest in its room. The date jumps, and going back to Aincrad days picks up where they left off. Story scenes that need a time of day still get it. In co-op everyone follows the host's date, and a guest's own save never changes.
 
 ## Lines on a date
 
