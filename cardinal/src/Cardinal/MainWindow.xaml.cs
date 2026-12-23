@@ -100,6 +100,8 @@ public partial class MainWindow : Window
         choosingLanguage = false;
         HookKindBox.ItemsSource = Enum.GetValues<HookKind>().Select(k => k.ToString().ToLowerInvariant()).Prepend("all").ToList();
         HookKindBox.SelectedIndex = 0;
+        WikiPages.ItemsSource = Wiki.Pages;
+        WikiPages.SelectedIndex = 0;
         Map.Hover += text => Status.Text = text;
         Closing += ConfirmClose;
         Closed += (_, _) => game?.Dispose();
@@ -707,6 +709,20 @@ public partial class MainWindow : Window
         ShowSteps();
         ShowText();
         Status.Text = "Removed the line. The scene runs on as it did before it.";
+    }
+
+    void WikiPageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (WikiPages.SelectedItem is Wiki.Page page)
+            WikiView.Document = Wiki.Render(page, OpenWikiLink);
+    }
+
+    void OpenWikiLink(string target)
+    {
+        if (Wiki.Pages.FirstOrDefault(p => p.Name == target) is { } page)
+            WikiPages.SelectedItem = page;
+        else
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
 
     async void TabChanged(object sender, SelectionChangedEventArgs e)

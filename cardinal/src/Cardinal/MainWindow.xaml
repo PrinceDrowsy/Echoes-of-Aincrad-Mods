@@ -102,6 +102,14 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="Wiki">
+                <DockPanel>
+                    <ListBox x:Name="WikiPages" DockPanel.Dock="Left" Width="220" Margin="12,12,0,12" DisplayMemberPath="Title"
+                             SelectionChanged="WikiPageChanged" />
+                    <FlowDocumentScrollViewer x:Name="WikiView" IsToolBarVisible="False" />
+                </DockPanel>
+            </TabItem>
+
             <TabItem Header="Tables" x:Name="TablesTab" IsEnabled="False">
                 <Grid>
                     <Grid.ColumnDefinitions>

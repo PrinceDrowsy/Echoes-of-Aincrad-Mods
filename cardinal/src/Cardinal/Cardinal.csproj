@@ -24,6 +24,10 @@
     <ProjectReference Include="..\Cardinal.Core\Cardinal.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Wiki\*.md" LogicalName="Cardinal.Wiki.%(Filename).md" />
+  </ItemGroup>
+
   <!-- retoc (MIT) builds the mods and ships beside Cardinal.exe. It isn't committed; point RetocExe at a copy if it lives elsewhere. -->
   <PropertyGroup>
     <RetocExe Condition="'$(RetocExe)' == ''">$(MSBuildThisFileDirectory)..\..\..\tools\retoc\retoc.exe</RetocExe>
