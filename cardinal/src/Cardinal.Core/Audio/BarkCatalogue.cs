@@ -101,7 +101,7 @@ public static partial class BarkCatalogue
         line.IndexOf(": ", StringComparison.Ordinal) is > 0 and < 40 and var colon && !line[..colon].Contains('\n') ? line[..colon] : null;
 
     // {Rep_PartnerName_IOM} stands for a partner's name, which lives in the main table as PartnerName_IOM.
-    // Iori is one girl who played as a guy before the hand mirror, so the game files her twice, IOF and IOM, one per
+    // Iori is a girl who played as a guy before the hand mirror, so the game files her twice, IOF and IOM, one per
     // voice, and only that last letter tells them apart. Pairs like that say their voice out loud, so nobody hands a
     // line the wrong one. (・_・;)
     static string Named(string label, Dictionary<string, string> text)
