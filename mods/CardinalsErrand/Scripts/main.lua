@@ -88,7 +88,8 @@ local function runClock(state, mode)
     local now = os.clock()
     local live = state.RODWorldTimeSec
     -- A scene that sets a time of its own jumps far further than one step of ours ever could.
-    local loaded = clock.state ~= state:GetAddress()
+    -- A load, or a switch of calendar, starts the clock afresh.
+    local loaded = clock.state ~= state:GetAddress() or clock.mode ~= mode
     local scene = not loaded and math.abs(live - clock.sec) > state.RODWorldTimeSpeed * CHECK_MS / 500
     local sec
     if mode == Calendar.REAL then
@@ -122,7 +123,7 @@ local function runClock(state, mode)
         state.RODWorldTimeSec = sec
         state.RODWorldTimeCtrl = sec
     end
-    clock.state, clock.sec, clock.at = state:GetAddress(), sec or live, now
+    clock.state, clock.mode, clock.sec, clock.at = state:GetAddress(), mode, sec or live, now
     return day
 end
 
