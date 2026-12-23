@@ -988,6 +988,111 @@ local function iconOf(wrapper)
     end
 end
 
+local function mainList()
+    local manager = ui()
+    local menu = manager and manager:GetCurrentMenuWidget()
+    if valid(menu) and menu:IsA(StaticFindObject("/Script/ROD.RODConsoleMainMenuWidgetBase")) then
+        return menu.MainMenu_List
+    end
+end
+
+-- Opening a submenu, the Start Menu plays its select animation: every row but the chosen one fades its icon (the
+-- icon's inner MenuIcon panel) and every row fades its frame (the wrapper's Around_Menu grid); the back animation
+-- brings them back, and the menu's own opening and closing animate the rows too. Rows the game didn't build aren't in those animations, so while one plays, this copies a game
+-- row's values onto the framework's rows a few dozen times a second, and they fade with the same timing and curve.
+-- The rail's animations are its list's: select and back, their full-screen versions, and the menu opening and closing.
+local RAIL_LIST_CLASS = "/Game/ROD/Widget/Console/MainMenu/WBP_Console_MainMenu_List.WBP_Console_MainMenu_List_C"
+local RAIL_ANIMATIONS = {
+    "PlaySelectAnimation", "PlayBackAnimation", "PlaySelectFullAnimation", "PlayBackFullAnimation",
+    "PlayMenuOpenAnimation", "PlayMenuCloseAnimation",
+}
+local FOLLOW_MS, FOLLOW_STEPS = 30, 40
+-- EMenuItemState::Current, the row a submenu is opened from, which the select animation keeps.
+local CURRENT_ROW = 2
+local following = false
+
+local function frameOf(wrapper)
+    for i = 0, wrapper:GetChildrenCount() - 1 do
+        local child = wrapper:GetChildAt(i)
+        if child:GetFName():ToString():sub(1, 11) == "Around_Menu" then
+            return child
+        end
+    end
+end
+
+local function follow()
+    if following then
+        return
+    end
+    following = true
+    local steps = 0
+    LoopAsync(FOLLOW_MS, function()
+        steps = steps + 1
+        ExecuteInGameThread(function()
+            -- A submenu is the current menu by now, so the Start Menu is found as the one the game's component owns.
+            local list
+            for _, menu in ipairs(FindAllOf(MAIN_MENU) or {}) do
+                local ok, owner = pcall(function() return menu.ParentComponent:Get() end)
+                if ok and valid(owner) then
+                    list = menu.MainMenu_List
+                end
+            end
+            if not list then
+                return
+            end
+            local model
+            for i = 0, 5 do
+                local item = list["Item_" .. i]
+                if item.MenuItemState ~= CURRENT_ROW then
+                    model = item
+                    break
+                end
+            end
+            if not model then
+                return
+            end
+            local fade = find(model.WidgetTree.RootWidget, "MenuIcon"):GetRenderOpacity()
+            local frame = frameOf(model.Slot.Parent)
+            local frameFade = frame and frame:GetRenderOpacity() or fade
+            for _, address in pairs(placed) do
+                local icon = alive("WBP_Console_MainMenu_MenuIcon_C", address)
+                if icon then
+                    local wrapper = icon:GetParent()
+                    find(icon.WidgetTree.RootWidget, "MenuIcon"):SetRenderOpacity(fade)
+                    local own = frameOf(wrapper)
+                    if own then
+                        own:SetRenderOpacity(frameFade)
+                    end
+                    for i = 0, wrapper:GetChildrenCount() - 1 do
+                        local child = wrapper:GetChildAt(i)
+                        if child:IsA(StaticFindObject("/Script/UMG.SizeBox")) then
+                            child:SetRenderOpacity(fade)
+                        end
+                    end
+                end
+            end
+        end)
+        if steps >= FOLLOW_STEPS then
+            following = false
+            return true
+        end
+        return false
+    end)
+end
+
+local animationsHooked = false
+
+-- The menu's blueprint only exists once a Start Menu has been made, so its animations are hooked then.
+local function hookAnimations()
+    if animationsHooked then
+        return
+    end
+    animationsHooked = true
+    for _, animation in ipairs(RAIL_ANIMATIONS) do
+        RegisterHook(RAIL_LIST_CLASS .. ":" .. animation, follow)
+    end
+end
+
 local function addRow(menu, kind)
     local name = kind == "messages" and MESSAGES_NAME or HOME_NAME
     local box = menu.MainMenu_List.Item_0.Slot.Parent.Slot.Parent
@@ -1041,6 +1146,7 @@ local function addRow(menu, kind)
         icon.IconImage:SetBrushFromTexture(picture, false)
     end
     placed[kind] = icon:GetAddress()
+    hookAnimations()
 end
 
 local function wantedRows()
@@ -1135,13 +1241,6 @@ local function focusRow(list, rows, target)
     target.icon:SetUserFocus(controller())
 end
 
-local function mainList()
-    local manager = ui()
-    local menu = manager and manager:GetCurrentMenuWidget()
-    if valid(menu) and menu:IsA(StaticFindObject("/Script/ROD.RODConsoleMainMenuWidgetBase")) then
-        return menu.MainMenu_List
-    end
-end
 
 -- Up or Down pressed on an added row: the game ignores those, so this moves along the rail, wrapping at the ends.
 local function stepRail(widget, step, kind)
