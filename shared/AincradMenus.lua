@@ -5,7 +5,8 @@ local Menus = {}
 
 local LIBRARY = "/Script/ROD.Default__RODWidgetBPFunctionLibrary"
 local OPTION = "/Game/ROD/Widget/Cockpit/Information/WBP_DialogWindow_OptionItem.WBP_DialogWindow_OptionItem_C"
--- A stock Confirm/Back window with no text of its own, so nothing of the game's flashes up before the mod's text goes in.
+-- A stock Confirm/Back window with no text of its own, so nothing of the game's flashes up before the mod's
+-- text goes in.
 -- The game's own dialog window would be the obvious pick, but it runs a native countdown that answers for you
 -- after 20 seconds. Bossy. (￣ヘ￣)
 local HOST = "MenuItemName_040202"
@@ -716,7 +717,8 @@ end
 
 ---@class AincradEntry
 ---@field id string names the entry for every mod at once, so make it yours: `"aincradLife.cook"`, never `"cook"`
----@field at AincradPlace which menu gets the row: the game's own (in every town and every variant of it), or "home", the framework's page behind its own row in the Start Menu
+---@field at AincradPlace which menu gets the row: the game's own (in every town and every variant of it), or
+---"home", the framework's page behind its own row in the Start Menu
 ---@field text string the row's name
 ---@field caption? string the small line under it
 ---@field pick fun() called once the menu has closed, with the hero free again; ask something or open a page here
