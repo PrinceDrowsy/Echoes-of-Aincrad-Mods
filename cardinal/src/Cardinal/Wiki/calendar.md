@@ -29,6 +29,10 @@ In Cardinal, a new line can wait for a day: `new line ... --on christmasEve`. It
 
 It's checked with the game's own story steps, so there's no script to write. Players without the calendar simply never hear the line, and nothing breaks.
 
+## Goods on a date
+
+In the Shops window, tick **Only on** before **Sell it here**, and the shop sells that item on those days only: festival treats on Holly 24, a market stall on Saturdays. It takes the same days as lines. Patch hands the list to Errand, which puts the goods on the shelf when their day comes and takes them off again afterwards, never while a shop is open. So players need to run Patch after installing, the same as for mod items. Give the item a price, or it shows as -1 Col. (◕ᴗ◕✿)
+
 ## In Lua
 
 Put `local Calendar = require("AincradCalendar")` at the top of your script. The editor autocompletes the rest. (ﾉ´ヮ`)ﾉ*: ･ﾟ
