@@ -2,15 +2,23 @@
 -- main story scene, and a save that's already past that scene would never meet a modded NPC at all.
 -- Side stories numbered from 90000 are the mods' own: each one still unstarted when a save loads begins at its
 -- first step, the same way a main story scene would start it.
+-- It also keeps Aincrad's calendar: see AincradCalendar.lua.
 local Foundation = require("AincradFoundation")
+local Calendar = require("AincradCalendar")
 local mod = Foundation.new("CardinalsErrand")
 
 local FIRST_ID = 90000
 local CHECK_MS = 3000
 local STORIES = "/Game/ROD/DataAssets/Story/Sub/DA_SubStoryManage.DA_SubStoryManage"
 
+-- The calendar rides in the save's side story map too, under names no story uses. The game keeps entries it has
+-- no story for, the same way it keeps a removed mod's stories.
+local MODE = FName("AincradCalendarMode")
+local SAVED_DAY = FName("AincradCalendarDay")
+local REAL, AINCRAD = 1, 2
+
 local firstSteps -- story id -> its first step's progress, read once a session
-local settled -- the game state every modded story was already running in, so the check can rest until a save loads
+local settled -- the game state every modded story was already running in, so they rest until a save loads
 
 local function readStories()
     local manage = StaticFindObject(STORIES)
@@ -31,6 +39,54 @@ local function readStories()
     mod.log(count .. " modded side stories found")
 end
 
+local function startStories(state)
+    if not firstSteps then
+        readStories()
+        if not firstSteps then
+            return
+        end
+    end
+    for id, progress in pairs(firstSteps) do
+        if state:GetSubStoryProgress(FName(id)) < 0 then
+            state:K2_UpdateSubStoryProgress(FName(id), progress)
+            mod.log("started side story " .. id .. " at step " .. progress)
+        end
+    end
+    settled = state
+end
+
+-- Only the host (or a solo player) has a game mode. A guest's game state holds the host's world, so a guest
+-- writing here would scribble the host's day into their own save. Guests just read the day the host sends. (｀・ω・´)
+local function keepCalendar(state)
+    if not FindFirstOf("RODGameMode_World"):IsValid() then
+        return
+    end
+    local mode = state:GetSubStoryProgress(MODE)
+    local day
+    if mode == REAL then
+        local now = os.date("*t")
+        day = Calendar.dayOf(now.year, now.month, now.day)
+    elseif mode == AINCRAD then
+        -- The game's counter only moves forward from the saved day, one midnight at a time, so the larger one
+        -- is today. Anything smaller is the game's own count from a fresh load.
+        local saved = state:GetSubStoryProgress(SAVED_DAY)
+        if saved < Calendar.BETA_START then
+            return -- no starting day picked yet
+        end
+        day = math.max(saved, state.RODWorldTimeDay)
+        if day ~= saved then
+            state:K2_UpdateSubStoryProgress(SAVED_DAY, day)
+        end
+    else
+        return
+    end
+    if state.RODWorldTimeDay ~= day then
+        state.RODWorldTimeDay = day
+        local date = Calendar.date(day)
+        mod.log("calendar: " .. Calendar.format(date) .. ", " .. date.year)
+    end
+end
+
 LoopAsync(CHECK_MS, function()
     ExecuteInGameThread(function()
         mod.refreshSettings()
@@ -43,22 +99,10 @@ LoopAsync(CHECK_MS, function()
         if not (controller and controller:IsValid() and controller.Pawn:IsValid() and state and state:IsValid()) then
             return
         end
-        if state == settled then
-            return
+        if state ~= settled then
+            startStories(state)
         end
-        if not firstSteps then
-            readStories()
-            if not firstSteps then
-                return
-            end
-        end
-        for id, progress in pairs(firstSteps) do
-            if state:GetSubStoryProgress(FName(id)) < 0 then
-                state:K2_UpdateSubStoryProgress(FName(id), progress)
-                mod.log("started side story " .. id .. " at step " .. progress)
-            end
-        end
-        settled = state
+        keepCalendar(state)
     end)
     return false
 end)
