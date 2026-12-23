@@ -140,20 +140,155 @@ local function write(text)
     end
 end
 
+-- Rows on the game's own menus: the chest, merchant, smithy and quest terminal all come from one tree of entries
+-- (UiConfig's GenericMenuContentMap), so an entry of a mod's is a copy of a stock one with no menu of its own to
+-- open. Picking it just closes the menu, the way a pick that opens nothing does, and the mod takes it from there.
+local STRINGS = "/Game/ROD/DataAssets/StringTable/ST_GeneralLocalizeList.ST_GeneralLocalizeList"
+local MAPS = { "GenericMenuContentMap", "DLC1GenericMenuContentMap", "DLC2GenericMenuContentMap" }
+-- Each place by the row its menus already start with: every chest (with the skill page, with costumes, DLC 1's
+-- with sewing) opens on Growth, so one name covers all eight of them.
+local PLACES = {
+    chest = "MenuChestGrow",
+    merchant = "MenuMerchantBuy",
+    smithy = "MenuBlacksmithEnhance",
+    terminal = "MenuQuestSelect",
+}
+local PREFIX = "Mod_"
+
+-- By key, plus the keys in the order they were added: rows keep that order on screen.
+local entries, order, installed = {}, {}, true
+local shown -- the open menu's address and its rows of ours by row index
+local picks = {}
+
+local function eachMap(config, use)
+    for _, name in ipairs(MAPS) do
+        local ok, map = pcall(function() return config[name] end)
+        if ok and map ~= nil then
+            local found = {}
+            map:ForEach(function(key, value)
+                found[key:get():ToString()] = value:get()
+            end)
+            use(map, found)
+        end
+    end
+end
+
+-- Every mod's entries go to the end of the menus, all variants at once, so whatever is open ends on the same rows
+-- in the same order. That shared tail is how each copy of this library finds its own rows again.
+local function install()
+    if installed then
+        return
+    end
+    local game = FindFirstOf("RODGameInstance")
+    if not valid(game) or not valid(game.UiConfig) then
+        return
+    end
+    installed = true
+    eachMap(game.UiConfig, function(map, found)
+        for _, key in ipairs(order) do
+            local template = found[PLACES[entries[key].at]]
+            if template and not found[key] then
+                map:Add(FName(key), template)
+            end
+        end
+    end)
+    eachMap(game.UiConfig, function(_, found)
+        for key in pairs(entries) do
+            local mine = found[key]
+            if mine then
+                mine.MenuKind = 0
+                mine.MenuItemContent.ContentText = FText("")
+                mine.MenuItemContent.ContentCaption = FText("")
+            end
+        end
+        for _, parent in pairs(found) do
+            local children = parent.MenuContentNames
+            local count = children:GetArrayNum()
+            if count > 0 then
+                local first, has = children[1]:ToString(), {}
+                for i = 1, count do
+                    has[children[i]:ToString()] = true
+                end
+                for _, key in ipairs(order) do
+                    if PLACES[entries[key].at] == first and not has[key] then
+                        count = count + 1
+                        children[count] = FName(key)
+                    end
+                end
+            end
+        end
+    end)
+end
+
+local function resolve(key)
+    return StaticFindObject("/Script/Engine.Default__KismetTextLibrary"):TextFromStringTable(FName(STRINGS), key):ToString()
+end
+
+-- Called as a menu is built, after its list of rows is made and before the rows are drawn from it, which is the
+-- one moment our texts go in without a blank frame. The texts of the game's own rows are resolved by then, so the
+-- first one says which place this is, in whatever language the game is in.
+local function label(menu)
+    shown = nil
+    local items = menu.MenuItems
+    local count = items:GetArrayNum()
+    if count == 0 then
+        return
+    end
+    local firstText = items[1].ContentText:ToString()
+    local game = FindFirstOf("RODGameInstance")
+    eachMap(game.UiConfig, function(_, found)
+        if shown then
+            return
+        end
+        for _, parent in pairs(found) do
+            local children = parent.MenuContentNames
+            local total = children:GetArrayNum()
+            local first = total > 0 and found[children[1]:ToString()]
+            if first and resolve(first.MenuItemContent.ContentText:ToString()) == firstText then
+                local tail = {}
+                for i = total, 1, -1 do
+                    local name = children[i]:ToString()
+                    if name:sub(1, #PREFIX) ~= PREFIX then
+                        break
+                    end
+                    table.insert(tail, 1, name)
+                end
+                shown = { menu = menu:GetAddress(), rows = {} }
+                for i, key in ipairs(tail) do
+                    local index = count - #tail + i
+                    local entry = entries[key]
+                    if entry and index >= 1 then
+                        items[index].ContentText = FText(entry.text)
+                        items[index].ContentCaption = FText(entry.caption or "")
+                        shown.rows[index - 1] = entry
+                    end
+                end
+                return
+            end
+        end
+    end)
+end
+
 local function pump()
+    install()
     if current and not (valid(current.window) and current.window:IsInViewport()) then
         -- Torn down without a close, as a load does to every window.
         table.insert(queue, 1, current)
         current = nil
     end
-    if current or (#queue == 0 and #notices == 0) or not free() then
+    if current or (#queue == 0 and #notices == 0 and #picks == 0) or not free() then
         return
+    end
+    local picked = picks
+    picks = {}
+    for _, entry in ipairs(picked) do
+        entry.pick()
     end
     for _, text in ipairs(notices) do
         write(text)
     end
     notices = {}
-    if #queue > 0 then
+    if #queue > 0 and not current then
         open(table.remove(queue, 1))
     end
 end
@@ -180,12 +315,27 @@ local function hook()
     end
     hooked = true
     run()
+    RegisterHook("/Script/ROD.RODMenuWidgetBase:InitializeMenuWidget", function(self)
+        local menu = self:get()
+        if next(entries) and menu:IsA(StaticFindObject("/Script/ROD.RODGimmickMenuWidgetBase")) then
+            label(menu)
+        end
+    end)
     RegisterHook("/Script/ROD.RODInputWidgetBase:OnInputButtonDown", function(self, _, kind)
-        local prompt = current
-        if not prompt or self:get():GetAddress() ~= prompt.window:GetAddress() then
+        local widget, button = self:get(), kind:get()
+        if shown and button == ACCEPT and widget:IsA(StaticFindObject("/Script/ROD.RODMenuItemWidgetBase")) then
+            local manager = ui()
+            local menu = manager and manager:GetCurrentMenuWidget()
+            local entry = shown.rows[widget:GetItemIndex()]
+            if entry and valid(menu) and menu:GetAddress() == shown.menu then
+                picks[#picks + 1] = entry
+            end
             return
         end
-        local button = kind:get()
+        local prompt = current
+        if not prompt or widget:GetAddress() ~= prompt.window:GetAddress() then
+            return
+        end
         if button == ACCEPT or button == BACK then
             prompt.pressed = button
             return
@@ -230,6 +380,30 @@ end
 function Menus.ask(prompt)
     hook()
     queue[#queue + 1] = prompt
+end
+
+---@alias AincradPlace "chest"|"merchant"|"smithy"|"terminal"
+
+---@class AincradEntry
+---@field id string names the entry for every mod at once, so make it yours: `"aincradLife.cook"`, never `"cook"`
+---@field at AincradPlace which of the game's menus gets the row, in every town and every variant of it
+---@field text string the row's name
+---@field caption? string the small line under it
+---@field pick fun() called once the menu has closed, with the hero free again; ask something or open a page here
+
+---Adds a row to one of the game's own menus: a chest, a merchant, a smithy or a quest terminal. It sits after the
+---game's rows and after any other mod's that came first, drawn like the rest, and picking it closes the menu and
+---calls `pick`. Rows go back to how the game had them on restart, so there's nothing to clean up.
+---@param entry AincradEntry
+function Menus.entry(entry)
+    assert(PLACES[entry.at], "a menu entry goes on a chest, merchant, smithy or terminal, not " .. tostring(entry.at))
+    hook()
+    local key = PREFIX .. entry.id
+    if not entries[key] then
+        order[#order + 1] = key
+    end
+    entries[key] = entry
+    installed = false
 end
 
 ---Writes a line in the side feed, where the game says things like "A party member has fallen unconscious", with
