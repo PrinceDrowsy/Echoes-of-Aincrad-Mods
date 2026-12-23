@@ -56,19 +56,11 @@ local function startStories(state)
     settled = state
 end
 
--- Only the host (or a solo player) has a game mode. A guest's game state holds the host's world, so a guest
--- writing here would scribble the host's day into their own save. Guests just read the day the host sends. (｀・ω・´)
-local function keepCalendar(state)
-    if not FindFirstOf("RODGameMode_World"):IsValid() then
-        return
-    end
-    local mode = state:GetSubStoryProgress(MODE)
-    if mode ~= Calendar.REAL and mode ~= Calendar.AINCRAD then
-        return
-    end
+-- Runs the save's clock one step and returns today, or nil for Aincrad days with no starting day yet.
+local function runClock(state, mode)
     local day = state:GetSubStoryProgress(SAVED_DAY)
     if mode == Calendar.AINCRAD and day < Calendar.BETA_START then
-        return -- no starting day picked yet
+        return nil
     end
     -- os.clock is wall time on Windows, which is what a clock wants; the 3 s loop only ever sees whole steps of it.
     local now = os.clock()
@@ -108,7 +100,31 @@ local function keepCalendar(state)
         state.RODWorldTimeCtrl = sec
     end
     clock.state, clock.sec, clock.at = state, sec or live, now
-    if state.RODWorldTimeDay ~= day then
+    return day
+end
+
+-- A modder's "pretend it's Holly 24" from config.lua, as YYYY-MM-DD; nil when it's off or makes no sense.
+local function pretendDay()
+    local year, month, day = tostring(mod.settings.PRETEND_DATE or ""):match("^(%d%d%d%d)-(%d%d?)-(%d%d?)$")
+    if not year then
+        return nil
+    end
+    local number = Calendar.dayOf(tonumber(year), tonumber(month), tonumber(day))
+    local date = Calendar.date(number)
+    return date.month == tonumber(month) and date.day == tonumber(day) and number or nil
+end
+
+-- Only the host (or a solo player) has a game mode. A guest's game state holds the host's world, so a guest
+-- writing here would scribble the host's day into their own save. Guests just read the day the host sends. (｀・ω・´)
+local function keepCalendar(state)
+    if not FindFirstOf("RODGameMode_World"):IsValid() then
+        return
+    end
+    local mode = state:GetSubStoryProgress(MODE)
+    local day = (mode == Calendar.REAL or mode == Calendar.AINCRAD) and runClock(state, mode) or nil
+    -- Pretending only changes what mods see today: the save's own calendar runs on underneath, untouched.
+    day = pretendDay() or day
+    if day and state.RODWorldTimeDay ~= day then
         state.RODWorldTimeDay = day
         local date = Calendar.date(day)
         Calendar.mark(state, date)
