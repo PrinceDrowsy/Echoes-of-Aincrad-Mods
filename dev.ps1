@@ -56,10 +56,15 @@ function Assert-GameClosed {
 function Copy-Mod([string]$Into) {
     if (-not (Test-Path "$PSScriptRoot\mods\$Name\Scripts\main.lua")) { throw "No mod named '$Name'." }
     $target = "$Into\$Name"
+    # Patch writes Errand's dated.lua and named.lua beside its scripts. A redeploy keeps them, or the game would
+    # forget every dated shelf and named item until the next Patch.
+    $patched = @(Get-ChildItem $target -File -ErrorAction SilentlyContinue | Where-Object Name -in 'dated.lua', 'named.lua' |
+        ForEach-Object { @{ Name = $_.Name; Bytes = [IO.File]::ReadAllBytes($_.FullName) } })
     if (Test-Path $target) { Remove-Item $target -Recurse -Force }
     New-Item -ItemType Directory -Force $Into | Out-Null
     Copy-Item "$PSScriptRoot\mods\$Name" $Into -Recurse
     Copy-Item "$PSScriptRoot\shared\*" "$target\Scripts"
+    foreach ($file in $patched) { [IO.File]::WriteAllBytes("$target\$($file.Name)", $file.Bytes) }
     $missing = Get-ChildItem "$target\Scripts" -Filter *.lua | Select-String 'require\("([^"]+)"\)' -AllMatches |
         ForEach-Object { $_.Matches.Groups[1].Value } | Where-Object { -not (Test-Path "$target\Scripts\$_.lua") } | Sort-Object -Unique
     if ($missing) { throw "$Name requires scripts that aren't in its folder: $($missing -join ', ')" }
