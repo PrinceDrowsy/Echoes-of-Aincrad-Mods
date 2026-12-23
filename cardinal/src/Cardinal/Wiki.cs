@@ -30,7 +30,7 @@ public static partial class Wiki
     }
 
     // The order they're listed in. Each one is Wiki/NAME.md.
-    static readonly string[] Names = ["github", "calendar", "lore", "lore-time", "coming-soon"];
+    static readonly string[] Names = ["github", "calendar", "lore", "lore-time", "lore-cooking", "coming-soon"];
 
     public static IReadOnlyList<Page> Pages { get; } = [.. Names.Select(Read)];
 
