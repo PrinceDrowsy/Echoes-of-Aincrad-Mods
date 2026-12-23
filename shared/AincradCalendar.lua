@@ -133,6 +133,13 @@ function Calendar.date(number)
     }
 end
 
+---"ja" when the game shows Japanese, "en" for everything else: the calendar has its words in those two.
+---@return "ja"|"en"
+function Calendar.language()
+    local culture = StaticFindObject("/Script/Engine.Default__KismetInternationalizationLibrary"):GetCurrentCulture():ToString()
+    return culture:sub(1, 2) == "ja" and "ja" or "en"
+end
+
 ---"Cherry 22", or "サクラの月22日" in Japanese.
 ---@param date AincradDate
 ---@param form? "en"|"ja"|"kanji"
