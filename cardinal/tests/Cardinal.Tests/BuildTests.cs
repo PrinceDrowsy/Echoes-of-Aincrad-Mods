@@ -457,6 +457,46 @@ public sealed class BuildTests(GameFixture fixture) : IDisposable
         Assert.Equal($"ItemCategory_Cost {number}", Shops.Read(modded, new ModProject()).First(s => s.Number == first.Number).Goods.Last());
     }
 
+    // Goods sold only on some days wait for Patch, which lists them for Errand instead of building them into the shop.
+    [Fact]
+    public void AShopSellsSomeGoodsOnlyOnTheirDays()
+    {
+        var game = fixture.Require();
+        fixture.ClearMods();
+        var project = new ModProject { Name = "Festival" };
+        var first = Shops.Read(game, project).First();
+        Assert.Throws<EditException>(() => Shops.Sell(game, fixture.Settings, project, first.Number, "ItemCategory_Cost 48", "someday"));
+        Shops.Sell(game, fixture.Settings, project, first.Number, "ItemCategory_Cost 48", "12-30+4");
+        Shops.Sell(game, fixture.Settings, project, first.Number, "ItemCategory_Cost 49");
+        Assert.Equal("12-30+4", Assert.Single(Shops.Read(game, project).First().On).Value);
+        Assert.True(project.NeedsPatch);
+
+        var binaries = Path.GetFullPath(Path.Combine(fixture.Settings.PaksFolder!, "..", "..", "Binaries"));
+        Directory.CreateDirectory(Path.GetDirectoryName(HangerPatch.DatedFile(fixture.Settings))!);
+        try
+        {
+            ModBuilder.Install(game, fixture.Settings, project, false);
+            Assert.False(HangerPatch.Build(fixture.Settings).NoErrand);
+            var cost = game.Provider.MappingsForGame!.Enums["EItemCategory"].Single(c => c.Value == "ItemCategory_Cost").Key;
+            var lua = File.ReadAllText(HangerPatch.DatedFile(fixture.Settings));
+            Assert.Contains($"list = \"ShopList[{first.Number}].Items\", fields = {{ Category = {cost}, ItemId = 48 }}, on = {{ month = 12, day = 30, days = 4 }}", lua);
+            Assert.DoesNotContain("ItemId = 49", lua);
+            using (var modded = Game.Open(fixture.Settings, true))
+                Assert.Equal(["ItemCategory_Cost 49"], Shops.Read(modded, new ModProject()).First(s => s.Number == first.Number).Goods.Skip(first.Goods.Count));
+
+            // Sold every day again, it leaves Errand's list, and with nothing dated left so does the list.
+            Shops.Sell(game, fixture.Settings, project, first.Number, "ItemCategory_Cost 48");
+            Assert.Empty(Shops.Read(game, project).First().On);
+            ModBuilder.Install(game, fixture.Settings, project, true);
+            HangerPatch.Build(fixture.Settings);
+            Assert.False(File.Exists(HangerPatch.DatedFile(fixture.Settings)));
+        }
+        finally
+        {
+            Directory.Delete(binaries, true);
+        }
+    }
+
     // A build that goes on top of the installed mods starts from their copies, so a table two mods change keeps both.
     [Fact]
     public void ABuildOverInstalledModsKeepsTheirChanges()

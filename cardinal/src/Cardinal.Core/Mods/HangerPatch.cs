@@ -1,13 +1,19 @@
+using Cardinal.Tables;
+
 namespace Cardinal.Mods;
 
-/// <summary>What Patch did for mod items: the number each one got on this PC, and the files it wrote (none without mod items).</summary>
-public sealed record HangerPatchResult(IReadOnlyDictionary<string, int> Numbers, IReadOnlyList<string> Files);
+/// <summary>
+/// What Patch did for mod items and dated entries: the number each item got on this PC, the files it wrote (none
+/// without either), and whether dated entries found no Cardinal's Errand to show them.
+/// </summary>
+public sealed record HangerPatchResult(IReadOnlyDictionary<string, int> Numbers, IReadOnlyList<string> Files, bool NoErrand = false);
 
 /// <summary>
 /// Mods that add items by name carry them as a manifest, since only the player's own PC knows every mod installed
 /// beside them. Patch reads all of them, picks every item's number (Hangers), and builds one more mod from them on
 /// top of everything installed, above every other mod, so a table two mods change keeps both. Same mods, same
 /// numbers, same bytes, on every PC. That's what co-op checks. (๑•̀ㅂ•́)و
+/// Entries only on some calendar days ride in the same manifests, and go to Cardinal's Errand instead of the build.
 /// </summary>
 public static class HangerPatch
 {
@@ -50,9 +56,12 @@ public static class HangerPatch
                 .Select(k => ModProject.FromBytes(provider.SaveAsset(k)) ?? throw new EditException($"{Path.GetFileNameWithoutExtension(k)}'s list of mod items can't be read."))
                 .ToList();
         if (manifests.Count == 0)
+        {
+            Dated(settings, []);
             return new HangerPatchResult(new Dictionary<string, int>(), []);
+        }
         if (settings.Problems().FirstOrDefault() is { } setup)
-            throw new EditException($"Mods that add items need Cardinal set up to place them. {setup}");
+            throw new EditException($"Mods that add items or sell goods only on some days need Cardinal set up for Patch. {setup}");
 
         using var game = Game.Open(settings, true);
         var numbers = Hangers.Numbers(game, manifests.SelectMany(m => m.Hangers).ToList());
@@ -61,9 +70,48 @@ public static class HangerPatch
         merged.Name = Name;
         merged.Priority = Priority;
         merged.Hangers = [];
-        if (merged.Changes == 0)
-            return new HangerPatchResult(numbers, []);
-        var files = ModBuilder.Build(game, settings, merged, mods, ModConflicts.Scan(settings));
-        return new HangerPatchResult(numbers, files);
+        var (dated, built) = merged.Split(CalendarDays.Dated);
+        var errand = Dated(settings, dated.AddedListEntries.Select(e => Lua(game, e)).ToList());
+        var files = built.Changes == 0 ? [] : ModBuilder.Build(game, settings, built, mods, ModConflicts.Scan(settings));
+        return new HangerPatchResult(numbers, errand is null ? files : [.. files, errand], dated.AddedListEntries.Count > 0 && errand is null);
     }
+
+    /// <summary>The list of dated entries Cardinal's Errand reads, beside its scripts.</summary>
+    public static string DatedFile(Settings settings) =>
+        Path.GetFullPath(Path.Combine(settings.PaksFolder!, "..", "..", "Binaries", "Win64", "ue4ss", "Mods", "CardinalsErrand", "dated.lua"));
+
+    // Writes Errand's list, or takes an old one away when nothing is dated any more. Returns the file, or null when
+    // there's nothing to write or no Errand to write it for.
+    static string? Dated(Settings settings, IReadOnlyList<string> entries)
+    {
+        var file = DatedFile(settings);
+        if (!Directory.Exists(Path.GetDirectoryName(file)))
+            return null;
+        if (entries.Count == 0)
+        {
+            File.Delete(file);
+            return null;
+        }
+        File.WriteAllText(file, "-- Written by Cardinal's Patch from every installed mod: entries only on some days, which Errand adds and\n" +
+                                "-- takes as the date turns. Patch writes it again each time, so changes here don't last.\nreturn {\n" +
+                                string.Concat(entries.Select(e => "    " + e + ",\n")) + "}\n");
+        return file;
+    }
+
+    // One entry as Lua: where its list is, its fields, and its days. Lua sets an item category by its number, so a
+    // category's name becomes the number the mappings give it.
+    static string Lua(Game game, ListEntry entry)
+    {
+        var categories = game.Provider.MappingsForGame!.Enums["EItemCategory"];
+        string Value(string text) =>
+            long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var number) ? text
+            : categories.FirstOrDefault(c => c.Value == text) is { Value: not null } category ? category.Key.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : Quoted(text);
+        var package = TableCatalog.Discover(game).Single(t => t.Id == entry.Table).Source;
+        var table = $"{package}.{package[(package.LastIndexOf('/') + 1)..]}";
+        return $"{{ table = {Quoted(table)}, row = {Quoted(entry.Row)}, list = {Quoted(entry.List)}, " +
+               $"fields = {{ {string.Join(", ", entry.Fields.Select(f => $"{f.Key} = {Value(f.Value)}"))} }}, on = {CalendarDays.Parse(entry.On!).Lua()} }}";
+    }
+
+    static string Quoted(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 }

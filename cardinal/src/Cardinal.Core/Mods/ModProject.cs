@@ -192,6 +192,12 @@ public sealed record ListItem(string Asset, string Field, string Value)
 /// </summary>
 public sealed record ListEntry(string Table, string Row, string List, int From, Dictionary<string, string> Fields)
 {
+    /// <summary>
+    /// Only on those days of the Aincrad Calendar (CalendarDays.Parse), like a festival's goods: Cardinal's Errand adds
+    /// and takes it in the running game, so it waits for Patch instead of going into the build.
+    /// </summary>
+    public string? On { get; init; }
+
     [JsonIgnore]
     public string Label => $"{Table} / {Row} / {List}, a copy of [{From}]" +
                            (Fields.Count == 0 ? "" : " with " + string.Join(", ", Fields.Select(f => $"{f.Key} {f.Value}")));
@@ -203,11 +209,12 @@ public sealed record ListEntry(string Table, string Row, string List, int From, 
 /// Format 2 added text edits, format 3 added rows and text, format 4 copied assets, format 5 changed Flow steps,
 /// format 6 added Flow steps, links and step rules, format 7 list items, format 8 fields on copied assets, format 9
 /// value rules, format 10 list entries in table rows, format 11 new steps copied from others and list entries in assets,
-/// and format 12 lip syncs that follow a voice and hanger items; older files load unchanged.
+/// format 12 lip syncs that follow a voice and hanger items, and format 13 list entries only on some calendar days;
+/// older files load unchanged.
 /// </summary>
 public sealed partial class ModProject
 {
-    public const int CurrentFormat = 12;
+    public const int CurrentFormat = 13;
 
     // The patch number in the built file name, which Unreal uses to rank mods: higher wins when two replace the same file.
     // The merged patch takes the top number, so it wins over every mod it was merged from.
@@ -246,9 +253,9 @@ public sealed partial class ModProject
     [JsonIgnore]
     public int Changes => TextEdits.Count + AddedAssets.Count + AssetChanges;
 
-    /// <summary>Whether players need Patch after installing it: for the copies it adds, or for its mod items' numbers.</summary>
+    /// <summary>Whether players need Patch after installing it: for the copies it adds, its mod items' numbers, or its dated entries.</summary>
     [JsonIgnore]
-    public bool NeedsPatch => AddedAssets.Count > 0 || Hangers.Count > 0;
+    public bool NeedsPatch => AddedAssets.Count > 0 || Hangers.Count > 0 || AddedListEntries.Any(e => e.On is not null);
 
     /// <summary>Whether a build has a container (.utoc and .ucas) besides the .pak: anything but text changes.</summary>
     [JsonIgnore]

@@ -64,9 +64,10 @@ public static class ModBuilder
         // retoc and repak run from Cardinal's own folder, so a relative output would wander off and land there.
         output = Path.GetFullPath(output);
 
-        // Changes that name mod items wait for Patch, which picks their numbers on each player's PC, and ride along as
-        // a manifest. They're checked here all the same, numbered as this game alone would number them.
-        var (named, plain) = Hangers.Split(project);
+        // Changes that name mod items wait for Patch, which picks their numbers on each player's PC, and so do entries
+        // only on some calendar days, which Errand adds in the running game. They ride along as a manifest, checked
+        // here all the same, numbered as this game alone would number them.
+        var (named, plain) = Waiting(project);
         var (plan, problems) = Plan(game, settings, plain, over);
         if (named is not null)
             problems.AddRange(Plan(game, settings, Hangers.Provisional(game, named), over).Problems);
@@ -113,6 +114,18 @@ public static class ModBuilder
         {
             Directory.Delete(stage, true);
         }
+    }
+
+    /// <summary>
+    /// The project in two: what waits for Patch (changes that name mod items, and entries only on some calendar days),
+    /// with the mod items they name; and the rest, which builds now. Named is null when nothing waits.
+    /// </summary>
+    public static (ModProject? Named, ModProject Plain) Waiting(ModProject project)
+    {
+        var (named, plain) = project.Split(text => Hangers.Names(text) || CalendarDays.Dated(text));
+        named.Hangers = [.. project.Hangers];
+        plain.Hangers = [];
+        return named.Hangers.Count == 0 && named.Changes == 0 ? (null, plain) : (named, plain);
     }
 
     /// <summary>

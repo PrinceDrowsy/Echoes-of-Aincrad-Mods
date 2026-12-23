@@ -93,17 +93,8 @@ public static partial class Hangers
             .Where(n => n >= 0)
             .Select(n => kind == "OutfitSet" ? n / 1000 : n);
 
-    /// <summary>
-    /// The project in two: the changes that name a mod item, which wait for Patch to know the numbers, with the mod
-    /// items they name; and the rest, which builds now. Named is null when nothing names a mod item.
-    /// </summary>
-    public static (ModProject? Named, ModProject Plain) Split(ModProject project)
-    {
-        var (named, plain) = project.Split(text => Token().IsMatch(text));
-        named.Hangers = [.. project.Hangers];
-        plain.Hangers = [];
-        return named.Hangers.Count == 0 ? (null, plain) : (named, plain);
-    }
+    /// <summary>Whether a change, as the project file writes it, names a mod item.</summary>
+    public static bool Names(string change) => Token().IsMatch(change);
 
     /// <summary>The project numbered as it would be on this game alone, for checking it before any player patches.</summary>
     public static ModProject Provisional(Game game, ModProject project) =>

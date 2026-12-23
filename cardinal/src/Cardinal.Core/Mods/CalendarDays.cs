@@ -58,6 +58,22 @@ public sealed record CalendarDays(int First, int Last, int? Weekday)
                                 "a date as month-day (12-24), a few days from one (12-30+4) or a weekday (saturday).");
     }
 
+    /// <summary>
+    /// The days as the calendar library writes an event, for Errand: { month = 12, day = 30, days = 4 }, or
+    /// { weekday = 7 }. Lua, since that's what reads it.
+    /// </summary>
+    public string Lua()
+    {
+        if (Weekday is { } weekday)
+            return $"{{ weekday = {weekday} }}";
+        var first = new DateTime(2024, First / 100, First % 100, 0, 0, 0, DateTimeKind.Unspecified);
+        var last = new DateTime(Last < First ? 2025 : 2024, Last / 100, Last % 100, 0, 0, 0, DateTimeKind.Unspecified);
+        return $"{{ month = {first.Month}, day = {first.Day}, days = {(last - first).Days + 1} }}";
+    }
+
+    /// <summary>Whether a change, as the project file writes it, is only on some days.</summary>
+    public static bool Dated(string change) => change.Contains("\"on\":", StringComparison.Ordinal);
+
     static CalendarDays Span(int month, int day, int days)
     {
         // Counted in a leap year: a span over Plum 29 is a day shorter in the other years, which beats losing the 29th.
