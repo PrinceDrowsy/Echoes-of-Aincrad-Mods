@@ -354,12 +354,31 @@ public static partial class LineTemplate
     static void Follow(ModProject project, Place at, string head)
     {
         if (at.Added is { } added)
+        {
+            // A line with a condition skips to where it went, and a line put after it has to be asked about either way.
+            var went = added.Links.GetValueOrDefault(Out);
+            foreach (var check in Brought(project, at.Graph, added).Where(n => n.Kind == Check))
+                project.SetAddedNode(check with { Links = check.Links.ToDictionary(l => l.Key, l => l.Value == went ? head : l.Value) });
             project.SetAddedNode(added with { Links = new(added.Links) { [Out] = head } });
+        }
         else
         {
             var change = project.FindNode(at.Graph, at.Talk.Id) ?? new NodeChange(at.Graph, at.Talk.Id, null, [], []);
             project.SetNode(change with { Links = new(change.Links ?? []) { [Out] = head } });
         }
+    }
+
+    // Everything a line brought along leads into it: its bark and camera, a pick's check, a date's one or two checks
+    // (both of a span past New Year say the line), the line itself first. Only a check's [=] counts: another line's
+    // check can skip over this one with [<] or [>], and that one isn't this line's.
+    static List<AddedNode> Brought(ModProject project, string graph, AddedNode line)
+    {
+        var chain = new List<AddedNode> { line };
+        while (project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && !chain.Contains(n)
+                                                      && (n.Kind is Bark or Shot && chain.Any(c => c.Node == n.Links.GetValueOrDefault(StepOut))
+                                                          || n.Kind == Check && chain.Any(c => c.Node == n.Links.GetValueOrDefault(Equal)))) is { } brought)
+            chain.Add(brought);
+        return chain;
     }
 
     // Adds a step leading into head, through its output, and returns it as the new head.
@@ -440,12 +459,8 @@ public static partial class LineTemplate
             : throw new EditException($"Step {id} isn't a line the project added.");
         var key = line.Fields["TextID"];
         var next = line.Links.GetValueOrDefault(Out, "");
-        var chain = new List<string> { line.Node };
-        while (project.AddedNodes.FirstOrDefault(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase)
-                                                      && (n.Kind is Bark or Shot && n.Links.GetValueOrDefault(StepOut) == chain[^1]
-                                                          || n.Kind == Check && n.Links.GetValueOrDefault(Equal) == chain[^1])) is { } brought)
-            chain.Add(brought.Node);
-        var head = chain[^1];
+        var chain = Brought(project, graph, line);
+        var head = chain.Single(c => !chain.Any(o => o.Links.ContainsValue(c.Node))).Node;
 
         foreach (var before in project.AddedNodes.Where(n => n.Asset.Equals(graph, StringComparison.OrdinalIgnoreCase) && n.Links.ContainsValue(head)).ToList())
             project.SetAddedNode(before with { Links = before.Links.ToDictionary(l => l.Key, l => l.Value == head ? next : l.Value) });
@@ -460,7 +475,7 @@ public static partial class LineTemplate
                 project.SetNode(change with { Links = links });
         }
 
-        chain.ForEach(step => project.RemoveAddedNode(graph, step));
+        chain.ForEach(step => project.RemoveAddedNode(graph, step.Node));
         if (project.AddedText.FirstOrDefault(t => t.Key == key) is { } text)
             project.RemoveAddedText(text.Namespace, text.Key);
         if (project.AddedListEntries.FirstOrDefault(e => e.Row.Length == 0 && e.List == TalkInfo && e.Fields.GetValueOrDefault("TextID") == key) is { } entry)
