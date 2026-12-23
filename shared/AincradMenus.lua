@@ -17,6 +17,10 @@ local CHECK_MS = 250
 
 -- EInputButtonKindInWidget. Arrow keys arrive as the d-pad.
 local ACCEPT, BACK = 1, 2
+-- EInputClickType::Single, for answering a window the way a press does.
+local SINGLE_CLICK = 1
+-- How often a prompt's highlight checks for the pointer, while a prompt is open.
+local POINTER_MS = 60
 local STEPS = { [13] = -1, [14] = 1, [15] = 1, [16] = -1, [17] = -1, [18] = 1, [19] = 1, [20] = -1 }
 -- EMenuWidgetState::Close and ESlateVisibility
 local CLOSING = 4
@@ -264,6 +268,20 @@ local MESSAGES_NAME = "Messages"
 local entries, order, installed = {}, {}, true
 local shown -- the open menu's address and this copy's rows on it, by row index
 local picks = {}
+-- A click can reach a row both as the click and as the press the game makes of it; one pick per row is plenty.
+local PICK_REPEAT = 0.5
+
+-- When each was last picked, kept here rather than on the mods' own tables; weak, so it forgets what's gone.
+local lastPicked = setmetatable({}, { __mode = "k" })
+
+local function pickOnce(entry)
+    local now = os.clock()
+    if lastPicked[entry] and now - lastPicked[entry] < PICK_REPEAT then
+        return
+    end
+    lastPicked[entry] = now
+    picks[#picks + 1] = entry
+end
 
 local function eachMap(config, use)
     for _, name in ipairs(MAPS) do
@@ -361,13 +379,9 @@ local function resolve(key)
     return StaticFindObject("/Script/Engine.Default__KismetTextLibrary"):TextFromStringTable(FName(STRINGS), key):ToString()
 end
 
--- Envelopes drawn from bars, since the game has no envelope picture and its font no envelope character. Two looks:
--- a plain outline that stays readable small (the badge by the minimap), and one in the Start Menu icons' own style, a
--- solid dark shape with light details inside a thin outline a little apart from it. 24 by 16 at scale 1. Each bar
--- says what it is, so unread mail can flash just the outline.
+-- The badge's envelope is drawn from bars, a plain outline that stays readable at its small size (the Start Menu's
+-- has pictures of its own, below). 24 by 16 at scale 1. Each bar says what it is, so unread mail can flash the outline.
 local GLYPH = { R = 0.23, G = 0.23, B = 0.23, A = 1 }
--- The cream of the icons' round backing, for details cut into a solid glyph.
-local GLYPH_LIGHT = { R = 0.93, G = 0.91, B = 0.84, A = 1 }
 -- The gold the game's own highlighted names use: unread mail flashes the envelope's outline in it.
 local GLYPH_UNREAD = { R = 0.95, G = 0.78, B = 0.22, A = 1 }
 local ENVELOPES = {
@@ -376,14 +390,7 @@ local ENVELOPES = {
         -- The flap: corner to middle on each side, turned about its own centre.
         { -0.5, 4, 14, 2, "outline", 36 }, { 10.5, 4, 14, 2, "outline", -36 },
     },
-    rail = {
-        { -3, -3, 30, 1.2, "outline" }, { -3, 17.8, 30, 1.2, "outline" },
-        { -3, -3, 1.2, 22, "outline" }, { 25.8, -3, 1.2, 22, "outline" },
-        { 0, 0, 24, 16, "body" },
-        { -0.5, 4, 14, 2, "flap", 36 }, { 10.5, 4, 14, 2, "flap", -36 },
-    },
 }
-local SHADES = { body = GLYPH, flap = GLYPH_LIGHT }
 
 local function envelope(outer, scale, look)
     local bars = ENVELOPES[look]
@@ -394,7 +401,7 @@ local function envelope(outer, scale, look)
     box:AddChild(canvas)
     for _, bar in ipairs(bars) do
         local image = StaticConstructObject(StaticFindObject("/Script/UMG.Image"), outer)
-        image:SetColorAndOpacity(SHADES[bar[5]] or GLYPH)
+        image:SetColorAndOpacity(GLYPH)
         local cell = canvas:AddChildToCanvas(image)
         cell:SetPosition({ X = bar[1] * scale, Y = bar[2] * scale })
         cell:SetSize({ X = bar[3] * scale, Y = bar[4] * scale })
@@ -404,6 +411,20 @@ local function envelope(outer, scale, look)
     end
     box:SetVisibility(HIT_TEST_INVISIBLE)
     return box
+end
+
+-- The Messages row's icon, 64 by 64 with its colours baked in like the game's own, shipped beside this file and read
+-- at runtime: Lua can't load a texture from a mod's pak, but the engine can make one from an image on disk. The
+-- second has a gold contour for unread mail. The 3D menu never draws a widget added to it later, so the flash swaps
+-- the two pictures between the icon and a hidden spare that keeps the other one alive.
+local ENVELOPE_PICTURE = "AincradMenus-envelope.png"
+local ENVELOPE_UNREAD = "AincradMenus-envelope-unread.png"
+local placedSpare -- the hidden image holding whichever envelope isn't showing
+local railGold = false
+
+local function loadPicture(name)
+    local folder = debug.getinfo(1, "S").source:gsub("^@", ""):gsub("[^\\/]+$", "")
+    return StaticFindObject("/Script/Engine.Default__KismetRenderingLibrary"):ImportFileAsTexture2D(controller(), folder .. name)
 end
 
 local placed = {} -- the address of each row this copy put in, by kind
@@ -609,7 +630,7 @@ local BADGE_SIZE = 64
 local BADGE_PIECES = { IconBG_Back = 64, IconBg = 64, IconLine_Back = 46, IconLine = 46 }
 local BADGE_ORDER = { "IconBG_Back", "IconBg", "IconLine_Back", "IconLine" }
 
--- Recolours the envelope drawn somewhere under a panel (the badge, or the rail row's wrapper).
+-- Recolours the envelope drawn under a panel (the badge's).
 local function paint(panel, color)
     for i = 0, panel:GetChildrenCount() - 1 do
         local child = panel:GetChildAt(i)
@@ -620,7 +641,7 @@ local function paint(panel, color)
         for _, look in pairs(ENVELOPES) do
             if count == #look then
                 for j = 0, count - 1 do
-                    bars:GetChildAt(j):SetColorAndOpacity(look[j + 1][5] == "outline" and color or SHADES[look[j + 1][5]])
+                    bars:GetChildAt(j):SetColorAndOpacity(color)
                 end
             end
         end
@@ -697,8 +718,18 @@ local function tendEnvelope()
         paint(badge, color)
     end
     local row = placed.messages and alive("WBP_Console_MainMenu_MenuIcon_C", placed.messages)
-    if row then
-        paint(row:GetParent(), color)
+    local gold = unread and os.time() % 2 == 0
+    if row and gold ~= railGold then
+        local cell = row.IconImage:GetParent()
+        for i = 0, cell:GetChildrenCount() - 1 do
+            local spare = cell:GetChildAt(i)
+            if spare:GetAddress() == placedSpare then
+                local showing = row.IconImage.Brush.ResourceObject
+                row.IconImage:SetBrushFromTexture(spare.Brush.ResourceObject, false)
+                spare:SetBrushFromTexture(showing, false)
+                railGold = gold
+            end
+        end
     end
 end
 
@@ -946,17 +977,20 @@ local function offer(npc, page, afterTalk)
 end
 
 -- Confirm on a talk list, heard by every copy: whichever owns the topic on the focused row takes it.
-local function topicPicked(list)
+-- The row is the list's focused one for a button press, or the one under the pointer for a click.
+local function topicPicked(list, row)
     local npc = talkingWith
     if not npc or not topics[npc] then
         return
     end
-    local row = list.ListAllItems[list.CurrentIndex + 1]
+    row = row or list.ListAllItems[list.CurrentIndex + 1]
     local place = row and row:GetItemIndex() - TOPIC_ROWS
     local topic = place and place >= 1 and sharedTopics(npc)[place]
     local own = topic and topics[npc][topic.id]
     if own then
-        picks[#picks + 1] = { pick = function() own.pick(npc) end }
+        own.pickers = own.pickers or {}
+        own.pickers[npc] = own.pickers[npc] or { pick = function() own.pick(npc) end }
+        pickOnce(own.pickers[npc])
     end
 end
 
@@ -1063,12 +1097,6 @@ local function follow()
                     if own then
                         own:SetRenderOpacity(frameFade)
                     end
-                    for i = 0, wrapper:GetChildrenCount() - 1 do
-                        local child = wrapper:GetChildAt(i)
-                        if child:IsA(StaticFindObject("/Script/UMG.SizeBox")) then
-                            child:SetRenderOpacity(fade)
-                        end
-                    end
                 end
             end
         end)
@@ -1132,12 +1160,12 @@ local function addRow(menu, kind)
     if kind == "messages" then
         -- The icon keeps its round backing and loses its picture; the envelope sits over it in the wrapper, centred
         -- like the icon itself, and lets the pointer through to the icon underneath.
-        icon.IconImage:SetVisibility(HIDDEN)
-        local spot = wrapper:AddChildToCanvas(envelope(icon, 1.6, "rail"))
-        spot:SetAnchors({ Minimum = { X = 0.5, Y = 0.5 }, Maximum = { X = 0.5, Y = 0.5 } })
-        spot:SetAlignment({ X = 0.5, Y = 0.5 })
-        spot:SetAutoSize(true)
-        spot:SetZOrder(30)
+        icon.IconImage:SetBrushFromTexture(loadPicture(ENVELOPE_PICTURE), false)
+        local spare = StaticConstructObject(StaticFindObject("/Script/UMG.Image"), icon)
+        spare:SetBrushFromTexture(loadPicture(ENVELOPE_UNREAD), false)
+        spare:SetVisibility(COLLAPSED)
+        icon.IconImage:GetParent():AddChildToGrid(spare, 0, 0)
+        placedSpare, railGold = spare:GetAddress(), false
     else
         local picture = StaticFindObject(HOME_PICTURE)
         if not valid(picture) then
@@ -1268,6 +1296,73 @@ end
 
 local lastTend = 0
 
+-- The mouse. A click on a widget the game didn't wire up never becomes a button press, so the left button is heard
+-- on its own (UE4SS key binds hear the real mouse) and the click goes to whatever of the framework's is under the
+-- pointer. Hovering a prompt's option moves its highlight, the way the game's own lists follow the pointer.
+local ICON_CLASS = "WBP_Console_MainMenu_MenuIcon_C"
+
+local function hovered(widget)
+    local ok, over = pcall(function() return widget:GetIsMouseHover() end)
+    return ok and over == true
+end
+
+local function click()
+    for kind, address in pairs(placed) do
+        local icon = alive(ICON_CLASS, address)
+        if icon and hovered(icon) then
+            goHome, goInbox = kind == "home", kind == "messages"
+            later(0, function()
+                StaticFindObject(LIBRARY):EndMenu(controller())
+            end)
+            return
+        end
+    end
+    -- Topics first and for every copy: whoever owns the topic under the pointer takes it.
+    for _, row in ipairs(FindAllOf("WBP_Console_EventOption_ListItem_C") or {}) do
+        if row:IsVisible() and hovered(row) then
+            topicPicked(nil, row)
+        end
+    end
+    local prompt = current
+    if prompt then
+        for index, row in ipairs(prompt.rows) do
+            if hovered(row) then
+                focus(prompt, index)
+                prompt.pressed = ACCEPT
+                local window = alive(prompt.class, prompt.address)
+                if window and prompt.talk then
+                    window:CloseUI(true)
+                elseif window then
+                    window:ClickEventNotify(window, ACCEPT, SINGLE_CLICK)
+                end
+                return
+            end
+        end
+    end
+    if shown then
+        local manager = ui()
+        local menu = manager and manager:GetCurrentMenuWidget()
+        for _, row in ipairs(FindAllOf("WBP_Console_GimmickMenu_Detail_C") or {}) do
+            local entry = row:IsVisible() and hovered(row) and shown.rows[row:GetItemIndex()]
+            if entry and valid(menu) and menu:GetAddress() == shown.menu then
+                pickOnce(entry)
+            end
+        end
+    end
+end
+
+local function trackPointer()
+    local prompt = current
+    if not prompt or not prompt.rows then
+        return
+    end
+    for index, row in ipairs(prompt.rows) do
+        if index ~= prompt.focus and hovered(row) then
+            focus(prompt, index)
+        end
+    end
+end
+
 local function pump()
     install()
     installTopics()
@@ -1342,6 +1437,17 @@ local function hook()
     end
     hooked = true
     run()
+    pcall(function()
+        RegisterKeyBind(Key.LEFT_MOUSE_BUTTON, function()
+            ExecuteInGameThread(click)
+        end)
+    end)
+    LoopAsync(POINTER_MS, function()
+        if current then
+            ExecuteInGameThread(trackPointer)
+        end
+        return false
+    end)
     -- A server call, so it passes through here whether the game or a script starts the talk. On a co-op host it also
     -- runs for a guest's talks, which aren't this player's to follow up.
     RegisterHook("/Script/ROD.RODAvatarCharacter:ServerPlayGeneralEvent", function(self, target)
@@ -1453,7 +1559,7 @@ local function hook()
             local menu = manager and manager:GetCurrentMenuWidget()
             local entry = shown.rows[widget:GetItemIndex()]
             if entry and valid(menu) and menu:GetAddress() == shown.menu then
-                picks[#picks + 1] = entry
+                pickOnce(entry)
             end
             return
         end
