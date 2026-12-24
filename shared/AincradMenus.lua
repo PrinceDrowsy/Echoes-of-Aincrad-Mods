@@ -459,7 +459,8 @@ local ENVELOPE_LAYER = 7377
 local ENVELOPE_GAP = 8
 local ENVELOPE_DROP = 30
 local tag = tostring({}):match("0x(%x+)") or tostring(math.random(1, 1e9))
-local mail = {} -- this copy's messages, oldest first: { key?, from, text, kind, floor, replies, id, read, reply, sent, answer }
+-- This copy's messages, oldest first: { key?, from, text, kind, floor, replies, id, read, reply, sent, answer }
+local mail = {}
 local replyHandlers = {}
 local openingInbox = false
 local slotLoaded -- the save slot this copy's mail belongs to
@@ -632,7 +633,7 @@ local function tendMail()
     end
 end
 
--- While any mail is unread, an envelope blinks on the right of the view, on the same round badge the side feed's
+-- While any mail is unread, an envelope blinks just left of the minimap, on the same round badge the side feed's
 -- lines wear. It lives in the HUD panel the minimap lives in, so it hides whenever the game hides its HUD (scenes,
 -- menus) without being told. Every copy sets the same thing at the same time, so whose pump gets there first
 -- doesn't matter, and the one badge is found again by its layer.
@@ -1046,8 +1047,9 @@ end
 
 -- Opening a submenu, the Start Menu plays its select animation: every row but the chosen one fades its icon (the
 -- icon's inner MenuIcon panel) and every row fades its frame (the wrapper's Around_Menu grid); the back animation
--- brings them back, and the menu's own opening and closing animate the rows too. Rows the game didn't build aren't in those animations, so while one plays, this copies a game
--- row's values onto the framework's rows a few dozen times a second, and they fade with the same timing and curve.
+-- brings them back, and the menu's own opening and closing animate the rows too. Rows the game didn't build aren't
+-- in those animations, so while one plays, this copies a game row's values onto the framework's rows a few dozen
+-- times a second, and they fade with the same timing and curve.
 -- The rail's animations are its list's: select and back, their full-screen versions, and the menu opening and closing.
 local RAIL_LIST_CLASS = "/Game/ROD/Widget/Console/MainMenu/WBP_Console_MainMenu_List.WBP_Console_MainMenu_List_C"
 local RAIL_ANIMATIONS = {
@@ -1172,8 +1174,7 @@ local function addRow(menu, kind)
     icon:SetMenuName(FText(name))
     icon.MenuName:SetText(FText(name))
     if kind == "messages" then
-        -- The icon keeps its round backing and loses its picture; the envelope sits over it in the wrapper, centred
-        -- like the icon itself, and lets the pointer through to the icon underneath.
+        -- The envelope picture goes in the icon's own image; the gold one waits in a hidden spare beside it.
         icon.IconImage:SetBrushFromTexture(loadPicture(ENVELOPE_PICTURE), false)
         local spare = StaticConstructObject(StaticFindObject("/Script/UMG.Image"), icon)
         spare:SetBrushFromTexture(loadPicture(ENVELOPE_UNREAD), false)
@@ -1700,8 +1701,9 @@ end
 ---@field id? string the mod's own name for the message, handed to `Menus.onReply` handlers
 
 ---Sends the player a message. It lands with a chime, the sender's name in the side feed and an envelope by the
----minimap, its outline flashing gold until it's read, and waits in the Messages row on the Start Menu with every other mod's
----mail. Nothing arrives inside a dungeon or labyrinth: it lands once the player is back out. Kept with the save.
+---minimap, its outline flashing gold until it's read, and waits in the Messages row on the Start Menu with every
+---other mod's mail. Nothing arrives inside a dungeon or labyrinth: it lands once the player is back out. Kept
+---with the save.
 ---@param message AincradMessageOut
 function Menus.message(message)
     hook()
@@ -1726,8 +1728,8 @@ end
 
 ---Writes a line in the side feed, where the game says things like "A party member has fallen unconscious", with
 ---its chime. One line, like the game's own: longer text is cut short with "...". Takes rich text tags. Only this
----player sees it. Like `ask`, it waits until the hero is free, so a line
----sent during a load turns up once the wake-up scene is over, before any prompt that's waiting too.
+---player sees it. Like `ask`, it waits until the hero is free, so a line sent during a load turns up once the
+---wake-up scene is over, before any prompt that's waiting too.
 ---@param text string
 function Menus.notice(text)
     run()
