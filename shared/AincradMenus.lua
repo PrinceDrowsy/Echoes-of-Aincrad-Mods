@@ -204,7 +204,8 @@ local function open(prompt)
     end
 end
 
-local notices = {}
+-- Notices and said lines, in the order they came: both go out through the same feed.
+local feed = {}
 -- The side feed sizes a line from the game's text before a mod's goes in, so a second line would run into the next
 -- one. The game's own lines are always one short line anyway, so a notice is too: anything longer is cut short.
 -- Measured in Latin letters; kana and kanji are about twice as wide, so they count double.
@@ -242,6 +243,19 @@ local function write(text)
             line.InformationText:SetText(FText(oneLine(text)))
         end
     end
+end
+
+-- EMessageLogKind::Words: a character's line, drawn as a bubble under their name.
+local WORDS = 3
+-- EChatTargetKind, which is what tints the bubble.
+local TINTS = { public = 0, private = 1, group = 2, friend = 3 }
+
+local function speak(line)
+    -- Every text in the struct has to be there: one left out reaches the game as a null and takes it down. (ﾟДﾟ;)
+    FindFirstOf("RODCockpitWidgetBase"):OnChatMessageReceivedDelegate({
+        UniqueID = 0, MessageLogKind = WORDS, Message = FText(line.text), Sender = FText(line.from),
+        Address = FText(""), ChatTargetKind = TINTS[line.kind], bUnread = false,
+    })
 end
 
 -- Rows on the game's own menus: the chest, merchant, smithy and quest terminal all come from one tree of entries
@@ -584,7 +598,7 @@ local function tendMail()
                 m.delivered = true
                 changed = true
                 -- Sender and the start of the text, so it reads at a glance; the whole thing waits in the inbox.
-                notices[#notices + 1] = "<GMYellow>" .. m.from .. ":</> " .. m.text
+                feed[#feed + 1] = { text = "<GMYellow>" .. m.from .. ":</> " .. m.text }
             end
         end
         if m.delivered and not lost then
@@ -1388,7 +1402,7 @@ local function pump()
         end
         return
     end
-    if current or (#queue == 0 and #notices == 0 and #picks == 0 and not goHome and not goInbox) or not free() then
+    if current or (#queue == 0 and #feed == 0 and #picks == 0 and not goHome and not goInbox) or not free() then
         return
     end
     if goInbox then
@@ -1406,10 +1420,14 @@ local function pump()
     for _, entry in ipairs(picked) do
         entry.pick()
     end
-    for _, text in ipairs(notices) do
-        write(text)
+    for _, line in ipairs(feed) do
+        if line.from then
+            speak(line)
+        else
+            write(line.text)
+        end
     end
-    notices = {}
+    feed = {}
     if #queue > 0 and not current then
         open(table.remove(queue, 1))
     end
@@ -1681,8 +1699,8 @@ end
 ---@field answer? fun(index: integer) called when the player picks a reply, this session; `Menus.onReply` covers later
 ---@field id? string the mod's own name for the message, handed to `Menus.onReply` handlers
 
----Sends the player a message. It lands with a chime, the sender's name in the side feed and a purple envelope
----blinking on the right until it's read, and waits in the Messages row on the Start Menu with every other mod's
+---Sends the player a message. It lands with a chime, the sender's name in the side feed and an envelope by the
+---minimap, its outline flashing gold until it's read, and waits in the Messages row on the Start Menu with every other mod's
 ---mail. Nothing arrives inside a dungeon or labyrinth: it lands once the player is back out. Kept with the save.
 ---@param message AincradMessageOut
 function Menus.message(message)
@@ -1713,7 +1731,24 @@ end
 ---@param text string
 function Menus.notice(text)
     run()
-    notices[#notices + 1] = text
+    feed[#feed + 1] = { text = text }
+end
+
+---@alias AincradTint "public"|"private"|"group"|"friend"
+
+---@class AincradLine
+---@field from string who's talking, shown over the bubble
+---@field text string what they say, as plain text (tags show as typed); long lines wrap and the bubble grows
+---@field kind? AincradTint the bubble's tint: public grey (the default), private yellow, group teal, friend pink
+
+---Says something in the side feed as a chat bubble under the speaker's name, the way the game shows voices from
+---somewhere else, for talk happening right now. Mail that waits to be read is `Menus.message`. Like `notice`, it
+---waits until the hero is free and keeps its place among the notices.
+---@param line AincradLine
+function Menus.say(line)
+    assert(TINTS[line.kind or "public"], "a line's kind is public, private, group or friend, not " .. tostring(line.kind))
+    run()
+    feed[#feed + 1] = { from = line.from, text = line.text, kind = line.kind or "public" }
 end
 
 return Menus
